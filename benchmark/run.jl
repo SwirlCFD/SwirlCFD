@@ -4,13 +4,18 @@
 # out.json defaults to benchmark/results.json; a time more than 10% above or below the reference's
 # is marked. Times depend on the machine and on what else it runs, allocations on neither. Julia's
 # threads (julia -t 4 …) spread the kernels and the fast transforms (src/threads.jl).
+# With --only=text, only the benchmarks whose group or step's name holds the text run (--only=DGSEM).
 # With --check, as CI runs it, each benchmark runs once, to show that the suite still works, and
 # nothing is saved.
 using BenchmarkTools, Printf
+only_benchmarks = ""
+for a in ARGS
+    startswith(a, "--only=") && (global only_benchmarks = chopprefix(a, "--only="))
+end
 include(joinpath(@__DIR__, "benchmarks.jl"))
 
 check = "--check" in ARGS
-files = filter(!=("--check"), ARGS)
+files = filter(!startswith("--"), ARGS)
 out = length(files) >= 1 ? files[1] : joinpath(@__DIR__, "results.json")
 ref = length(files) >= 2 ? files[2] : nothing
 
