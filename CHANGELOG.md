@@ -41,7 +41,7 @@ the release notes.
   `TEST_PART=k/n` runs one, and `TEST_SET=covering` or `rest` narrows it, in place of the three
   groups of `TEST_GROUP`. Coverage, which slowed some files up to sixteenfold on two threads, is
   measured on one, without the examples that add nothing to it. macOS runs on pushes to master,
-  weekly and on demand.
+  weekly and on demand. Each job has a time limit, so one that hangs fails within it.
 - The DGSEM is faster on long channels: on lines of more than 16 elements its operators are applied
   by their bands and its direct solves eliminate along the line, both O(N) for each line of N nodes
   instead of O(N²). A step on the backward-facing step's channel is 1.6 times as fast on 30 × 4
