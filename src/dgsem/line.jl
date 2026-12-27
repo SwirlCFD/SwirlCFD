@@ -125,7 +125,8 @@ function DGLine(K::Int, L::Real, ξ, w, D, ends::Tuple{Symbol, Symbol} = (:diric
     ρv = maximum(abs, eigvals(Symmetric(r .* Lv ./ r')))
     ρc = maximum(abs, eigvals(upwind_advection(Dj, ω, n, K)))
     return DGLine(K, L, f, h, n, N, K * p, jac, ends, collect(Float64, ξ), Dj, x, ω, xp, ωp,
-                  (LineMatrix(M, K) for M in (Π, R, Gv * Π, R * Dvv, Dc, Lv))..., τ, τ0, τ1, lap(zeros(N), 1.0, 0.0), lap(zeros(N), 0.0, 1.0), ρv, ρc)
+                  (LineMatrix(M, K) for M in (Π, R, Gv * Π, R * Dvv, Dc, Lv))...,
+                  τ, τ0, τ1, lap(zeros(N), 1.0, 0.0), lap(zeros(N), 0.0, 1.0), ρv, ρc)
 end
 
 # What the direct solves (LineSolver, long_lines.jl) take of a line: the velocity's Laplacian Lv, and
