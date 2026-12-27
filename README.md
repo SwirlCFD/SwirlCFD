@@ -453,6 +453,10 @@ models carry k and ω, the turbulence's specific rate of dissipation, with ν_t 
 stress limiter ω̂) or SST's a1k/max(a1ω, ΩF2). k vanishes on a no-slip wall, and ω, which grows
 toward one as 6ν/(βy²), takes that value at the centres of the cells next to it
 (`wall_treatment = true`, the default, as OpenFOAM's ω condition does in the sublayer).
+`KOmegaSST(limiter = :strain)` limits ν_t by the strain rate instead of the vorticity Ω, as Menter,
+Kuntz & Langtry's (2003) SST does; the two agree in a parallel shear flow. Try it where a steady run
+with SST does not settle: where Ω passes through zero in a fluid still strained, as in the core
+behind an inflow, the default's ν_t rises to a sharp peak that can keep the flow unsteady.
 Spalart–Allmaras carries ν̃, zero on a no-slip wall, with ν_t = ν̃ f_v1. SST's blending functions
 and Spalart–Allmaras's terms read the distance from each cell's centre to the nearest no-slip side
 or block side. MAC2 takes them as it takes the low-Reynolds-number k-ε models, on the same grids:

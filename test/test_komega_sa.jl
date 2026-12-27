@@ -26,6 +26,8 @@ end
         @test_throws ArgumentError KOmega(; bad...)
     end
     @test_throws ArgumentError KOmegaSST(a1 = 0.0)
+    @test s.limiter === :vorticity && ICFD.rebuild(KOmegaSST(limiter = :strain)).limiter === :strain
+    @test_throws ArgumentError KOmegaSST(limiter = :stress)
     @test_throws ArgumentError KOmega(initial = (k = 1.0,))                         # ω's too
     # ν_t = k/ω̂, the stress limiter ω̂ = max(ω, Clim √(γ̇²/β*)); SST's a1 k/max(a1 ω, Ω F2)
     @test ICFD.eddy_viscosity(m, 2.0, 4.0, 0.0) == 0.5
@@ -176,6 +178,33 @@ end
     @test_throws ArgumentError manufactured_turbulence(manufactured_viscosity(ManufacturedSolution()); model = KOmega())
 end
 
+# SST's ν_t limited by the vorticity or by the strain rate: the same in a parallel shear flow, not in
+# a strained one without vorticity; and the flow through a square from an inflow (test_turbulence.jl)
+# settles with the strain rate, where the vorticity's zero in its core keeps it unsteady.
+@testset "SST's limiter by the vorticity or the strain rate" begin
+    Ω, γ̇ = KOmegaSST(), KOmegaSST(limiter = :strain)
+    d = MAC2(8)
+    function νt(model, u, v)                                                     # with ω small: limited
+        pb = WithViscosity(LidDrivenCavity(), ICFD.rebuild(model; initial = (k = 1.0, ω = 1e-3)))
+        st = ICFD.initial_state(d, pb)
+        g = st.grid
+        for I in CartesianIndices(st.U); st.U[I] = u(ICFD.uface(g, Tuple(I)...)...); end
+        for I in CartesianIndices(st.V); st.V[I] = v(ICFD.vface(g, Tuple(I)...)...); end
+        return ICFD.eddy_viscosity(st, pb)[3:6, 3:6]
+    end
+    shear(m) = νt(m, (x, y) -> 5y, (x, y) -> 0.0)
+    strain(m) = νt(m, (x, y) -> 5x, (x, y) -> -5y)                               # γ̇ = 10, Ω = 0
+    @test shear(Ω) ≈ shear(γ̇) && maximum(shear(Ω)) < 0.1                         # a1 k/(5F2)
+    @test all(>(100), strain(Ω)) && maximum(strain(γ̇)) < 0.1
+    kin = 1.5 * 0.05^2
+    N, Z = Neumann(), Dirichlet(0.0)
+    bcs = (k = (south = Z, east = N, north = Z, west = Dirichlet(kin)),
+           ω = (south = N, east = N, north = N, west = Dirichlet(kin / 0.1)))     # ν_t = 10ν
+    s = simulate(WithViscosity(TurbulentInflow(), KOmegaSST(; bcs, limiter = :strain)), MAC2(32), RK3CN();
+                 tol = 1e-6, maxit = 200)
+    @test s.residual < 1e-6
+end
+
 @testset "a MAC2 step with the k-ω models or Spalart–Allmaras allocates nothing" begin
     # The steps behind a function barrier, as simulate's time loop takes them: the workspace's type
     # depends on the value of d.psolver, which Julia 1.10 infers for these models' workspaces as
@@ -190,7 +219,7 @@ end
         st, ws = ICFD.initial_state(d, pb), ICFD.workspace(d, pb, ts)
         return measure_step(st, ICFD.TimeWorkspace(ICFD.velocity(st), ICFD.scalar_fields(st)), ws, d, pb, ts)
     end
-    for model in (KOmega(), KOmegaSST(), SpalartAllmaras())
+    for model in (KOmega(), KOmegaSST(), KOmegaSST(limiter = :strain), SpalartAllmaras())
         for (pb, d) in ((TurbulentChannel(; model), MAC2(4, 16; y = ClusteredSpacing(2.0))),
                         (manufactured_turbulence(; model), MAC2(8)),
                         (WithViscosity(LidDrivenCavity(Re = 1e4), model), MAC2(8)))
