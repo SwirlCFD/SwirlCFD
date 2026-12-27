@@ -113,7 +113,8 @@ function advance_model!(m::SpalartAllmaras, ws::MACWorkspace, st::Fields, pb::Pr
         end
     end
     coefficients!(tf, ν̃, m, ν, g, ws.bcs, t0)
-    n = max(1, ceil(Int, dt * wall_resolved_rate(st.U, st.V, g, (tf.D,)) / 0.4))
+    n = turbulence_substeps(wall_resolved_rate(st.U, st.V, g, (tf.D,)), dt)
+    n == 0 && return NaN
     h = dt / n
     for q in 1:n
         turbulence_substep!(ν̃, tf, st.U, st.V, g, m, ν, ws.bcs, h, t0 + (q - 1) * h)

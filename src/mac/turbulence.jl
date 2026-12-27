@@ -508,6 +508,19 @@ function wall_cells!(tf::TurbulenceFields, k, m::KEpsilon, ν, g::Grid, walls)
     return nothing
 end
 
+# The substeps a model's fields take in a step dt of the flow, each at most 0.4 over the largest rate
+# of their explicit part (turbulence_rate, wall_resolved_rate): none if the rate is not finite, the
+# model's residual then being NaN, at which simulate stops, and an error beyond MAX_SUBSTEPS, which
+# only a diverging run needs.
+const MAX_SUBSTEPS = 10^5
+function turbulence_substeps(rate, dt)
+    n = dt * rate / 0.4
+    isfinite(n) || return 0
+    n <= MAX_SUBSTEPS ||
+        error("simulation diverged: at the rate $rate the turbulence model would take $n substeps in a step of $dt; use a smaller dt")
+    return max(1, ceil(Int, n))
+end
+
 # The substep that keeps the explicit part of k's and ε's step stable and positive: 0.4 over the
 # largest rate (|u|/Δx + |v|/Δy + 2D (1/Δx² + 1/Δy²)) over the cells, D the larger diffusivity.
 function turbulence_rate(tf::TurbulenceFields, U, V, m::AbstractKEpsilon, ν, g::Grid)
@@ -822,7 +835,8 @@ function advance_model!(m::AbstractKEpsilon, ws::MACWorkspace, st::Fields, pb::P
         end
     end
     cell_viscosity!(tf, k, ε, m, ν, g, ws.bcs, t0)
-    n = max(1, ceil(Int, dt * turbulence_rate(tf, st.U, st.V, m, ν, g) / 0.4))
+    n = turbulence_substeps(turbulence_rate(tf, st.U, st.V, m, ν, g), dt)
+    n == 0 && return NaN
     h = dt / n
     for q in 1:n
         turbulence_substep!(k, ε, tf, st.U, st.V, g, m, ν, ws.bcs, h, t0 + (q - 1) * h)

@@ -61,6 +61,14 @@ the release notes.
   runs change in their last digits, and the exact solutions' DGSEM study takes MAC2's steps, where
   it took a quarter of them to keep the error from time out of its pressure.
 
+### Fixed
+
+- A diverging run with a turbulence model stops with "simulation diverged … use a smaller dt". The
+  models' substeps follow the largest rate of their fields, which could be NaN or huge before the
+  time loop saw the divergence: the run then ended in `InexactError: Int64(NaN)`, or could stall in
+  one step. A rate that is not finite now stops the run, and so does one that needs more than 10⁵
+  substeps, where the turbulence models' tests and examples take at most 36.
+
 ## [0.9.0] - 2026-12-26
 
 Geometry, high Reynolds numbers, performance and 3D (the roadmap's Phase 6, steps 20 to 23) on
