@@ -1608,18 +1608,35 @@ viscosity, the volume fraction's and the level set's advection, the bodies' and 
 corrections, MAC2 in 3D but for its time schemes' updates, MAC4 (whose matrix products use BLAS's
 own threads) and the DGSEM.
 
+On long channels the DGSEM's linear operators and direct solves cost O(N) for each line of N nodes
+along the channel, not O(N²): on lines of more than 16 elements the operators are applied by their
+bands, since elements couple only to their neighbours, and the solves eliminate along the line, each
+eigenvector across it a banded symmetric system, where the shorter lines take matrix products and
+fast diagonalization. The two agree to rounding. A periodic line's operators are applied by their
+bands too, but its solves stay dense. On the backward-facing step, one RK3-CN step took, before and
+after (medians on GitHub's Linux runners, each pair on the same machine):
+
+| Elements | BLAS threads | matrix products | bands | ratio |
+|---|---|---|---|---|
+| 30 × 4, p = 4 | 1 | 1.80 ms | 1.10 ms | 1.6 |
+| 30 × 4, p = 4 | 4 | 0.97 ms | 0.77 ms | 1.3 |
+| 60 × 4, p = 8 | 1 | 32.8 ms | 8.4 ms | 3.9 |
+| 60 × 4, p = 8 | 4 | 16.9 ms | 7.2 ms | 2.4 |
+
 A BenchmarkTools suite in [benchmark/](benchmark/) times MAC2's kernels on the cavity's flow at
-Re = 1000 on 128² and 512² cells, and one step of each kind of run: the time schemes, stretched
-cells, a scalar with buoyancy, a turbulence model, a volume of fluid, an immersed body, MAC2 in 3D
-alone and with the dynamic model, MAC4 and the DGSEM. [benchmark/run.jl](benchmark/run.jl) runs it,
-saves the medians and compares them with an earlier run's; CI runs each benchmark once, so that
-the suite keeps working:
+Re = 1000 on 128² and 512² cells, the DGSEM's on long lines of elements, and one step of each kind
+of run: the time schemes, stretched cells, a scalar with buoyancy, a turbulence model, a volume of
+fluid, an immersed body, MAC2 in 3D alone and with the dynamic model, MAC4 and the DGSEM.
+[benchmark/run.jl](benchmark/run.jl) runs it, saves the medians and compares them with an earlier
+run's; CI runs each benchmark once, so that the suite keeps working:
 
 ```bash
 julia --project=benchmark -e 'using Pkg; Pkg.instantiate()'   # once
 julia --project=benchmark benchmark/run.jl          # the medians in benchmark/results.json
 julia --project=benchmark benchmark/run.jl new.json benchmark/results.json   # and their ratios to an earlier run's
 julia -t 4 --project=benchmark benchmark/run.jl     # on four threads
+julia --project=benchmark benchmark/run.jl --only=DGSEM   # those whose group or step names the DGSEM
+gh workflow run CI.yml --ref <branch> -f timings=DGSEM    # them on a GitHub runner, <branch> against master
 ```
 
 ## Architecture
@@ -1778,7 +1795,8 @@ Conventions a discretization must respect:
 The steps below are what any new discretization goes through. Two complete examples follow them:
 [src/mac/mac4.jl](src/mac/mac4.jl) shares MAC2's state layout and solver layer but has its own
 operators, and the DGSEM ([src/dgsem/](src/dgsem/)) has a layout of its own, nodes element by
-element, and takes only `DenseLine` and `FastDiag` from the solver layer.
+element, and takes only `DenseLine` and `FastDiag` from the solver layer, with a solver of its own
+for long lines.
 
 1. Put the new code in its own folder, include its files in
    [src/IncompressibleCFD.jl](src/IncompressibleCFD.jl) after the `mac/` block, and export the new
@@ -1968,6 +1986,7 @@ Useful references: Kopriva, *Implementing Spectral Methods for Partial Different
 | [src/mac/stencils.jl](src/mac/stencils.jl) | Fornberg finite-difference weights, 1D operators with wall closures |
 | [src/dgsem/basis.jl](src/dgsem/basis.jl) | DGSEM: LGL and Gauss nodes and weights, differentiation and interpolation |
 | [src/dgsem/line.jl](src/dgsem/line.jl) | DGSEM: the 1D operators along a line of elements, of equal sizes or not, with Dirichlet, Neumann or periodic ends (interpolation of the pressure, gradient, divergence, interior-penalty Laplacian, the derivative with central fluxes) and their spectral radii |
+| [src/dgsem/long_lines.jl](src/dgsem/long_lines.jl) | DGSEM: lines of many elements, the 1D operators applied by their bands and the Poisson and Helmholtz solves eliminating along the line |
 | [src/dgsem/dgsem.jl](src/dgsem/dgsem.jl) | DGSEM: type (its elements' spacings), mesh (its lines ending as the boundary conditions say), state, workspace with the sides' data, problem data, default steps, centrelines and `point_value` |
 | [src/dgsem/operators.jl](src/dgsem/operators.jl) | DGSEM: the sides' data, convection, viscous terms and solves, pressure gradient and projection |
 | [src/dgsem/scalars.jl](src/dgsem/scalars.jl) | DGSEM: transported scalars (their sides' data, the velocity that carries them, upwind convection, SIPG diffusion and its implicit solve, sources), buoyancy at the nodes, `wall_gradient` |
@@ -2059,7 +2078,9 @@ every combination of sides, a map of equal widths repeating the uniform runs, ce
 conserving kinetic energy, a simple shear and a stratified fluid at rest left undisturbed, steps
 that allocate nothing, second order through each kind of side, and clustered cells resolving a
 thin layer; the DGSEM's elements spaced alike, its 1D operators on unequal elements, order p + 1
-and clustered elements resolving a thin layer), a callback seeing every step,
+and clustered elements resolving a thin layer), the DGSEM's long lines (the operators' bands
+against the full matrices, the solves that eliminate along a line against fast diagonalization and
+by their residuals, and steps on long meshes that allocate nothing), a callback seeing every step,
 MAC4 (stencil weights, exactness of its operators up to the walls, its direct solves and
 divergence-free projection, fourth-order convergence, temporal orders with time-dependent forcing
 and with a ramped lid), the DGSEM (its bases, its 1D operators' adjointness and exactness

@@ -30,9 +30,17 @@ the release notes.
   manufactured solutions through every kind of side the velocity converges at about order p + 1,
   with scalars and a variable viscosity and density too; `studies/stretched_mms.jl` runs the
   DGSEM's part with the argument `dgsem` (MAC2's with `mac2`).
+- `benchmark/run.jl --only=text` runs the benchmarks whose group or step names the text, the suite
+  times the DGSEM's kernels on long lines, and a manual CI run with `timings` set times a branch
+  against master on one runner.
 
 ### Changed
 
+- The DGSEM is faster on long channels: on lines of more than 16 elements its operators are applied
+  by their bands and its direct solves eliminate along the line, both O(N) for each line of N nodes
+  instead of O(N²). A step on the backward-facing step's channel is 1.6 times as fast on 30 × 4
+  elements at p = 4 and 3.9 times on 60 × 4 at p = 8 with one BLAS thread, 1.3 and 2.4 times with
+  four. Runs on such meshes change by rounding only.
 - `simulate` leaves the pressure at the state's time, second order in time with AB2, RK3 and RK3-CN,
   where it was first order whatever the scheme: the pressure a (sub)step finds balances its explicit
   terms, which stand for their mean over it, so it stands for the pressure's mean over it, centred

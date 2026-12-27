@@ -944,9 +944,19 @@ merge, and each phase is released as a new minor version once all its steps have
   - **Verification.** On MAC2's manufactured solutions through every kind of side, at p = 3, the
     velocity converges at orders 4.08 to 4.71 from K = 8 on elements clustered toward both ends,
     and on the other spacings at 3.95 to 4.96, or where the sizes change sharply at 3.74 to 5.21
-    from K = 16; the periodic Taylor–Green vortex at 3.10 to 3.45 (3.71 on equal elements). Scalars and a variable viscosity and density
-    converge alike, the time schemes keep their orders, and clustered elements resolve Stokes'
-    layer at Re = 100 78 to 207 times as accurately as equal ones.
+    from K = 16; the periodic Taylor–Green vortex at 3.10 to 3.45 (3.71 on equal elements). Scalars
+    and a variable viscosity and density converge alike, the time schemes keep their orders, and
+    clustered elements resolve Stokes' layer at Re = 100 78 to 207 times as accurately as equal
+    ones.
+- Faster DGSEM operators on long channels: [src/dgsem/long_lines.jl](src/dgsem/long_lines.jl).
+  - **Method.** On lines of more than 16 elements the 1D operators are applied by their bands, and
+    the Poisson and Helmholtz solves are diagonalized along the shorter line alone and eliminated
+    along the longer by L D Lᵀ, the factors kept for the last three values of c, one per substep. A
+    long periodic line's solves stay dense.
+  - **Verification.** Six flows through walls, an inflow and an outflow, periodic sides, a scalar
+    and a Carreau fluid, each with RK3 and RK3-CN, repeat the full matrices' runs to rounding. A
+    step on the backward-facing step's channel is 1.6 times as fast on 30 × 4 elements at p = 4 and
+    3.9 times on 60 × 4 at p = 8 with one BLAS thread, 1.3 and 2.4 times with four.
 
 ## DGSEM phase (before Phase 4)
 
