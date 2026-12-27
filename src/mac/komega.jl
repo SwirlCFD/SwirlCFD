@@ -218,8 +218,9 @@ function advance_model!(m::AbstractKOmega, ws::MACWorkspace, st::Fields, pb::Pro
     for q in 1:n
         turbulence_substep!(k, ω, tf, st.U, st.V, g, m, ν, ws.bcs, h, t0 + (q - 1) * h)
     end
-    rk = maxabsdiff(k, tf.kold) / maximum(k)
-    rω = maxabsdiff(ω, tf.ωold) / maximum(ω)
+    U, ℓ = velocity_scale(pb), min(g.Lx, g.Ly)
+    rk = relative_change(k, tf.kold, U^2)
+    rω = relative_change(ω, tf.ωold, U / ℓ)
     return velocity_scale(pb) * max(rk, rω) / dt
 end
 

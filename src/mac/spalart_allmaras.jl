@@ -119,7 +119,7 @@ function advance_model!(m::SpalartAllmaras, ws::MACWorkspace, st::Fields, pb::Pr
     for q in 1:n
         turbulence_substep!(ν̃, tf, st.U, st.V, g, m, ν, ws.bcs, h, t0 + (q - 1) * h)
     end
-    return velocity_scale(pb) * maxabsdiff(ν̃, tf.old) / max(maximum(ν̃), floatmin()) / dt
+    return velocity_scale(pb) * relative_change(ν̃, tf.old, 1000ν) / dt
 end
 
 function initial_model!(m::SpalartAllmaras, st::Fields, pb::Problem)

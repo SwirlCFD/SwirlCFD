@@ -129,7 +129,8 @@ update_pressure_variable!(d::Discretization, ws, st, pb) = missing_method(:updat
 # fields the state carries, which stress_divergence! takes as they are. After each step of the
 # flow, simulate calls advance_turbulence! to advance them from t - dt to t with the new velocity;
 # it returns their residual, U max|Δf|/(dt max|f|) over the fields f, U the velocity scale, which a
-# steady run brings below tol as it does the velocity's.
+# steady run brings below tol as it does the velocity's; max|f| has a floor far below what matters to
+# the flow, so that turbulence that decays away does not keep the run from ending.
 supports_turbulence(d::Discretization, pb) = !has_turbulence(pb)
 advance_turbulence!(d::Discretization, ws, st, pb, t, dt) = missing_method(:advance_turbulence!, d)
 # With scalars in a turbulent flow, in place of scalar_laplacian! times κ: S (like scalar_fields(st))

@@ -511,6 +511,14 @@ function wall_cells!(tf::TurbulenceFields, k, m::KEpsilon, ν, g::Grid, walls)
     return nothing
 end
 
+# The largest change of a model's field f in a step relative to its maximum, or to NEGLIGIBLE times
+# its scale in the flow where it is smaller: U² for k, U³/ℓ for ε and U/ℓ for ω, ℓ being the
+# domain's smaller side, and 1000ν for ν̃. Turbulence that small does nothing to the flow, and where
+# it decays, as in a laminar flow, it keeps shrinking at a constant rate: relative to its own
+# maximum its change would never fall, and the run never be steady.
+const NEGLIGIBLE = 1e-6
+relative_change(f, old, scale) = maxabsdiff(f, old) / max(maximum(f), NEGLIGIBLE * scale)
+
 # The substeps a model's fields take in a step dt of the flow, each at most 0.4 over the largest rate
 # of their explicit part (turbulence_rate, wall_resolved_rate): none if the rate is not finite, the
 # model's residual then being NaN, at which simulate stops, and an error beyond MAX_SUBSTEPS, which
@@ -828,8 +836,9 @@ function advance_model!(m::AbstractKEpsilon, ws::MACWorkspace, st::Fields, pb::P
     for q in 1:n
         turbulence_substep!(k, ε, tf, st.U, st.V, g, m, ν, ws.bcs, h, t0 + (q - 1) * h)
     end
-    rk = maxabsdiff(k, tf.kold) / maximum(k)
-    rε = maxabsdiff(ε, tf.εold) / maximum(ε)
+    U, ℓ = velocity_scale(pb), min(g.Lx, g.Ly)
+    rk = relative_change(k, tf.kold, U^2)
+    rε = relative_change(ε, tf.εold, U^3 / ℓ)
     return velocity_scale(pb) * max(rk, rε) / dt
 end
 
