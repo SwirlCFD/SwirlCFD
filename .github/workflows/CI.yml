@@ -1,8 +1,9 @@
 name: CI
 
-# Pull requests run the test suite. Pushes to master, a weekly run and manual runs add the long
-# validations (THOROUGH=1), so Release.yml tags only a commit that passed them. Coverage slows the
-# validations several times over, so only the jobs without it run them.
+# Pull requests run the test suite on Linux. Pushes to master, a weekly run and manual runs add
+# macOS, whose runners are scarce, and the long validations (THOROUGH=1), so Release.yml tags only a
+# commit that passed both. Coverage slows the tests twofold and more, so jobs of their own measure
+# it, and only with the test files and the few examples that reach lines of their own.
 on:
   push:
     branches: [master]
@@ -15,10 +16,6 @@ on:
         description: Add the long validations (THOROUGH=1)
         type: boolean
         default: true
-      timings:
-        description: Instead of the tests, time the benchmarks whose name holds this text (DGSEM, steps), here and on master
-        type: string
-        default: ''
 
 # A newer run cancels an older one of the same event on the same ref, but a weekly or manual run on
 # master cancels no push's run, which Release.yml waits for.
@@ -27,31 +24,33 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # test/runtests.jl splits the suite into parts that take about as long (TEST_SET, TEST_PART). Julia
+  # LTS runs all of it on two threads. Julia 1 runs what covers src/ with coverage, on one thread, as
+  # threads slow each other down counting the same lines, and the rest without, on two.
   test:
-    name: Julia ${{ matrix.julia-version }} on ${{ matrix.os }}${{ matrix.group && format(', group {0}', matrix.group) || '' }}
-    if: ${{ !inputs.timings }}
-    runs-on: ${{ matrix.os }}
+    name: Julia ${{ matrix.julia-version }}, ${{ matrix.tests }}
+    runs-on: ubuntu-latest
     env:
       THOROUGH: ${{ !matrix.coverage && (github.event_name == 'push' || github.event_name == 'schedule' || inputs.thorough) && '1' || '' }}
-      TEST_GROUP: ${{ matrix.group }}   # empty on macOS, where every group runs
-      # Linux runs the tests on two threads and macOS on one, so that both paths of src/threads.jl run
-      JULIA_NUM_THREADS: ${{ matrix.os == 'ubuntu-latest' && '2' || '1' }}
+      TEST_SET: ${{ matrix.set }}
+      TEST_PART: ${{ matrix.part }}
+      JULIA_NUM_THREADS: ${{ matrix.coverage && '1' || '2' }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest]
-        julia-version: ['lts', '1']
-        group: [1, 2, 3]                # test/runtests.jl's groups, each a job of its own on Linux
         include:
-          - os: ubuntu-latest           # Julia 1 on Linux measures each group's coverage
-            julia-version: '1'
-            coverage: true
-          # macOS runs every group in one job per Julia version: its runners are scarce, and with a
-          # job per group the runs waited for them and often had one cancelled before it started.
-          - os: macos-latest
-            julia-version: 'lts'
-          - os: macos-latest
-            julia-version: '1'
+          - {julia-version: 'lts', tests: 'part 1/4', part: '1/4'}
+          - {julia-version: 'lts', tests: 'part 2/4', part: '2/4'}
+          - {julia-version: 'lts', tests: 'part 3/4', part: '3/4'}
+          - {julia-version: 'lts', tests: 'part 4/4', part: '4/4'}
+          - {julia-version: '1', tests: 'rest', set: rest, part: '1/1'}
+          # codecov.yml waits for as many uploads as there are parts with coverage
+          - {julia-version: '1', tests: 'coverage 1/6', set: covering, part: '1/6', coverage: true}
+          - {julia-version: '1', tests: 'coverage 2/6', set: covering, part: '2/6', coverage: true}
+          - {julia-version: '1', tests: 'coverage 3/6', set: covering, part: '3/6', coverage: true}
+          - {julia-version: '1', tests: 'coverage 4/6', set: covering, part: '4/6', coverage: true}
+          - {julia-version: '1', tests: 'coverage 5/6', set: covering, part: '5/6', coverage: true}
+          - {julia-version: '1', tests: 'coverage 6/6', set: covering, part: '6/6', coverage: true}
     steps:
       - uses: actions/checkout@v7
       - uses: julia-actions/setup-julia@v3
@@ -71,12 +70,36 @@ jobs:
           disable_search: true
           token: ${{ secrets.CODECOV_TOKEN }}
 
+  # The whole suite in one job per Julia version, on one thread, so that both paths of
+  # src/threads.jl run. Not on pull requests: these jobs take twice as long as the others, and
+  # GitHub often cancels them before they start for want of a runner.
+  macos:
+    name: Julia ${{ matrix.julia-version }} on macOS
+    if: github.event_name != 'pull_request'
+    runs-on: macos-latest
+    env:
+      THOROUGH: ${{ (github.event_name == 'push' || github.event_name == 'schedule' || inputs.thorough) && '1' || '' }}
+      JULIA_NUM_THREADS: '1'
+    strategy:
+      fail-fast: false
+      matrix:
+        julia-version: ['lts', '1']
+    steps:
+      - uses: actions/checkout@v7
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: ${{ matrix.julia-version }}
+      - uses: julia-actions/cache@v3
+      - name: Install test environment
+        run: julia --project=test -e 'using Pkg; Pkg.develop(PackageSpec(path=pwd())); Pkg.instantiate()'
+      - name: Run tests
+        run: julia --project=test test/runtests.jl
+
   # Each benchmark of benchmark/benchmarks.jl once, so that the suite keeps working; its timings on
   # CI's shared runners are not recorded. The Julia version is the one benchmark/Manifest.toml was
   # resolved with.
   benchmarks:
     name: Benchmark suite
-    if: ${{ !inputs.timings }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -88,40 +111,3 @@ jobs:
         run: julia --project=benchmark -e 'using Pkg; Pkg.instantiate()'
       - name: Run each benchmark once
         run: julia --project=benchmark benchmark/run.jl --check
-
-  # A manual run's timings of this branch against master's (gh workflow run CI.yml --ref <branch>
-  # -f timings=DGSEM): this branch's suite on the sources of both, one after the other on the same
-  # runner, twice, as shared runners are noisy: only a ratio that repeats counts, and one of code
-  # the branch does not touch shows the noise.
-  timings:
-    name: Timings, ${{ matrix.blas }} BLAS thread(s)
-    if: ${{ inputs.timings }}
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        blas: [1, 4]
-    env:
-      OPENBLAS_NUM_THREADS: ${{ matrix.blas }}
-      ONLY: ${{ inputs.timings }}
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/checkout@v7
-        with:
-          ref: master
-          path: reference
-      - uses: julia-actions/setup-julia@v3
-        with:
-          version: '1.12'
-      - uses: julia-actions/cache@v3
-      - name: Install both benchmark environments
-        run: |
-          rm -r reference/benchmark && cp -r benchmark reference/benchmark
-          julia --project=benchmark -e 'using Pkg; Pkg.instantiate()'
-          julia --project=reference/benchmark -e 'using Pkg; Pkg.instantiate()'
-      - name: Time master and this branch, twice
-        run: |
-          for round in 1 2; do
-            julia --project=reference/benchmark reference/benchmark/run.jl "--only=$ONLY" "master$round.json" > /dev/null
-            julia --project=benchmark benchmark/run.jl "--only=$ONLY" "branch$round.json" "master$round.json"
-          done

@@ -32,28 +32,90 @@ function allocs(f::F, args::Vararg{Any,N}) where {F,N}
     end
 end
 
-# The test files in the order they run, each free to use what the files before it define, and the
-# group each belongs to. CI runs the three groups as parallel jobs on Linux, each naming its group
-# in TEST_GROUP; without it every group runs, as in CI's macOS jobs. Most of the suite's time is
-# compilation, which a group repeats for itself, so the files that run the same code share one: the
-# scalars with buoyancy and the turbulence model, whose fields are convected as the scalars are, the
-# boundary conditions with the variable viscosity and density and the two fluids, of a phase field,
-# a volume fraction or a level set, and the DGSEM, the solid blocks and the immersed bodies with the
-# examples.
-const FILES = ["test_pressure.jl" => 3, "test_solvers.jl" => 3, "test_convection.jl" => 3, "test_timestepping.jl" => 3,
-               "test_cavity.jl" => 3, "test_interface.jl" => 2, "test_rectangles.jl" => 2,
-               "test_boundary_conditions.jl" => 2, "test_scalars.jl" => 1, "test_buoyancy.jl" => 1,
-               "test_viscosity.jl" => 2, "test_density.jl" => 2, "test_turbulence.jl" => 1, "test_komega_sa.jl" => 1,
-               "test_buoyant_turbulence.jl" => 1, "test_phase_field.jl" => 1, "test_two_fluids.jl" => 2,
-               "test_volume_of_fluid.jl" => 2, "test_level_set.jl" => 2, "test_stretched.jl" => 2, "test_mac4.jl" => 2,
-               "test_threads.jl" => 2, "test_dgsem.jl" => 3, "test_long_lines.jl" => 3,
-               "test_solids.jl" => 3, "test_bodies.jl" => 3, "test_3d.jl" => 1]
-const EXAMPLES_GROUP = 3
-const GROUP = get(ENV, "TEST_GROUP", "")
-GROUP in ("", "1", "2", "3") || error("TEST_GROUP is \"$GROUP\": the groups are 1, 2 and 3")
-runs(group) = GROUP == "" || GROUP == string(group)
+# The test files in the order they run, each free to use what the files before it define, with the
+# seconds each takes in a process of its own on CI's Linux runners, without coverage and with it (on
+# one thread). The times only balance CI's jobs, so a rough one does for a new file.
+const FILES = [
+    "test_pressure.jl" => (3, 3),
+    "test_solvers.jl" => (8, 8),
+    "test_convection.jl" => (10, 142),
+    "test_timestepping.jl" => (35, 202),
+    "test_cavity.jl" => (9, 51),
+    "test_interface.jl" => (48, 106),
+    "test_rectangles.jl" => (22, 43),
+    "test_boundary_conditions.jl" => (137, 129),
+    "test_scalars.jl" => (464, 500),
+    "test_buoyancy.jl" => (191, 342),
+    "test_viscosity.jl" => (284, 428),
+    "test_density.jl" => (264, 547),
+    "test_turbulence.jl" => (70, 120),
+    "test_komega_sa.jl" => (101, 138),
+    "test_buoyant_turbulence.jl" => (75, 70),
+    "test_phase_field.jl" => (27, 36),
+    "test_two_fluids.jl" => (46, 60),
+    "test_volume_of_fluid.jl" => (51, 82),
+    "test_level_set.jl" => (48, 324),
+    "test_stretched.jl" => (172, 154),
+    "test_mac4.jl" => (25, 78),
+    "test_threads.jl" => (80, 580),
+    "test_dgsem.jl" => (75, 124),
+    "test_long_lines.jl" => (30, 22),
+    "test_solids.jl" => (72, 50),
+    "test_bodies.jl" => (19, 52),
+    "test_3d.jl" => (125, 153),
+]
+# And the examples' checks, without coverage; one not listed counts as 30 seconds.
+const EXAMPLE_TIMES = (;
+    backward_facing_step = 24, capillary_wave = 22, cavity_hopf = 7, cubic_cavity = 14,
+    cylinder_channel = 25, dam_break = 20, differentially_heated_cavity = 28, dipole_wall = 7,
+    exact_solutions = 46, free_shear_flows = 10, interface_advection = 17, les_channel = 18,
+    lid_driven_cavity = 30, mixed_convection = 31, non_newtonian_cavity = 20, rayleigh_benard = 34,
+    rayleigh_taylor = 10, rising_bubble = 73, static_drop = 41, tall_cavity = 23,
+    turbulent_backward_step = 18, turbulent_channel = 31, turbulent_tall_cavity = 25)
 
-# What a test file defines, its test sets left out: a group loads it from the files it does not run
+# The examples that reach lines of src/ no test file does, which CI therefore runs with coverage too,
+# and the seconds they take with it.
+const COVERING_EXAMPLES = (; capillary_wave = 70, cylinder_channel = 118, dam_break = 51, dipole_wall = 17, les_channel = 18,
+    rayleigh_taylor = 31, rising_bubble = 248, turbulent_tall_cavity = 107)
+
+# What runs: every file and example, or with TEST_SET=covering what CI measures the coverage with,
+# the test files and COVERING_EXAMPLES, but for test_threads.jl, slow under coverage and adding a few
+# lines to it, or with TEST_SET=rest the others; and of these with TEST_PART=k/n the k-th of n
+# parts that take about as long, as CI's parallel jobs do. Each file or example, the longest first,
+# goes to the part with the least to do so far.
+const SET = get(ENV, "TEST_SET", "")
+SET in ("", "covering", "rest") || error("TEST_SET is \"$SET\": the sets are covering and rest")
+const PART, PARTS = let m = match(r"^(\d+)/(\d+)$", get(ENV, "TEST_PART", "1/1"))
+    m === nothing && error("TEST_PART is \"$(ENV["TEST_PART"])\", not k/n such as 1/4")
+    k, n = parse.(Int, m.captures)
+    1 <= k <= n || error("TEST_PART is $k/$n: the parts are 1 to $n")
+    k, n
+end
+const COVERAGE = Base.JLOptions().code_coverage != 0
+
+function partition(units, n)
+    parts, totals = [String[] for _ in 1:n], zeros(n)
+    for (name, seconds) in sort(units; by = u -> (-last(u), first(u)))
+        k = argmin(totals)
+        push!(parts[k], name)
+        totals[k] += seconds
+    end
+    return parts
+end
+
+# The files and examples of a set, each with its time.
+function units(set)
+    inset(covering) = set == "" || covering == (set == "covering")
+    files = [file => (COVERAGE ? s[2] : s[1]) for (file, s) in FILES if inset(file != "test_threads.jl")]
+    times = COVERAGE ? merge(EXAMPLE_TIMES, COVERING_EXAMPLES) : EXAMPLE_TIMES
+    examples = ["example $case" => get(times, Symbol(case), 30) for case in example_cases()
+                if inset(haskey(COVERING_EXAMPLES, Symbol(case)))]
+    return [files; examples]
+end
+const RUN = Set(partition(units(SET), PARTS)[PART])
+runs(name) = name in RUN
+
+# What a test file defines, its test sets left out: a part loads it from the files it does not run
 # that come before one it runs.
 function definitions(file)
     ex = Meta.parseall(read(file, String); filename = file)
@@ -65,9 +127,9 @@ end
 # those of its test sets.
 @testset verbose = true "IncompressibleCFD" begin
     @test sort(first.(FILES)) == sort(filter(f -> startswith(f, "test_") && endswith(f, ".jl"), readdir(@__DIR__)))
-    last_run = findlast(f -> runs(last(f)), FILES)
-    for (k, (file, group)) in enumerate(FILES)
-        if runs(group)
+    last_run = findlast(f -> runs(first(f)), FILES)
+    for (k, (file, _)) in enumerate(FILES)
+        if runs(file)
             @testset verbose = true "$file" begin
                 include(file)
             end
@@ -75,9 +137,14 @@ end
             definitions(joinpath(@__DIR__, file))
         end
     end
-    if runs(EXAMPLES_GROUP)
-        @test !isempty(example_cases())
-        @testset CountingTestSet verbose = true "example $case" for case in example_cases()
+    @test !isempty(example_cases()) && issubset(String.(keys(EXAMPLE_TIMES)), example_cases())
+    for n in (1, 3, 60)                                # every file and example in one part
+        @test sort(reduce(vcat, partition(units(""), n))) == sort(first.(units("")))
+    end
+    @test sort(first.([units("covering"); units("rest")])) == sort(first.(units("")))
+    cases = filter(case -> runs("example $case"), example_cases())
+    if !isempty(cases)
+        @testset CountingTestSet verbose = true "example $case" for case in cases
             @test isfile(joinpath(EXAMPLES, case, "README.md"))
             check = joinpath(EXAMPLES, case, "test.jl")
             @test isfile(check)
