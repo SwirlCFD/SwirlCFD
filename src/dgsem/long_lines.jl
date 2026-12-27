@@ -3,8 +3,8 @@
 # a narrow band, where a product with the full matrix costs O(N²) for each line of nodes across it,
 # and so does a change to the eigenvectors' basis. On more than LONG_LINE elements the operators are
 # applied by their bands and the solves eliminate along the line, both in O(N); on fewer the products
-# with the full matrices, by BLAS, are as fast. (At p = 4 a band's product takes as long as BLAS's on
-# 16 elements along x, and a solve with a new factor as long as fast diagonalization's.)
+# with the full matrices, by BLAS, are as fast. (At p = 4 a step's operators and solves take about as
+# long either way on 16 to 20 elements along x, less by the bands on one BLAS thread, more on four.)
 const LONG_LINE = 16
 
 # A 1D operator M, applied along x (along_x!) or along y (along_y!). On a long line column k of M is
