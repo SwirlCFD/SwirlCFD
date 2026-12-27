@@ -250,3 +250,17 @@ end
         @test occursin(r"^simulation diverged: .* substeps .* use a smaller dt$", message(1e12))
     end
 end
+
+# In a laminar flow the models' turbulence decays at a constant rate for ever; the run still ends, with
+# the flow without a model. The fields' changes are relative to their maxima, down to a floor.
+@testset "a run whose turbulence decays away ends" begin
+    @test ICFD.relative_change([2.0, 1.0], [2.0, 0.5], 1.0) == 0.25
+    @test ICFD.relative_change([1e-9, 0.0], [2e-9, 0.0], 10.0) ≈ 1e-9 / 1e-5
+    @test isnan(ICFD.relative_change([NaN, 1.0], [1.0, 1.0], 1.0))
+    laminar = simulate(LidDrivenCavity(Re = 100), MAC2(16), RK3CN(); tol = 1e-6)
+    for model in (LaunderSharmaKEpsilon(), ChienKEpsilon(), KOmega(), KOmegaSST(), SpalartAllmaras())
+        s = simulate(WithViscosity(LidDrivenCavity(Re = 100), model), MAC2(16), RK3CN(); tol = 1e-6, maxit = 2000)
+        @test s.residual < 1e-6 && s.iters < 2000
+        @test maximum(abs, s.state.U .- laminar.state.U) < 1e-5
+    end
+end

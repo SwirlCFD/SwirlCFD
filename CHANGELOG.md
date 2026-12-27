@@ -69,6 +69,11 @@ the release notes.
 
 ### Fixed
 
+- A steady run whose turbulence decays away, as in a laminar flow, stops once the flow is steady. The
+  turbulence's residual was relative to its fields' own maxima, which shrink at a constant rate
+  there, so it levelled off and the run went on to `maxit`. The maxima now have a floor of 10⁻⁶ of
+  the fields' scales (U² for k, U³/ℓ for ε, U/ℓ for ω and 1000ν for ν̃). Runs whose turbulence stays
+  above it are unchanged.
 - The standard k-ε model no longer diverges behind an inflow whose ε is below the flow's. ν_t at the
   ghosts beyond a side was Cμk²/ε of the ghosts' own k and ε, which has no bound where the ghost of
   ε, 2ε_in − ε, passes through zero. It is now the mirror image of the cell's through the side's own
