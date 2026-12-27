@@ -63,6 +63,12 @@ the release notes.
 
 ### Fixed
 
+- The standard k-ε model no longer diverges behind an inflow whose ε is below the flow's. ν_t at the
+  ghosts beyond a side was Cμk²/ε of the ghosts' own k and ε, which has no bound where the ghost of
+  ε, 2ε_in − ε, passes through zero. It is now the mirror image of the cell's through the side's own
+  ν_t, as in the other models. A flow through the unit square at Re = 100 that enters with
+  ν_t = 10ν, where every scheme diverged on 64 × 64 cells, now settles with RK3CN at its default
+  step. Runs with walls and periodic sides only are unchanged.
 - A diverging run with a turbulence model stops with "simulation diverged … use a smaller dt". The
   models' substeps follow the largest rate of their fields, which could be NaN or huge before the
   time loop saw the divergence: the run then ended in `InexactError: Int64(NaN)`, or could stall in
