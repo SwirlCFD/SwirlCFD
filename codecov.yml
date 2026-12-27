@@ -2,9 +2,9 @@
 # Constant one-line methods count as uncovered once inlined, so a patch rarely reaches 100%.
 codecov:
   notify:
-    after_n_builds: 3     # CI's three test groups upload their coverage separately: wait for all
+    after_n_builds: 6     # CI's six parts with coverage upload it separately: wait for all
 comment:
-  after_n_builds: 3
+  after_n_builds: 6
 coverage:
   status:
     project:              # the whole package

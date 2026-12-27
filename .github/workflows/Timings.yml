@@ -1,0 +1,47 @@
+name: Timings
+
+# Times a branch against master:
+#   gh workflow run Timings.yml --ref <branch> -f benchmarks=DGSEM
+# The branch's suite (benchmark/) runs on the sources of both, one after the other on the same
+# runner, twice, as shared runners are noisy: only a ratio that repeats counts, and one of code the
+# branch does not touch shows the noise.
+on:
+  workflow_dispatch:
+    inputs:
+      benchmarks:
+        description: Time the benchmarks whose name holds this text (DGSEM, steps); all of them if empty
+        type: string
+        default: ''
+
+jobs:
+  timings:
+    name: Timings, ${{ matrix.blas }} BLAS thread(s)
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        blas: [1, 4]
+    env:
+      OPENBLAS_NUM_THREADS: ${{ matrix.blas }}
+      ONLY: ${{ inputs.benchmarks }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with:
+          ref: master
+          path: reference
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: '1.12'
+      - uses: julia-actions/cache@v3
+      - name: Install both benchmark environments
+        run: |
+          rm -r reference/benchmark && cp -r benchmark reference/benchmark
+          julia --project=benchmark -e 'using Pkg; Pkg.instantiate()'
+          julia --project=reference/benchmark -e 'using Pkg; Pkg.instantiate()'
+      - name: Time master and this branch, twice
+        run: |
+          for round in 1 2; do
+            julia --project=reference/benchmark reference/benchmark/run.jl "--only=$ONLY" "master$round.json" > /dev/null
+            julia --project=benchmark benchmark/run.jl "--only=$ONLY" "branch$round.json" "master$round.json"
+          done
