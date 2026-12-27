@@ -135,6 +135,35 @@ end
     @test same1
 end
 
+# With several threads the solves of a grid this large spread over them, for each pair of lines, and so
+# do the loops they are made of (threads.jl); on one thread both runs here take the same path.
+@testset "solves and loops on the threads give the bits of those on one" begin
+    I = IncompressibleCFD
+    nx, ny = 480, 280
+    @test nx * ny >= I.THREADED_ENTRIES
+    fx, fy = I.FFTLine(nx, 0.5, :cell, :neumann, :neumann), I.FFTLine(ny, 0.25, :cell, :dirichlet, :neumann)
+    dx = I.DenseLine(line_operator(nx, 0.5, :cell, :neumann, :neumann); singular = true)
+    dy = I.DenseLine(line_operator(ny, 0.25, :cell, :dirichlet, :neumann))
+    R = randn(MersenneTwister(5), nx, ny)
+    function on_threads(f, on)
+        I.threading(on)
+        try
+            return f()
+        finally
+            I.threading(true)
+        end
+    end
+    for (x, y) in ((fx, fy), (fx, dy), (dx, fy))
+        fd = I.FastDiag(x, y)
+        solve() = I.solve_helmholtz!(zeros(nx, ny), R, fd, 0.1)
+        @test isequal(on_threads(solve, true), on_threads(solve, false))
+    end
+    for loop in (I.threaded_for, (f, r, n) -> I.threaded_entries(f, n))
+        fill_squares() = (v = zeros(Int, length(R)); loop(k -> v[k] = k^2, eachindex(v), length(v)); v)
+        @test on_threads(fill_squares, true) == on_threads(fill_squares, false) == abs2.(eachindex(R))
+    end
+end
+
 @testset "line solvers refuse what they cannot solve" begin
     F = IncompressibleCFD.FFTLine
     @test_throws ArgumentError F(1, 1.0, :cell, :neumann, :neumann)               # fewer than 2 cells

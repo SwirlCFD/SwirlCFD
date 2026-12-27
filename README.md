@@ -2016,9 +2016,9 @@ julia --project=test test/runtests.jl
 
 The summary gives each file's time and those of its test sets. `TEST_PART=k/n` runs the k-th of n
 parts of the suite that take about as long, as CI's parallel jobs do; `TEST_SET=covering` takes the
-test files and the examples that CI measures the coverage with, and `TEST_SET=rest` the others. The
-parts are balanced by the times in [test/runtests.jl](test/runtests.jl), where a new test file is
-listed with its own.
+test files and the examples that CI measures the coverage with, `TEST_SET=rest` the others, and
+`TEST_SET=threads` the file that reaches the lines run on several threads. The parts are balanced by
+the times in [test/runtests.jl](test/runtests.jl), where a new test file is listed with its own.
 `THOROUGH=1` adds the long validations, as CI's jobs without coverage do on pushes to master, weekly
 and on demand: the backward-facing step on the DGSEM, on 960 × 32 cells and with Erturk's inlet
 channel.
@@ -2028,9 +2028,9 @@ TEST_PART=1/4 julia --project=test test/runtests.jl    # the first of four parts
 THOROUGH=1 julia --project=test test/runtests.jl       # the whole suite and the long validations
 ```
 
-CI runs the suite on two threads on Linux, but on one where it measures coverage and on macOS, and
-[test/test_threads.jl](test/test_threads.jl) checks that runs on the threads give the bits of runs
-on one.
+CI runs the suite on two threads on Linux, but on one where it measures coverage (`TEST_SET=threads`
+apart) and on macOS, and [test/test_threads.jl](test/test_threads.jl) checks that runs on the
+threads give the bits of runs on one.
 
 Unit tests cover the solver layer (each fast line solver against the operator assembled from its
 closures, and every pair of lines, fast or dense, inverting the 2D Poisson and Helmholtz operators
