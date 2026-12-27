@@ -80,11 +80,13 @@ const COVERING_EXAMPLES = (; capillary_wave = 70, cylinder_channel = 118, dam_br
 
 # What runs: every file and example, or with TEST_SET=covering what CI measures the coverage with,
 # the test files and COVERING_EXAMPLES, but for test_threads.jl, slow under coverage and adding a few
-# lines to it, or with TEST_SET=rest the others; and of these with TEST_PART=k/n the k-th of n
-# parts that take about as long, as CI's parallel jobs do. Each file or example, the longest first,
-# goes to the part with the least to do so far.
+# lines to it, or with TEST_SET=rest the others, or with TEST_SET=threads only THREADED_FILES, which
+# reach the lines that run on several threads; and of these with TEST_PART=k/n the k-th of n parts
+# that take about as long, as CI's parallel jobs do. Each file or example, the longest first, goes
+# to the part with the least to do so far.
+const THREADED_FILES = ("test_solvers.jl",)
 const SET = get(ENV, "TEST_SET", "")
-SET in ("", "covering", "rest") || error("TEST_SET is \"$SET\": the sets are covering and rest")
+SET in ("", "covering", "rest", "threads") || error("TEST_SET is \"$SET\": the sets are covering, rest and threads")
 const PART, PARTS = let m = match(r"^(\d+)/(\d+)$", get(ENV, "TEST_PART", "1/1"))
     m === nothing && error("TEST_PART is \"$(ENV["TEST_PART"])\", not k/n such as 1/4")
     k, n = parse.(Int, m.captures)
@@ -105,6 +107,7 @@ end
 
 # The files and examples of a set, each with its time.
 function units(set)
+    set == "threads" && return [file => 10 for file in THREADED_FILES]
     inset(covering) = set == "" || covering == (set == "covering")
     files = [file => (COVERAGE ? s[2] : s[1]) for (file, s) in FILES if inset(file != "test_threads.jl")]
     times = COVERAGE ? merge(EXAMPLE_TIMES, COVERING_EXAMPLES) : EXAMPLE_TIMES

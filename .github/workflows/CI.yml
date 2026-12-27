@@ -26,7 +26,9 @@ concurrency:
 jobs:
   # test/runtests.jl splits the suite into parts that take about as long (TEST_SET, TEST_PART). Julia
   # LTS runs all of it on two threads. Julia 1 runs what covers src/ with coverage, on one thread, as
-  # threads slow each other down counting the same lines, and the rest without, on two.
+  # threads slow each other down counting the same lines, and the rest without, on two. The lines
+  # that only several threads reach are covered by a short run on two (TEST_SET=threads), in the
+  # last of the jobs with coverage.
   test:
     name: Julia ${{ matrix.julia-version }}, ${{ matrix.tests }}
     runs-on: ubuntu-latest
@@ -50,7 +52,7 @@ jobs:
           - {julia-version: '1', tests: 'coverage 3/6', set: covering, part: '3/6', coverage: true}
           - {julia-version: '1', tests: 'coverage 4/6', set: covering, part: '4/6', coverage: true}
           - {julia-version: '1', tests: 'coverage 5/6', set: covering, part: '5/6', coverage: true}
-          - {julia-version: '1', tests: 'coverage 6/6', set: covering, part: '6/6', coverage: true}
+          - {julia-version: '1', tests: 'coverage 6/6', set: covering, part: '6/6', coverage: true, threads: true}
     steps:
       - uses: actions/checkout@v7
       - uses: julia-actions/setup-julia@v3
@@ -61,6 +63,13 @@ jobs:
         run: julia --project=test -e 'using Pkg; Pkg.develop(PackageSpec(path=pwd())); Pkg.instantiate()'
       - name: Run tests
         run: julia --project=test ${{ matrix.coverage && '--code-coverage=@src' || '' }} test/runtests.jl
+      - name: Run the threaded lines' tests on two threads
+        if: matrix.threads
+        env:
+          TEST_SET: threads
+          TEST_PART: 1/1
+          JULIA_NUM_THREADS: '2'
+        run: julia --project=test --code-coverage=@src test/runtests.jl
       - uses: julia-actions/julia-processcoverage@v1
         if: matrix.coverage
       - uses: codecov/codecov-action@v7
