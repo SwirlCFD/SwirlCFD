@@ -70,6 +70,12 @@ end
 # d being the distance to the nearest wall; away from every wall (d = ∞) both vanish. The constants
 # are σk1 = 0.85, σω1 = 0.5, β1 = 0.075, σk2 = 1, σω2 = 0.856, β2 = 0.0828, β* = 0.09, κ = 0.41 and
 # a1 = 0.31, and γi = βi/β* - σωi κ²/√β*.
+#
+# limiter = :strain limits ν_t by the strain rate γ̇ in place of Ω, a1 k/max(a1 ω, γ̇ F2), as Menter,
+# Kuntz & Langtry's (2003) SST does, whose other changes the model leaves out. The two agree in a
+# parallel shear flow. Where the vorticity passes through zero in a fluid still strained, as in the
+# core behind an inflow, the ν_t limited by Ω rises to a sharp peak about that line, and a flow
+# whose turbulence is weak for its shear may then never settle; γ̇ does not vanish there.
 struct KOmegaSST{S, B, I, Q, X} <: AbstractKOmega
     βstar::Float64
     κ::Float64
@@ -83,6 +89,7 @@ struct KOmegaSST{S, B, I, Q, X} <: AbstractKOmega
     β2::Float64
     γ2::Float64
     production_limiter::Bool
+    limiter::Symbol             # what limits ν_t: :vorticity (Ω) or :strain (γ̇)
     wall_treatment::Bool
     scheme::S
     bcs::B
@@ -93,16 +100,18 @@ end
 
 function KOmegaSST(; σk1::Real = 0.85, σω1::Real = 0.5, β1::Real = 0.075, σk2::Real = 1.0, σω2::Real = 0.856,
                    β2::Real = 0.0828, βstar::Real = 0.09, κ::Real = 0.41, a1::Real = 0.31, production_limiter::Bool = true,
-                   wall_treatment::Bool = true, scheme = VanLeer(), bcs = nothing, initial = nothing, sources = nothing,
-                   exact = nothing)
+                   limiter::Symbol = :vorticity, wall_treatment::Bool = true, scheme = VanLeer(), bcs = nothing,
+                   initial = nothing, sources = nothing, exact = nothing)
     all(c -> isfinite(c) && c > 0, (σk1, σω1, β1, σk2, σω2, β2, βstar, κ, a1)) ||
         throw(ArgumentError("the SST constants must be positive and finite; got σk1 = $σk1, σω1 = $σω1, β1 = $β1, " *
                             "σk2 = $σk2, σω2 = $σω2, β2 = $β2, β* = $βstar, κ = $κ, a1 = $a1"))
+    limiter in (:vorticity, :strain) ||
+        throw(ArgumentError("SST's limiter must be :vorticity or :strain; got :$limiter"))
     check_model_options((:k, :ω), scheme, bcs, initial, sources, exact)
     γ1 = β1 / βstar - σω1 * κ^2 / sqrt(βstar)
     γ2 = β2 / βstar - σω2 * κ^2 / sqrt(βstar)
     return KOmegaSST(Float64(βstar), Float64(κ), Float64(a1), Float64(σk1), Float64(σω1), Float64(β1), γ1, Float64(σk2),
-                     Float64(σω2), Float64(β2), γ2, production_limiter, wall_treatment, scheme, bcs, initial, sources, exact)
+                     Float64(σω2), Float64(β2), γ2, production_limiter, limiter, wall_treatment, scheme, bcs, initial, sources, exact)
 end
 
 # The model with other conditions, initial fields, sources, exact fields or wall treatment.
@@ -112,8 +121,8 @@ rebuild(m::KOmega; bcs = m.bcs, initial = m.initial, sources = m.sources, exact 
            sources, exact)
 rebuild(m::KOmegaSST; bcs = m.bcs, initial = m.initial, sources = m.sources, exact = m.exact,
         wall_treatment = m.wall_treatment) =
-    KOmegaSST(m.βstar, m.κ, m.a1, m.σk1, m.σω1, m.β1, m.γ1, m.σk2, m.σω2, m.β2, m.γ2, m.production_limiter, wall_treatment,
-              m.scheme, bcs, initial, sources, exact)
+    KOmegaSST(m.βstar, m.κ, m.a1, m.σk1, m.σω1, m.β1, m.γ1, m.σk2, m.σω2, m.β2, m.γ2, m.production_limiter, m.limiter,
+              wall_treatment, m.scheme, bcs, initial, sources, exact)
 
 # β where ω meets a wall, in its sublayer value 6ν/(β y²).
 wall_β(m::KOmega) = m.β0
@@ -122,7 +131,7 @@ wall_β(m::KOmegaSST) = m.β1
 # Wilcox's ν_t from k, ω and γ̇², zero where k is not positive.
 eddy_viscosity(m::KOmega, k, ω, G) = k > 0 ? k / max(ω, m.Clim * sqrt(G / m.βstar), floatmin()) : 0.0
 
-# SST's ν_t from k, ω, the vorticity's magnitude Ω and F2, zero where k is not positive.
+# SST's ν_t from k, ω, the vorticity's magnitude Ω (or γ̇, by the model's limiter) and F2, zero where k is not positive.
 eddy_viscosity(m::KOmegaSST, k, ω, Ω, F2) = k > 0 ? m.a1 * k / max(m.a1 * ω, Ω * F2, floatmin()) : 0.0
 
 # SST's F2 at a point from k, ω, the distance d to the nearest wall and ν; and F1 from those and

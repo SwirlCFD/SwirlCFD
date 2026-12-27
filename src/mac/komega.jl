@@ -77,7 +77,7 @@ end
 # ν_t at cell (i, j) from values k and ω there, or on a side beside it, with the cell's γ̇², Ω² and d.
 @inline point_viscosity(m::KOmega, tf::KOmegaFields, k, ω, i, j, ν) = eddy_viscosity(m, k, ω, @inbounds tf.G[i, j])
 @inline function point_viscosity(m::KOmegaSST, tf::KOmegaFields, k, ω, i, j, ν)
-    @inbounds d, Ω = tf.d[i, j], sqrt(tf.W[i, j])
+    @inbounds d, Ω = tf.d[i, j], sqrt(m.limiter === :strain ? tf.G[i, j] : tf.W[i, j])
     return eddy_viscosity(m, k, ω, Ω, sst_F2(m, k, ω, d, ν))
 end
 

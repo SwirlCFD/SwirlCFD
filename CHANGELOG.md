@@ -33,6 +33,12 @@ the release notes.
 - `benchmark/run.jl --only=text` runs the benchmarks whose group or step names the text, the suite
   times the DGSEM's kernels on long lines, and the Timings workflow, run by hand, times a branch
   against master on one runner.
+- `KOmegaSST(limiter = :strain)` limits SST's ν_t by the strain rate, as Menter, Kuntz & Langtry's
+  (2003) version does, in place of the vorticity (Menter 1994, still the default). Where the
+  vorticity passes through zero in a fluid still strained, the default's ν_t has a sharp peak that
+  can keep a run from settling: the flow through the unit square at Re = 100 that enters with
+  ν_t = 10ν never did with RK3CN at its default step, and now does with the strain rate, in 79 steps
+  on 32 × 32 cells and 157 on 64 × 64, as with `KOmega()`.
 
 ### Changed
 
