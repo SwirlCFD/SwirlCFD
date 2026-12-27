@@ -23,6 +23,8 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 
+# Each job has a time limit well above what it takes, so that one that hangs fails within it, not after
+# GitHub's six hours.
 jobs:
   # test/runtests.jl splits the suite into parts that take about as long (TEST_SET, TEST_PART). Julia
   # LTS runs all of it on two threads. Julia 1 runs what covers src/ with coverage, on one thread, as
@@ -32,6 +34,7 @@ jobs:
   test:
     name: Julia ${{ matrix.julia-version }}, ${{ matrix.tests }}
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     env:
       THOROUGH: ${{ !matrix.coverage && (github.event_name == 'push' || github.event_name == 'schedule' || inputs.thorough) && '1' || '' }}
       TEST_SET: ${{ matrix.set }}
@@ -86,6 +89,7 @@ jobs:
     name: Julia ${{ matrix.julia-version }} on macOS
     if: github.event_name != 'pull_request'
     runs-on: macos-latest
+    timeout-minutes: 120
     env:
       THOROUGH: ${{ (github.event_name == 'push' || github.event_name == 'schedule' || inputs.thorough) && '1' || '' }}
       JULIA_NUM_THREADS: '1'
@@ -110,6 +114,7 @@ jobs:
   benchmarks:
     name: Benchmark suite
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
       - uses: julia-actions/setup-julia@v3
