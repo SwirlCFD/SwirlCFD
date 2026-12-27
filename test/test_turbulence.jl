@@ -13,9 +13,9 @@
     @test m.ylam ≈ log(m.E * m.ylam) / m.κ rtol = 1e-14                # where the log law meets u⁺ = y⁺
     @test 11.5 < m.ylam < 11.6
     @test ICFD.eddy_viscosity(m, 2.0, 0.5) ≈ 0.09 * 4 / 0.5
-    # at a cell it is zero where ε is not positive, as at a ghost beyond an inflow next to a wall
-    @test ICFD.cell_eddy_viscosity(m, 2.0, 0.5) == ICFD.eddy_viscosity(m, 2.0, 0.5)
-    @test ICFD.cell_eddy_viscosity(m, 2.0, 0.0) == 0 && ICFD.cell_eddy_viscosity(m, 2.0, -1e-9) == 0
+    # at a point it is zero where ε is not positive, as on a side that holds ε at zero
+    @test ICFD.point_viscosity(m, 2.0, 0.5, 1e-3, 0.0) == ICFD.eddy_viscosity(m, 2.0, 0.5)
+    @test ICFD.point_viscosity(m, 2.0, 0.0, 1e-3, 0.0) == 0 && ICFD.point_viscosity(m, 2.0, -1e-9, 1e-3, 0.0) == 0
     for kw in ((Cμ = 0.0,), (C2 = -1.0,), (σε = Inf,), (κ = NaN,), (E = 1.0,))
         @test_throws ArgumentError KEpsilon(; kw...)
     end
@@ -71,6 +71,41 @@ end
     @test allocs(ICFD.turbulence_bc!, C, g, sides, 0.0) == 0
 end
 
+# The unit square at Re = 100 from a uniform inflow to an outflow between walls, k and ε entering
+# with ν_t = 10ν.
+struct TurbulentInflow <: Problem end
+ICFD.viscosity(::TurbulentInflow) = 0.01
+ICFD.velocity_scale(::TurbulentInflow) = 1.0
+ICFD.boundary_conditions(::TurbulentInflow) =
+    (south = NoSlip(), east = Outflow(), north = NoSlip(), west = Inflow((y, t) -> (1.0, 0.0)))
+function turbulent_inflow()
+    k = 1.5 * 0.05^2
+    sides(v) = (south = Neumann(), east = Neumann(), north = Neumann(), west = Dirichlet(v))
+    return WithViscosity(TurbulentInflow(), KEpsilon(bcs = (k = sides(k), ε = sides(0.09 * k^2 / 0.1))))
+end
+
+# The ghosts of ε beyond an inflow, 2ε_in - ε, pass through zero where the flow's ε is above the
+# inflow's; the ghosts' ν_t does not follow them, its mean with the cell's being the inflow's.
+@testset "an inflow's eddy viscosity is its own, whatever the flow's ε" begin
+    pb, d = turbulent_inflow(), MAC2(8)
+    st, ws = ICFD.initial_state(d, pb), ICFD.workspace(d, pb, RK3CN())
+    m, tf, g, (; k, ε) = ICFD.viscosity_model(pb), ws.turb, st.grid, st.T
+    ε_in = tf.bε.west.value(0.5, 0.0)
+    for r in (0.5, 1.9, 2 - 1e-9, 2.0, 5.0)                             # the flow's ε over the inflow's
+        k .= tf.bk.west.value(0.5, 0.0)
+        ε .= r * ε_in
+        ICFD.turbulence_bc!(k, g, tf.bk, 0.0)
+        ICFD.turbulence_bc!(ε, g, tf.bε, 0.0)
+        ICFD.cell_viscosity!(tf, k, ε, m, 0.01, g, ICFD.boundary_conditions(pb), 0.0)
+        @test all(j -> (tf.νt[1, j] + tf.νt[2, j]) / 2 ≈ 0.1, 2:9)
+        @test tf.νt[2:9, 1] == tf.νt[2:9, 2] && tf.νt[10, 2:9] == tf.νt[9, 2:9]     # no flux: the cell's
+        @test maximum(abs, tf.νt) < 0.31
+    end
+    s = simulate(pb, MAC2(32), RK3CN(); tol = 1e-6, maxit = 200)
+    @test s.residual < 1e-6
+    @test maximum(ICFD.eddy_viscosity(s.state, pb)) < 0.11
+end
+
 @testset "a problem carries its turbulence model" begin
     pb = TurbulentChannel(Re_τ = 2000, L = 3)
     @test ICFD.has_turbulence(pb) && ICFD.has_variable_viscosity(pb) && ICFD.viscosity_model(pb) isa KEpsilon
@@ -115,7 +150,7 @@ end
     st, ws = ICFD.initial_state(d, pb), ICFD.workspace(d, pb, RK3CN())
     g = st.grid
     k, ε = st.T.k, st.T.ε
-    for j in 1:g.Ny+2, i in 1:g.Nx+2                                     # varying both ways, ghosts too
+    for j in 1:g.Ny+2, i in 1:g.Nx+2                                     # varying both ways
         k[i, j] = 1 + 0.1i + 0.05j^2
         ε[i, j] = 2 + 0.2j + 0.03i^2
     end
@@ -123,7 +158,9 @@ end
     S = (zero(st.U), zero(st.V))
     νmax = ICFD.stress_divergence!(S, d, ws, st, pb, 0.0)
     νc, νn = ws.visc.νc, ws.visc.νn
-    @test all(νc[i, j] ≈ ν + 0.09k[i, j]^2 / ε[i, j] for i in 1:g.Nx+2, j in 1:g.Ny+2)
+    @test all(νc[i, j] ≈ ν + 0.09k[i, j]^2 / ε[i, j] for i in 2:g.Nx+1, j in 2:g.Ny+1)
+    @test νc[1, :] == νc[g.Nx+1, :] && νc[g.Nx+2, :] == νc[2, :]            # the ghosts: a period away, and
+    @test νc[:, 1] ≈ νc[:, 2] && νc[:, g.Ny+2] ≈ νc[:, g.Ny+1]              # the cell's across a wall without flux
     @test all(νn[i, j] ≈ (νc[i, j] + νc[i+1, j] + νc[i, j+1] + νc[i+1, j+1]) / 4 for i in 1:g.Nx+1, j in 2:g.Ny)
     yp = ICFD.width(g.yaxis, 2) / 2
     @test all(νn[i, 1] == ICFD.wall_viscosity(m, ν, (k[i, 2] + k[i+1, 2]) / 2, yp) > 2ν for i in 1:g.Nx+1)   # y* ≈ 40

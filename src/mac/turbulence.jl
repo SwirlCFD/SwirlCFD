@@ -3,13 +3,12 @@
 # condition; the corner ghosts follow from the sides', so that every node has four cells around it.
 #
 # The momentum takes the stress of viscosity ν + ν_t (stress.jl): ν_t at every cell, ghosts
-# included, and at a node the mean of the four cells around it. The standard model's ν_t is
-# Cμ k²/ε at the ghosts too. On a no-slip wall with wall functions a node takes the wall's
-# viscosity instead (wall_viscosity, from k at the node, the mean of the two cells either side of it
-# along the wall), so that with the velocity's mirror ghosts the shear stress there is the log
-# law's. Elsewhere a Dirichlet side's ghosts make the mean at its nodes the side's own value to
-# second order. A low-Reynolds-number model's ν_t vanishes with k on a wall, where the ghosts' k and
-# ε̃ are the negatives of the cells', so its ghosts take ν_t's mirror image instead (low_re_viscosity!).
+# included, and at a node the mean of the four cells around it. A ghost takes the mirror image of
+# the cell's ν_t through the side's own (cell_viscosity!), not the ν_t of the ghosts' k and ε, which
+# has no bound where the ghost of ε is near zero and no meaning where it is negative. On a no-slip
+# wall with wall functions a node takes the wall's viscosity instead (wall_viscosity, from k at the
+# node, the mean of the two cells either side of it along the wall), so that with the velocity's
+# mirror ghosts the shear stress there is the log law's.
 #
 # After each step of the flow, k and ε take a step of their own with the new velocity, of length dt
 # or, where convection and diffusion would need less, in as many equal substeps as they need: their
@@ -179,10 +178,9 @@ function eddy_viscosity!(vf::ViscosityFields, tf::TurbulenceFields, st::Fields, 
     k, ε = st.T.k, st.T.ε
     Nx, Ny, ax, ay = g.Nx, g.Ny, g.xaxis, g.yaxis
     (; νc, νn, s) = vf
-    νt = tf.νt
+    cell_viscosity!(tf, k, ε, m, ν, g, bcs, t)
     @inbounds for j in 1:Ny+2, i in 1:Nx+2
-        νt[i, j] = cell_eddy_viscosity(m, k[i, j], ε[i, j])
-        νc[i, j] = ν + νt[i, j]
+        νc[i, j] = ν + tf.νt[i, j]
     end
     @inbounds for j in 1:Ny+1, i in 1:Nx+1
         s[i, j] = (U[i, j+1] - U[i, j]) / gap(ay, j) + (V[i+1, j] - V[i, j]) / gap(ax, i)
@@ -238,7 +236,7 @@ function eddy_viscosity!(vf::ViscosityFields, tf::TurbulenceFields, st::Fields, 
     Nx, Ny, ax, ay = g.Nx, g.Ny, g.xaxis, g.yaxis
     (; νc, νn, s) = vf
     uses_wall_distance(m) && yplus!(tf.extra, U, V, g, ν, bcs)
-    low_re_viscosity!(tf, st.T.k, st.T.ε, m, ν, g, bcs, t)
+    cell_viscosity!(tf, st.T.k, st.T.ε, m, ν, g, bcs, t)
     @inbounds for j in 1:Ny+2, i in 1:Nx+2
         νc[i, j] = ν + tf.νt[i, j]
     end
@@ -251,22 +249,27 @@ end
 
 # y⁺ at cell (i, j), which only Chien's model reads.
 @inline cell_yplus(::ChienKEpsilon, ex, i, j) = @inbounds ex.yp[i, j]
-@inline cell_yplus(::LowReKEpsilon, ex, i, j) = 0.0
+@inline cell_yplus(::AbstractKEpsilon, ex, i, j) = 0.0
 
-# ν_t of a low-Reynolds-number model at every cell: from k, ε̃ and y⁺ inside; at a ghost the mirror
-# image of the cell's through the side's own, 2ν_t(k_s, ε̃_s, y⁺_s) - ν_t, k_s and ε̃_s being the
-# side's values by its conditions at time t and y⁺_s zero on a no-slip wall and the cell's
-# elsewhere, so that the mean over the two is ν_t on the side: zero on a wall where k vanishes,
-# which the stress at the wall's nodes and the diffusion through it then see. Across a periodic side
-# a period away. A corner ghost between two sides that are not periodic takes the ν_t of the cell
-# diagonally across, its mirror image through both sides where ν_t vanishes on them: only the corner
-# nodes read it, and the momentum's stress does not read those.
-function low_re_viscosity!(tf::TurbulenceFields, k, ε, m::LowReKEpsilon, ν, g::Grid, flow, t)
+# A model's ν_t from the values at a point, the standard model's zero where ε is not positive.
+@inline point_viscosity(m::KEpsilon, k, ε, ν, yp) = ε > 0 ? eddy_viscosity(m, k, ε) : 0.0
+@inline point_viscosity(m::LowReKEpsilon, k, ε, ν, yp) = eddy_viscosity(m, k, ε, ν, yp)
+
+# ν_t at every cell: from k, ε (or ε̃) and y⁺ inside; at a ghost the mirror image of the cell's
+# through the side's own, 2ν_t(k_s, ε_s, y⁺_s) - ν_t, k_s and ε_s being the side's values by its
+# conditions at time t and y⁺_s zero on a no-slip wall and the cell's elsewhere, so that the mean
+# over the two is ν_t on the side: the inflow's own, however large ε is in the cell; zero on a wall
+# where k vanishes, which the stress at the wall's nodes and the diffusion through it then see; and
+# the cell's where the fields have no flux. Across a periodic side a period away. A corner ghost
+# between two sides that are not periodic takes the ν_t of the cell diagonally across, its mirror
+# image through both sides where ν_t vanishes on them: only the corner nodes read it, and the
+# momentum's stress does not read those.
+function cell_viscosity!(tf::TurbulenceFields, k, ε, m::AbstractKEpsilon, ν, g::Grid, flow, t)
     Nx, Ny, ax, ay = g.Nx, g.Ny, g.xaxis, g.yaxis
     νt, ex, bk, bε = tf.νt, tf.extra, tf.bk, tf.bε
-    side(νc, kb, εb, yp) = 2 * eddy_viscosity(m, kb, εb, ν, yp) - νc
+    side(νc, kb, εb, yp) = 2 * point_viscosity(m, kb, εb, ν, yp) - νc
     @inbounds for j in 2:Ny+1, i in 2:Nx+1
-        νt[i, j] = eddy_viscosity(m, k[i, j], ε[i, j], ν, cell_yplus(m, ex, i, j))
+        νt[i, j] = point_viscosity(m, k[i, j], ε[i, j], ν, cell_yplus(m, ex, i, j))
     end
     @inbounds for j in 2:Ny+1
         if flow.west isa Periodic
@@ -553,22 +556,6 @@ function turbulence_rate(tf::TurbulenceFields, U, V, m::LowReKEpsilon, ν, g::Gr
     end
     return λ
 end
-
-# ν_t at every cell, ghosts included.
-function cell_viscosity!(tf::TurbulenceFields, k, ε, m::KEpsilon, ν, g::Grid, flow, t)
-    @inbounds for j in 1:g.Ny+2, i in 1:g.Nx+2
-        tf.νt[i, j] = cell_eddy_viscosity(m, k[i, j], ε[i, j])
-    end
-    return nothing
-end
-
-# The standard model's ν_t at a cell, zero where ε is not positive: only at a ghost, the linear
-# extrapolation through a Dirichlet side's value, where the cell inside holds more than twice it (as
-# where an inflow meets a wall and the wall functions' ε of the cell in the corner exceeds the
-# inflow's).
-cell_eddy_viscosity(m::KEpsilon, k, ε) = ε > 0 ? eddy_viscosity(m, k, ε) : 0.0
-cell_viscosity!(tf::TurbulenceFields, k, ε, m::LowReKEpsilon, ν, g::Grid, flow, t) =
-    low_re_viscosity!(tf, k, ε, m, ν, g, flow, t)
 
 # What a step of k and ε reads from the new velocity besides γ̇²: Launder and Sharma's |∇∇u|², and
 # Chien's y⁺.
