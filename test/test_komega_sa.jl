@@ -205,3 +205,19 @@ end
         @test bytes(10) == bytes(20)
     end
 end
+
+# A diverging run stops with the time loop's message, not in the models' substeps: where their rate is
+# not finite they take none, and where it would take more than MAX_SUBSTEPS they stop the run.
+@testset "the substeps of a diverging run" begin
+    @test ICFD.turbulence_substeps(0.0, 1e-3) == 1 && ICFD.turbulence_substeps(1e3, 1e-3) == 3
+    @test ICFD.turbulence_substeps(NaN, 1e-3) == ICFD.turbulence_substeps(Inf, 1e-3) == 0
+    @test ICFD.turbulence_substeps(0.4 * ICFD.MAX_SUBSTEPS, 1.0) == ICFD.MAX_SUBSTEPS
+    @test occursin("use a smaller dt", errmsg(() -> ICFD.turbulence_substeps(0.5 * ICFD.MAX_SUBSTEPS, 1.0)))
+    # each model, the velocity spoilt after the first step
+    for model in (KEpsilon(), LaunderSharmaKEpsilon(), KOmega(), KOmegaSST(), SpalartAllmaras())
+        message(u) = errmsg(() -> simulate(TurbulentChannel(; model), MAC2(4, 16), Euler(); dt = 1e-3, maxit = 3,
+                                           callback = (st, t, it) -> (st.U .= u; nothing)))
+        @test startswith(message(NaN), "simulation diverged at step 2 ")
+        @test occursin(r"^simulation diverged: .* substeps .* use a smaller dt$", message(1e12))
+    end
+end

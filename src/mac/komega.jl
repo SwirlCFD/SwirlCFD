@@ -212,7 +212,8 @@ function advance_model!(m::AbstractKOmega, ws::MACWorkspace, st::Fields, pb::Pro
     end
     cell_viscosity!(tf, k, ω, m, ν, g, ws.bcs, t0)
     diffusivities!(tf, k, ω, m, ν, g, ws.bcs, t0)
-    n = max(1, ceil(Int, dt * wall_resolved_rate(st.U, st.V, g, (tf.Dk, tf.Dω)) / 0.4))
+    n = turbulence_substeps(wall_resolved_rate(st.U, st.V, g, (tf.Dk, tf.Dω)), dt)
+    n == 0 && return NaN
     h = dt / n
     for q in 1:n
         turbulence_substep!(k, ω, tf, st.U, st.V, g, m, ν, ws.bcs, h, t0 + (q - 1) * h)
