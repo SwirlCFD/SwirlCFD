@@ -56,12 +56,12 @@ struct DGLine
     ω::Vector{Float64}          # and weights, jac[e] w_i (LGL)
     xp::Vector{Float64}         # pressure node coordinates
     ωp::Vector{Float64}         # and weights (Gauss)
-    Π::Matrix{Float64}          # N x Np
-    R::Matrix{Float64}          # Np x N
-    G::Matrix{Float64}          # N x Np
-    Dv::Matrix{Float64}         # Np x N
-    Dc::Matrix{Float64}         # N x N
-    Lv::Matrix{Float64}         # N x N
+    Π::LineMatrix               # N x Np (long_lines.jl)
+    R::LineMatrix               # Np x N
+    G::LineMatrix               # N x Np
+    Dv::LineMatrix              # Np x N
+    Dc::LineMatrix              # N x N
+    Lv::LineMatrix              # N x N
     τ::Vector{Float64}          # the penalty on the face after element e (K: the face at L = 0 on a
                                 # periodic line), and on the ends
     τ0::Float64
@@ -124,9 +124,19 @@ function DGLine(K::Int, L::Real, ξ, w, D, ends::Tuple{Symbol, Symbol} = (:diric
     r = sqrt.(ω)
     ρv = maximum(abs, eigvals(Symmetric(r .* Lv ./ r')))
     ρc = maximum(abs, eigvals(upwind_advection(Dj, ω, n, K)))
-    return DGLine(K, L, f, h, n, N, K * p, jac, ends, collect(Float64, ξ), Dj, x, ω, xp, ωp, Π, R, Gv * Π, R * Dvv, Dc, Lv,
-                  τ, τ0, τ1, lap(zeros(N), 1.0, 0.0), lap(zeros(N), 0.0, 1.0), ρv, ρc)
+    return DGLine(K, L, f, h, n, N, K * p, jac, ends, collect(Float64, ξ), Dj, x, ω, xp, ωp,
+                  (LineMatrix(M, K) for M in (Π, R, Gv * Π, R * Dvv, Dc, Lv))..., τ, τ0, τ1, lap(zeros(N), 1.0, 0.0), lap(zeros(N), 0.0, 1.0), ρv, ρc)
 end
+
+# What the direct solves (LineSolver, long_lines.jl) take of a line: the velocity's Laplacian Lv, and
+# the projection's operator Dv G, singular unless an end is :neumann. A long line's elements couple
+# in a band, but for a periodic one, which closes on itself.
+viscous_line(l::DGLine) = SolverLine(l.Lv.M, l.ω, DenseLine(l.Lv.M, l.ω), eliminated(l))
+function pressure_line(l::DGLine)
+    A = l.Dv.M * l.G.M
+    return SolverLine(A, l.ωp, DenseLine(A, l.ωp; singular = !(:neumann in l.ends)), eliminated(l))
+end
+eliminated(l::DGLine) = l.K > LONG_LINE && l.ends[1] !== :periodic
 
 # The faces between elements, each as the traces (a, b) either side of it, a behind: on a periodic
 # line also the face at L = 0, between the last node and the first.

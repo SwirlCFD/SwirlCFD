@@ -58,6 +58,7 @@ include("mac/stencils.jl")       # MAC4: fourth-order staggered finite differenc
 include("mac/mac4.jl")
 
 include("dgsem/basis.jl")        # DGSEM: nodal discontinuous Galerkin spectral elements
+include("dgsem/long_lines.jl")
 include("dgsem/line.jl")
 include("dgsem/dgsem.jl")
 include("dgsem/operators.jl")

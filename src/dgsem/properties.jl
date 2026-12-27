@@ -58,13 +58,13 @@ function stress_divergence!(S::Tuple, d::DGSEM, ws::DGWorkspace, st::DGState, pb
     U, V = st.U, st.V
     (; ν, ux, uy, vx, vy, sxy) = vf
     # the gradients, with the sides' data where the lines end in :dirichlet
-    mul!(ux, x.Dc, U)
+    along_x!(ux, x.Dc, U)
     end_data_x!(ux, U, x, s.west.n, s.east.n)
-    mul!(uy, U, transpose(yt.Dc))
+    along_y!(uy, U, yt.Dc)
     end_data_y!(uy, U, yt, s.south.t, s.north.t)
-    mul!(vx, xt.Dc, V)
+    along_x!(vx, xt.Dc, V)
     end_data_x!(vx, V, xt, s.west.t, s.east.t)
-    mul!(vy, V, transpose(y.Dc))
+    along_y!(vy, V, y.Dc)
     end_data_y!(vy, V, y, s.south.n, s.north.n)
     model, νmax = viscosity_model(pb), 0.0
     @inbounds for J in 1:y.N, I in 1:x.N
@@ -76,10 +76,10 @@ function stress_divergence!(S::Tuple, d::DGSEM, ws::DGWorkspace, st::DGState, pb
     end
     Su, Sv = S
     # the divergences: Su = ∂x(2ν u_x) + ∂y(ν (u_y + v_x)), Sv = ∂x(ν (u_y + v_x)) + ∂y(2ν v_y)
-    mul!(Su, x.Dc, ux)
-    mul!(Su, sxy, transpose(yt.Dc), 1.0, 1.0)
-    mul!(Sv, xt.Dc, sxy)
-    mul!(Sv, vy, transpose(y.Dc), 1.0, 1.0)
+    along_x!(Su, x.Dc, ux)
+    along_y!(Su, sxy, yt.Dc, 1.0, 1.0)
+    along_x!(Sv, xt.Dc, sxy)
+    along_y!(Sv, vy, y.Dc, 1.0, 1.0)
     # on a :neumann end, the flux the condition leaves: none of 2ν u_x, ν v_x of ν (u_y + v_x)
     # across x = 0 or Lx, and so on
     neumann_x!(Su, ux, x, ν, nothing)
@@ -269,7 +269,7 @@ end
 
 # B = x.R A y.Rᵀ, A at the velocity nodes, B at the pressure nodes, through T (x.Np x y.N).
 function to_pressure_nodes!(B, A, m::DGMesh, T)
-    mul!(T, m.x.R, A)
-    mul!(B, T, transpose(m.y.R))
+    along_x!(T, m.x.R, A)
+    along_y!(B, T, m.y.R)
     return B
 end

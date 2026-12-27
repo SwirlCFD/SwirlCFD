@@ -81,11 +81,11 @@ end
 function convecting_velocity!(ws::DGWorkspace, st::DGState)
     m, s = st.mesh, ws.sides
     continuous_normal!(ws.ur, st.U, m.x, s.west.n, s.east.n, ws.legendre, Val(1))
-    mul!(ws.tu, ws.ur, transpose(m.y.R))
-    mul!(ws.ur, ws.tu, transpose(m.y.Π))
+    along_y!(ws.tu, ws.ur, m.y.R)
+    along_y!(ws.ur, ws.tu, m.y.Π)
     continuous_normal!(ws.vr, st.V, m.y, s.south.n, s.north.n, ws.legendre, Val(2))
-    mul!(ws.tv, m.x.R, ws.vr)
-    mul!(ws.vr, m.x.Π, ws.tv)
+    along_x!(ws.tv, m.x.R, ws.vr)
+    along_x!(ws.vr, m.x.Π, ws.tv)
     return nothing
 end
 
@@ -211,8 +211,8 @@ end
 # a Neumann side.
 function scalar_laplacian!(A, C, c::DGScalar)
     x, y = c.x, c.y
-    mul!(A, x.Lv, C)
-    mul!(A, C, transpose(y.Lv), 1.0, 1.0)
+    along_x!(A, x.Lv, C)
+    along_y!(A, C, y.Lv, 1.0, 1.0)
     @inbounds for J in 1:y.N
         @simd for I in 1:x.N
             A[I, J] += c.south[I] * y.lo[J] + c.north[I] * y.hi[J] + x.lo[I] * c.west[J] + x.hi[I] * c.east[J]
