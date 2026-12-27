@@ -1636,7 +1636,7 @@ julia --project=benchmark benchmark/run.jl          # the medians in benchmark/r
 julia --project=benchmark benchmark/run.jl new.json benchmark/results.json   # and their ratios to an earlier run's
 julia -t 4 --project=benchmark benchmark/run.jl     # on four threads
 julia --project=benchmark benchmark/run.jl --only=DGSEM   # those whose group or step names the DGSEM
-gh workflow run CI.yml --ref <branch> -f timings=DGSEM    # them on a GitHub runner, <branch> against master
+gh workflow run Timings.yml --ref <branch> -f benchmarks=DGSEM   # them on a GitHub runner, <branch> against master
 ```
 
 ## Architecture
@@ -2014,17 +2014,21 @@ julia --project=test -e 'using Pkg; Pkg.develop(PackageSpec(path=pwd())); Pkg.in
 julia --project=test test/runtests.jl
 ```
 
-The summary gives each file's time and those of its test sets. `TEST_GROUP=1`, `2` or `3` runs one
-of the three groups that CI runs as parallel jobs on Linux, and `THOROUGH=1` adds the long
-validations, as CI's jobs without coverage do on pushes to master, weekly and on demand: the
-backward-facing step on the DGSEM, on 960 × 32 cells and with Erturk's inlet channel.
+The summary gives each file's time and those of its test sets. `TEST_PART=k/n` runs the k-th of n
+parts of the suite that take about as long, as CI's parallel jobs do; `TEST_SET=covering` takes the
+test files and the examples that CI measures the coverage with, and `TEST_SET=rest` the others. The
+parts are balanced by the times in [test/runtests.jl](test/runtests.jl), where a new test file is
+listed with its own.
+`THOROUGH=1` adds the long validations, as CI's jobs without coverage do on pushes to master, weekly
+and on demand: the backward-facing step on the DGSEM, on 960 × 32 cells and with Erturk's inlet
+channel.
 
 ```bash
-TEST_GROUP=1 julia --project=test test/runtests.jl     # one group: the scalars, buoyancy and turbulence
-THOROUGH=1 julia --project=test test/runtests.jl       # every group and the long validations
+TEST_PART=1/4 julia --project=test test/runtests.jl    # the first of four parts
+THOROUGH=1 julia --project=test test/runtests.jl       # the whole suite and the long validations
 ```
 
-CI runs the suite on two threads on Linux and on one on macOS, and
+CI runs the suite on two threads on Linux, but on one where it measures coverage and on macOS, and
 [test/test_threads.jl](test/test_threads.jl) checks that runs on the threads give the bits of runs
 on one.
 
@@ -2117,7 +2121,8 @@ on 20 cells across the cylinder against FEATFLOW's values; for the cavity's Hopf
 oscillation's rate and frequency on known signals and a run at Re = 1000 on 32 × 32 cells
 continued from another's state; for the dipole–wall collision, its helpers on known series, the
 dipole's energy and enstrophy at the start, and Re = 625 on 128 × 128 cells past the enstrophy's
-first maximum. CI runs it on Julia LTS and stable: on Linux in a job for each group, and on macOS,
-whose runners are scarce, in one job for each version. The three jobs on Linux with Julia stable
-upload the coverage of `src/` to Codecov, whose project and patch checks
-([codecov.yml](codecov.yml)) report on pull requests once all three have.
+first maximum. CI runs it on Linux in parallel jobs: the whole suite on Julia LTS in four parts, and
+on Julia stable the tests that cover `src/` in six, which upload their coverage to Codecov, and the
+rest in one. Codecov's project and patch checks ([codecov.yml](codecov.yml)) report on pull requests
+once all six have. On macOS, whose runners are
+scarce, it runs on both versions on pushes to master, weekly and on demand, not on pull requests.
