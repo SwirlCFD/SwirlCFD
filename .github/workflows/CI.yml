@@ -15,6 +15,10 @@ on:
         description: Add the long validations (THOROUGH=1)
         type: boolean
         default: true
+      timings:
+        description: Instead of the tests, time the benchmarks whose name holds this text (DGSEM, steps), here and on master
+        type: string
+        default: ''
 
 # A newer run cancels an older one of the same event on the same ref, but a weekly or manual run on
 # master cancels no push's run, which Release.yml waits for.
@@ -25,6 +29,7 @@ concurrency:
 jobs:
   test:
     name: Julia ${{ matrix.julia-version }} on ${{ matrix.os }}${{ matrix.group && format(', group {0}', matrix.group) || '' }}
+    if: ${{ !inputs.timings }}
     runs-on: ${{ matrix.os }}
     env:
       THOROUGH: ${{ !matrix.coverage && (github.event_name == 'push' || github.event_name == 'schedule' || inputs.thorough) && '1' || '' }}
@@ -71,6 +76,7 @@ jobs:
   # resolved with.
   benchmarks:
     name: Benchmark suite
+    if: ${{ !inputs.timings }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -82,3 +88,40 @@ jobs:
         run: julia --project=benchmark -e 'using Pkg; Pkg.instantiate()'
       - name: Run each benchmark once
         run: julia --project=benchmark benchmark/run.jl --check
+
+  # A manual run's timings of this branch against master's (gh workflow run CI.yml --ref <branch>
+  # -f timings=DGSEM): this branch's suite on the sources of both, one after the other on the same
+  # runner, twice, as shared runners are noisy: only a ratio that repeats counts, and one of code
+  # the branch does not touch shows the noise.
+  timings:
+    name: Timings, ${{ matrix.blas }} BLAS thread(s)
+    if: ${{ inputs.timings }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        blas: [1, 4]
+    env:
+      OPENBLAS_NUM_THREADS: ${{ matrix.blas }}
+      ONLY: ${{ inputs.timings }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with:
+          ref: master
+          path: reference
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: '1.12'
+      - uses: julia-actions/cache@v3
+      - name: Install both benchmark environments
+        run: |
+          rm -r reference/benchmark && cp -r benchmark reference/benchmark
+          julia --project=benchmark -e 'using Pkg; Pkg.instantiate()'
+          julia --project=reference/benchmark -e 'using Pkg; Pkg.instantiate()'
+      - name: Time master and this branch, twice
+        run: |
+          for round in 1 2; do
+            julia --project=reference/benchmark reference/benchmark/run.jl "--only=$ONLY" "master$round.json" > /dev/null
+            julia --project=benchmark benchmark/run.jl "--only=$ONLY" "branch$round.json" "master$round.json"
+          done
