@@ -127,7 +127,8 @@ scalar_fields(s::DGState) = s.C
 # Solvers and buffers of a run. The projection's operator Dv G along x plus along y and the
 # Laplacian of each velocity component, Lv along x plus along y with the component's ends, are
 # inverted by fast diagonalization (solvers.jl): each is symmetric in the weights of its line, so
-# DenseLine(A, ω) diagonalizes it with real eigenvalues. So is each scalar's Laplacian.
+# DenseLine(A, ω) diagonalizes it with real eigenvalues. So is each scalar's Laplacian. A line of
+# many elements is eliminated instead (LineSolver, long_lines.jl).
 struct DGWorkspace{F, S, SC, SF, VF, DF}
     mesh::DGMesh                # the run's mesh, for the methods that take no state
     Φ::Matrix{Float64}          # pressure increment, written by project!
@@ -178,18 +179,17 @@ function workspace(d::DGSEM, pb, ts)
     check_scalars(d, pb)
     m = mesh(d, pb)
     x, y, xt, yt = m.x, m.y, m.xt, m.yt
-    memo(f) = (c = IdDict{DGLine, DenseLine}(); l -> get!(() -> f(l), c, l))
-    projection = memo(l -> DenseLine(l.Dv * l.G, l.ωp; singular = !(:neumann in l.ends)))
-    viscous = memo(l -> DenseLine(l.Lv, l.ω))
-    vu = FastDiag(viscous(x), viscous(yt))
-    vv = xt === x && yt === y ? vu : FastDiag(viscous(xt), viscous(y))
+    memo(f) = (c = IdDict{DGLine, SolverLine}(); l -> get!(() -> f(l), c, l))
+    pressure, viscous = memo(pressure_line), memo(viscous_line)
+    vu = LineSolver(viscous(x), viscous(yt))
+    vv = xt === x && yt === y ? vu : LineSolver(viscous(xt), viscous(y))
     bcs = boundary_conditions(pb)
     sides = (south = DGSide(x, bcs.south), east = DGSide(y, bcs.east), north = DGSide(x, bcs.north),
              west = DGSide(y, bcs.west))
-    sd = map(c -> FastDiag(viscous(c.x), viscous(c.y)), scalar_lines(d, pb, m))
+    sd = map(c -> LineSolver(viscous(c.x), viscous(c.y)), scalar_lines(d, pb, m))
     sized(a, b) = has_scalars(pb) ? zeros(a, b) : zeros(0, 0)
     ws = DGWorkspace(m, pressure_field(m), pressure_field(m), pressure_field(m), field(m),
-                     FastDiag(projection(x), projection(y)), vu, vv, sides, scalars(pb), sd,
+                     LineSolver(pressure(x), pressure(y)), vu, vv, sides, scalars(pb), sd,
                      sized(x.N, y.N), sized(x.N, y.N), sized(x.N, y.Np), sized(x.Np, y.N),
                      (legendre.(d.p - 1, d.ξ), legendre.(d.p, d.ξ)),
                      has_variable_viscosity(pb) ? DGViscosity(m) : nothing, has_variable_density(pb) ? DGDensity(m) : nothing)

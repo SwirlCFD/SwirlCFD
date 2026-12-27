@@ -182,8 +182,8 @@ end
 
 function laplacian_u!(A, m::DGMesh, ws, U)
     x, yt, s = m.x, m.yt, ws.sides
-    mul!(A, x.Lv, U)
-    mul!(A, U, transpose(yt.Lv), 1.0, 1.0)
+    along_x!(A, x.Lv, U)
+    along_y!(A, U, yt.Lv, 1.0, 1.0)
     @inbounds for J in 1:yt.N
         @simd for I in 1:x.N
             A[I, J] += s.south.t[I] * yt.lo[J] + s.north.t[I] * yt.hi[J] + x.lo[I] * s.west.n[J] + x.hi[I] * s.east.n[J]
@@ -194,8 +194,8 @@ end
 
 function laplacian_v!(A, m::DGMesh, ws, V)
     xt, y, s = m.xt, m.y, ws.sides
-    mul!(A, xt.Lv, V)
-    mul!(A, V, transpose(y.Lv), 1.0, 1.0)
+    along_x!(A, xt.Lv, V)
+    along_y!(A, V, y.Lv, 1.0, 1.0)
     @inbounds for J in 1:y.N
         @simd for I in 1:xt.N
             A[I, J] += xt.lo[I] * s.west.t[J] + xt.hi[I] * s.east.t[J] + s.south.n[I] * y.lo[J] + s.north.n[I] * y.hi[J]
@@ -226,10 +226,10 @@ end
 # the buffer T.
 function add_gradient!(U, V, m::DGMesh, P, c, T)
     x, y = m.x, m.y
-    mul!(T, P, transpose(y.Π))
-    mul!(U, x.G, T, c, 1.0)
-    mul!(T, P, transpose(y.G))
-    mul!(V, x.Π, T, c, 1.0)
+    along_y!(T, P, y.Π)
+    along_x!(U, x.G, T, c, 1.0)
+    along_y!(T, P, y.G)
+    along_x!(V, x.Π, T, c, 1.0)
     return nothing
 end
 
@@ -240,12 +240,12 @@ end
 # the pressure nodes along both lines.
 function divergence!(D, m::DGMesh, U, V, T, s)
     x, y = m.x, m.y
-    mul!(T, x.Dv, U)
-    mul!(D, T, transpose(y.R))
-    mul!(T, x.R, V)
-    mul!(D, T, transpose(y.Dv), 1.0, 1.0)
-    fw, fe = mul!(s.west.f, y.R, s.west.n), mul!(s.east.f, y.R, s.east.n)
-    fs, fn = mul!(s.south.f, x.R, s.south.n), mul!(s.north.f, x.R, s.north.n)
+    along_x!(T, x.Dv, U)
+    along_y!(D, T, y.R)
+    along_x!(T, x.R, V)
+    along_y!(D, T, y.Dv, 1.0, 1.0)
+    fw, fe = along_x!(s.west.f, y.R, s.west.n), along_x!(s.east.f, y.R, s.east.n)
+    fs, fn = along_x!(s.south.f, x.R, s.south.n), along_x!(s.north.f, x.R, s.north.n)
     cw, ce, cs, cn = -1 / x.ω[1], 1 / x.ω[x.N], -1 / y.ω[1], 1 / y.ω[y.N]
     @inbounds for J in 1:y.Np
         @simd for I in 1:x.Np
