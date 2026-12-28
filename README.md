@@ -1,6 +1,7 @@
 # IncompressibleCFD.jl
 
 [![CI](https://github.com/Yuvraj2710/IncompressibleCFD/actions/workflows/CI.yml/badge.svg?branch=master)](https://github.com/Yuvraj2710/IncompressibleCFD/actions/workflows/CI.yml)
+[![docs](https://img.shields.io/badge/docs-dev-blue.svg)](https://yuvraj2710.github.io/IncompressibleCFD/dev/)
 [![codecov](https://codecov.io/gh/Yuvraj2710/IncompressibleCFD/graph/badge.svg)](https://codecov.io/gh/Yuvraj2710/IncompressibleCFD)
 
 A Julia framework for incompressible flow in 2D and 3D, growing from a lid-driven cavity solver into
@@ -2006,12 +2007,13 @@ Useful references: Kopriva, *Implementing Spectral Methods for Partial Different
 | [src/dgsem/properties.jl](src/dgsem/properties.jl) | DGSEM: a variable viscosity (the stress from the velocity's gradients with central fluxes and a penalty) and a variable density (at the nodes, the pressure term's split, the settled first projection) |
 | [examples/](examples/) | example flows, a folder each: README, scripts, reference data, CI check |
 | [studies/](studies/) | convergence, stability and cost studies of the discretizations |
+| [docs/](docs/) | the documentation site: [docs/make.jl](docs/make.jl) builds it with Documenter.jl from the docstrings, listed in `docs/src/api/`, and from this README, the examples', the roadmap and the changelog |
 | [docs/assets/](docs/assets/) | the figures the READMEs show, copied from `results/`, where the scripts write theirs and which git ignores |
 | [benchmark/](benchmark/) | the BenchmarkTools suite and the script that runs it and compares two runs |
 | [test/](test/) | the test suite, which also runs every example's check |
 | [ROADMAP.md](ROADMAP.md) | the plan, step by step |
 | [CHANGELOG.md](CHANGELOG.md) | the releases and their changes, how versions are numbered and released |
-| [.github/workflows/](.github/workflows/) | CI (tests, coverage and a run of each benchmark) and the release workflow |
+| [.github/workflows/](.github/workflows/) | CI (tests, coverage and a run of each benchmark), the documentation site and the release workflow |
 | [codecov.yml](codecov.yml) | coverage checks on pull requests |
 
 ## Tests
@@ -2045,6 +2047,16 @@ THOROUGH=1 julia --project=test test/runtests.jl       # the whole suite and the
 CI runs the suite on two threads on Linux, but on one where it measures coverage (`TEST_SET=threads`
 apart) and on macOS, and [test/test_threads.jl](test/test_threads.jl) checks that runs on the
 threads give the bits of runs on one.
+
+[Aqua.jl](https://github.com/JuliaTesting/Aqua.jl) checks the package as a whole (method
+ambiguities, exports that do not exist, dependencies unused or without version bounds), and every
+exported name must have a docstring, which the documentation site lists. To build the site into
+`docs/build/`:
+
+```bash
+julia --project=docs -e 'using Pkg; Pkg.develop(PackageSpec(path=pwd())); Pkg.instantiate()'   # once
+julia --project=docs docs/make.jl
+```
 
 Unit tests cover the solver layer (each fast line solver against the operator assembled from its
 closures, and every pair of lines, fast or dense, inverting the 2D Poisson and Helmholtz operators

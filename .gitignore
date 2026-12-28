@@ -7,3 +7,7 @@ results/*.png
 /benchmark/results.json
 examples/turbulent_tall_cavity/data/
 examples/rising_bubble/data/
+/docs/build/
+/docs/src/*
+!/docs/src/api/
+/docs/Manifest.toml
