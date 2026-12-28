@@ -81,6 +81,9 @@ the release notes.
 
 ### Fixed
 
+- The figures of the README and of the examples' READMEs show on GitHub. They were in `results/`, which
+  git ignores; copies are now in `docs/assets/`, and a test checks that every image a README links is
+  there.
 - The velocity's TVD limiters keep their accuracy next to an inflow and a free-slip wall, where they
   fell back to upwind for want of a value beyond the side. They now continue the normal velocity
   there by continuity, from the velocity along the side, and take the side's own velocity on its
