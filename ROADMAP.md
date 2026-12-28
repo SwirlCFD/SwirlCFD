@@ -992,8 +992,6 @@ suite, and 3D and large-eddy simulation, are [done](#done). The phase is release
 
 ## Any time
 
-- TVD limiters that follow a stretched grid's spacing: they take their ratios of differences along
-  the indices, and clip where the widths jump (see the notes on step 10).
 - Newton–Krylov steady solver and linear stability analysis: faster steady states, and the Hopf
   point of step 21 computed directly.
 - Registration in Julia's General registry.
@@ -1122,13 +1120,16 @@ of a new stretched kernel. Keep those runs within the explicit schemes' limits: 
 plastic with RK3 at 35 times its default step drifted 4.7 × 10⁻⁵ from the uniform run, the
 unstable step amplifying rounding. The default step takes the narrowest widths along each
 direction, which bound the stretched operators' spectra (Gershgorin): safe, but conservative
-where the narrowest cells lie by walls at rest. The TVD limiters take their ratios of
-differences along the indices. That stays second order on a smooth stretching (van Leer and
-Koren 1.95 to 2.37 from N = 64 to 128), but where the widths jump, as across a periodic side
-with the cells clustered toward one end (14-fold for β = 2), they clip: the periodic
-Taylor–Green vortex converges at 1.52 to 1.66, against 1.84 and 1.96 with central convection.
-Where the middle of the domain is not a face, the centreline profiles interpolate linearly
-between the faces either side.
+where the narrowest cells lie by walls at rest. The TVD limiters at first took their ratios of
+differences along the indices and halved the difference to the face, which clips where the widths
+jump. Ratios of slopes alone, still with the mean at r = 1, gained almost nothing at a jump on a
+slope of the solution; the value must lie at the face's own place too, and be bounded by the
+downwind one (`facelim`, convection.jl). With both, the periodic Taylor–Green vortex converges at
+2.28 across a sevenfold jump on its slope (van Leer, N = 64 to 128). Where the jump meets the
+velocity's maximum, as with the cells clustered toward one end, the limiters clip as at any
+maximum (1.64 to 1.75, before 1.52 to 1.66). Central convection's plain mean conserves kinetic
+energy but falls to 1.26 across that jump on the slope. Where the middle of the domain is not a
+face, the centreline profiles interpolate linearly between the faces either side.
 
 **k-ε** (step 11). A manufactured solution for k-ε must keep the production well away from ε.
 With the sources fixed, the equilibrium of the k-ε equations at a production P = rε has, in units
