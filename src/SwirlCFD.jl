@@ -1,4 +1,4 @@
-module IncompressibleCFD
+module SwirlCFD
 using LinearAlgebra
 using FFTW
 

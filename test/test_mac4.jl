@@ -2,7 +2,7 @@
 using Random
 
 @testset "Fornberg weights reproduce the classical stencils" begin
-    fd = IncompressibleCFD.fd_weights
+    fd = SwirlCFD.fd_weights
     @test fd(0, [-2, -1, 0, 1, 2], 2)[:, 3] .* 12 ≈ [-1, 16, -30, 16, -1]
     @test fd(0, [-1.5, -0.5, 0.5, 1.5], 1)[:, 2] .* 24 ≈ [1, -27, 27, -1]
     @test fd(0, [-1.5, -0.5, 0.5, 1.5], 0)[:, 1] .* 16 ≈ [-1, 9, 9, -1]
@@ -15,12 +15,12 @@ end
 @testset "MAC4 1D operators are exact for polynomials up to the walls" begin
     N = 12
     F, Cw, C, Fi = collect(0.0:N), [0.0; 0.5:1:N-0.5; N], collect(0.5:1:N-0.5), collect(1.0:N-1)
-    o = IncompressibleCFD.mac4_ops()
+    o = SwirlCFD.mac4_ops()
     for (op, xin, xout, der, deg) in ((o.lapF, F, Fi, 2, 4), (o.lapC, Cw, C, 2, 4), (o.dFC, F, C, 1, 4),
                                       (o.gCF, C, Fi, 1, 3), (o.iFC, F, C, 0, 3), (o.iCF, Cw, Fi, 0, 3),
                                       (o.dCF, Cw, Fi, 1, 3))
         for p in 0:deg
-            out = [IncompressibleCFD.apply_at(op, m -> xin[m]^p, k, length(xout), length(xin)) for k in eachindex(xout)]
+            out = [SwirlCFD.apply_at(op, m -> xin[m]^p, k, length(xout), length(xin)) for k in eachindex(xout)]
             exact = [der > p ? 0.0 : prod(p-der+1:p; init = 1) * x^(p - der) for x in xout]
             @test maximum(abs, out .- exact) < 1e-9 * N^p
         end
@@ -30,7 +30,7 @@ end
 # The loops over whole lines that the kernels take give apply_at's outputs, to the bit, along x and y,
 # from the coarsest grid on, where the closures of both walls all but meet.
 @testset "MAC4's operators over lines are the pointwise ones" begin
-    E, rng = IncompressibleCFD, Random.MersenneTwister(4)
+    E, rng = SwirlCFD, Random.MersenneTwister(4)
     for N in (8, 9, 20), (op, nin, nout) in zip(E.mac4_ops(), (N + 1, N + 2, N + 1, N, N + 1, N + 2, N + 2), (N - 1, N, N, N - 1, N, N - 1, N - 1))
         A, B, x, y = randn(rng, nin, 5), randn(rng, 7, nin), zeros(nout), zeros(5, nout)
         E.along_x((k, v) -> x[k] = v, op, A, 2nin + 1, nout, nin)                # column 3
@@ -53,21 +53,21 @@ end
     V = [vf(ycw(I), (j - 1) * h) for I in 1:N+2, j in 1:N+1]
     P = [pf((i - 0.5) * h, (j - 0.5) * h) for i in 1:N, j in 1:N]
     D = zeros(N, N)
-    IncompressibleCFD.divergence4!(D, U, V, d)
+    SwirlCFD.divergence4!(D, U, V, d)
     divex(x, y) = (1 - 2x) * (1 + 2y - 3y^2 + y^3) + (1 - 2y) * (2 - x + x^2 - x^3)
     @test maximum(abs, D .- [divex((i - 0.5) * h, (j - 0.5) * h) for i in 1:N, j in 1:N]) < 1e-11
     Lu, Lv = zero(U), zero(V)
-    IncompressibleCFD.lap4_u!(Lu, U, d)
-    IncompressibleCFD.lap4_v!(Lv, V, d)
+    SwirlCFD.lap4_u!(Lu, U, d)
+    SwirlCFD.lap4_v!(Lv, V, d)
     lapu(x, y) = -2 * (1 + 2y - 3y^2 + y^3) + x * (1 - x) * (-6 + 6y)
     lapv(x, y) = y * (1 - y) * (2 - 6x) - 2 * (2 - x + x^2 - x^3)
-    @test maximum(abs(Lu[i, j] - lapu(IncompressibleCFD.uface(d.grid, i, j)...)) for i in 2:N, j in 2:N+1) < 1e-9
-    @test maximum(abs(Lv[i, j] - lapv(IncompressibleCFD.vface(d.grid, i, j)...)) for i in 2:N+1, j in 2:N) < 1e-9
+    @test maximum(abs(Lu[i, j] - lapu(SwirlCFD.uface(d.grid, i, j)...)) for i in 2:N, j in 2:N+1) < 1e-9
+    @test maximum(abs(Lv[i, j] - lapv(SwirlCFD.vface(d.grid, i, j)...)) for i in 2:N+1, j in 2:N) < 1e-9
     Gu, Gv = zero(U), zero(V)
-    IncompressibleCFD.add_gradient4!(Gu, Gv, P, d, 1.0)
-    @test maximum(abs(Gu[i, j] - (1 + IncompressibleCFD.uface(d.grid, i, j)[2] - 3IncompressibleCFD.uface(d.grid, i, j)[1]^2))
+    SwirlCFD.add_gradient4!(Gu, Gv, P, d, 1.0)
+    @test maximum(abs(Gu[i, j] - (1 + SwirlCFD.uface(d.grid, i, j)[2] - 3SwirlCFD.uface(d.grid, i, j)[1]^2))
                   for i in 2:N, j in 2:N+1) < 1e-11
-    @test maximum(abs(Gv[i, j] - (-2 + IncompressibleCFD.vface(d.grid, i, j)[1] + 6IncompressibleCFD.vface(d.grid, i, j)[2]^2))
+    @test maximum(abs(Gv[i, j] - (-2 + SwirlCFD.vface(d.grid, i, j)[1] + 6SwirlCFD.vface(d.grid, i, j)[2]^2))
                   for i in 2:N+1, j in 2:N) < 1e-11
 end
 
@@ -75,44 +75,44 @@ end
     pb = ManufacturedSolution()
     for N in (16, 64)
         d = MAC4(N)
-        ws = IncompressibleCFD.workspace(d, pb, RK3CN())
+        ws = SwirlCFD.workspace(d, pb, RK3CN())
         rng = Random.MersenneTwister(1)
         for line in (ws.p.x, ws.u.x, ws.u.y)          # nearly normal 1D operators
-            @test IncompressibleCFD.LinearAlgebra.cond(line.S) < 2
+            @test SwirlCFD.LinearAlgebra.cond(line.S) < 2
         end
         @test ws.v.x === ws.u.y && ws.v.y === ws.u.x    # on V the lines across and along the faces swap
         # pressure: Φ = (D G)⁻¹ D G φ recovers φ up to its mean
         φ = randn(rng, N, N)
         GU, GV = zeros(N + 1, N + 2), zeros(N + 2, N + 1)
-        IncompressibleCFD.add_gradient4!(GU, GV, φ, d, 1.0)
+        SwirlCFD.add_gradient4!(GU, GV, φ, d, 1.0)
         b = zeros(N, N)
-        IncompressibleCFD.divergence4!(b, GU, GV, d)
-        Φ = IncompressibleCFD.solve_pressure!(zeros(N, N), b, 1.0, ws)
+        SwirlCFD.divergence4!(b, GU, GV, d)
+        Φ = SwirlCFD.solve_pressure!(zeros(N, N), b, 1.0, ws)
         @test maximum(abs, Φ .- (φ .- sum(φ) / N^2)) < 1e-10
         # viscous: (I - c L₀)⁻¹ (I - c L₀) δ = δ for both components
         c = 0.37 * d.grid.dx^2
-        for (δ, lap!, fd, I) in ((zeros(N + 1, N + 2), IncompressibleCFD.lap4_u!, ws.u, (2:N, 2:N+1)),
-                                 (zeros(N + 2, N + 1), IncompressibleCFD.lap4_v!, ws.v, (2:N+1, 2:N)))
+        for (δ, lap!, fd, I) in ((zeros(N + 1, N + 2), SwirlCFD.lap4_u!, ws.u, (2:N, 2:N+1)),
+                                 (zeros(N + 2, N + 1), SwirlCFD.lap4_v!, ws.v, (2:N+1, 2:N)))
             δ[I...] .= randn(rng, length.(I)...)
             L = zero(δ)
             lap!(L, δ, d)
             r = δ .- c .* L
             X = zero(δ)
-            X[I...] .= IncompressibleCFD.solve_helmholtz!(zeros(length.(I)...), r[I...], fd, c)
+            X[I...] .= SwirlCFD.solve_helmholtz!(zeros(length.(I)...), r[I...], fd, c)
             @test maximum(abs, X .- δ) < 1e-11
         end
         # projection of a random velocity
-        st = IncompressibleCFD.initial_state(d, pb)
+        st = SwirlCFD.initial_state(d, pb)
         st.U .= randn(rng, size(st.U)); st.V .= randn(rng, size(st.V))
-        IncompressibleCFD.apply_bc!(d, st, pb, 0.0)
-        IncompressibleCFD.divergence4!(b, st.U, st.V, d)
+        SwirlCFD.apply_bc!(d, st, pb, 0.0)
+        SwirlCFD.divergence4!(b, st.U, st.V, d)
         S1, k = ws.p.x.Si, ws.p.x.null                # the discrete divergence theorem: weights w₁ ⊗ w₁
         w1 = S1[k, :] .* sign(sum(S1[k, :]))
         @test abs(w1' * b * w1) < 1e-12 * sum(abs, b) * maximum(w1)^2
         @test all(>(0), w1) && maximum(abs, w1[6:N-5] ./ w1[N÷2] .- 1) < 1e-3   # positive, uniform inside
         div0 = maximum(abs, b)
-        IncompressibleCFD.project!(d, ws, st, 1e-3, pb, 0.0)
-        @test IncompressibleCFD.max_divergence(d, ws, st) < 1e-12 * div0
+        SwirlCFD.project!(d, ws, st, 1e-3, pb, 0.0)
+        @test SwirlCFD.max_divergence(d, ws, st) < 1e-12 * div0
     end
 end
 
@@ -120,16 +120,16 @@ end
     N = 16
     d = MAC4(N)
     pb = LidDrivenCavity(Re = 100.0, ulid = 0.7)
-    ws = IncompressibleCFD.workspace(d, pb, RK3CN())
-    st = IncompressibleCFD.initial_state(d, pb)
+    ws = SwirlCFD.workspace(d, pb, RK3CN())
+    st = SwirlCFD.initial_state(d, pb)
     rng = Random.MersenneTwister(2)
     st.U[2:N, 2:N+1] .= randn(rng, N - 1, N); st.V[2:N+1, 2:N] .= randn(rng, N, N - 1)
     r = deepcopy(st)
     c = 0.3 * d.grid.dx^2
-    IncompressibleCFD.implicit_viscous!(d, ws, st, c, pb, 0.0)
+    SwirlCFD.implicit_viscous!(d, ws, st, c, pb, 0.0)
     Lu, Lv = zero(st.U), zero(st.V)                   # (I - c L) u = r, L with the lid at 0.7
-    IncompressibleCFD.lap4_u!(Lu, st.U, d)
-    IncompressibleCFD.lap4_v!(Lv, st.V, d)
+    SwirlCFD.lap4_u!(Lu, st.U, d)
+    SwirlCFD.lap4_v!(Lv, st.V, d)
     @test maximum(abs, (st.U .- c .* Lu .- r.U)[2:N, 2:N+1]) < 1e-12
     @test maximum(abs, (st.V .- c .* Lv .- r.V)[2:N+1, 2:N]) < 1e-12
     @test all(==(0.7), st.U[2:N, N+2])
@@ -163,15 +163,15 @@ end
 @testset "MAC4 default steps and pressure update" begin
     pb = LidDrivenCavity(Re = 100.0)
     for ts in (AB2(), RK3(), RK3CN())                 # MAC2's central steps times 0.6 (mac4.jl)
-        @test IncompressibleCFD.stable_dt(MAC4(32), pb, ts) ≈ 0.6 * IncompressibleCFD.stable_dt(MAC2(32), pb, ts)
+        @test SwirlCFD.stable_dt(MAC4(32), pb, ts) ≈ 0.6 * SwirlCFD.stable_dt(MAC2(32), pb, ts)
     end
     d = MAC4(8)
-    ws = IncompressibleCFD.workspace(d, pb, RK3CN())
-    st = IncompressibleCFD.initial_state(d, pb)
+    ws = SwirlCFD.workspace(d, pb, RK3CN())
+    st = SwirlCFD.initial_state(d, pb)
     rng = Random.MersenneTwister(3)
     ws.Φ .= randn(rng, 8, 8); ws.div .= randn(rng, 8, 8); st.P .= randn(rng, 8, 8)
     P0 = copy(st.P)
-    IncompressibleCFD.update_pressure!(d, ws, st, 0.02)        # p += φ - (ν/2) div(u*), the mean of div removed
+    SwirlCFD.update_pressure!(d, ws, st, 0.02)        # p += φ - (ν/2) div(u*), the mean of div removed
     @test st.P ≈ P0 .+ ws.Φ .- 0.01 .* (ws.div .- sum(ws.div) / 64)
 end
 

@@ -16,13 +16,13 @@
 How the viscosity of the fluid varies: `PrescribedViscosity`, `PowerLaw`, `Bingham`, `Carreau`, a
 `TurbulenceModel`, an `LESModel`, or a model of your own, called as `model(x, y, t, γ̇)`,
 γ̇ = √(2 S:S) being the strain rate. The viscous term is then ∇·[2ν S(u)], S = (∇u + ∇uᵀ)/2. For the
-default step of `Euler`, `AB2` and `RK3`, extend `IncompressibleCFD.viscosity_bounds(model)` to give
+default step of `Euler`, `AB2` and `RK3`, extend `SwirlCFD.viscosity_bounds(model)` to give
 `(νmin, νmax)`.
 """
 abstract type ViscosityModel end
 
 """
-    IncompressibleCFD.viscosity_model(pb)
+    SwirlCFD.viscosity_model(pb)
 
 The `ViscosityModel` of the fluid, or `nothing` for the constant viscosity `viscosity(pb)`, the
 default. `WithViscosity` gives any problem one.
@@ -220,7 +220,7 @@ function manufactured_viscosity(pb::Problem; viscosity::Union{Nothing, Viscosity
                             "manufactured_density of manufactured_viscosity's problem, whose force it divides by ρ"))
     abs(a) < 1 || throw(ArgumentError("the default viscosity's amplitude a must be below 1 in magnitude, so that ν > 0; got $a"))
     Lx, Ly = domain(pb)
-    ν = IncompressibleCFD.viscosity(pb)
+    ν = SwirlCFD.viscosity(pb)
     model = something(viscosity, PrescribedViscosity(ManufacturedViscosity(ν, a, Lx, Ly); bounds = ((1 - abs(a)) * ν, (1 + abs(a)) * ν)))
     return ViscousManufactured(pb, model, 1e-3 * min(Lx, Ly))
 end

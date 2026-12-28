@@ -6,10 +6,10 @@
 # The pages of docs/src/api/ list the docstrings. The others are written here, next to them in
 # docs/src/, where git ignores them, from the READMEs, ROADMAP.md and CHANGELOG.md, so that nothing is
 # said twice: each section of README.md is a page, and so is each example's README.
-using Documenter, IncompressibleCFD
+using Documenter, SwirlCFD
 
 const ROOT = dirname(@__DIR__)
-const REPO = get(ENV, "GITHUB_REPOSITORY", "Yuvraj2710/IncompressibleCFD")
+const REPO = get(ENV, "GITHUB_REPOSITORY", "Yuvraj2710/SwirlCFD")
 const OWNER, NAME = split(REPO, '/')
 const PAGES = joinpath(@__DIR__, "src")
 
@@ -98,9 +98,9 @@ end
 
 title(case) = String(strip(first(eachline(joinpath(ROOT, "examples", case, "README.md")))[3:end]))
 makedocs(;
-    sitename = "IncompressibleCFD.jl",
+    sitename = "SwirlCFD",
     authors = "Yuvraj Rathore",
-    modules = [IncompressibleCFD],
+    modules = [SwirlCFD],
     repo = Remotes.GitHub(String(OWNER), String(NAME)),
     checkdocs = :exports,                               # every docstring of an exported name is on a page
     format = Documenter.HTML(;

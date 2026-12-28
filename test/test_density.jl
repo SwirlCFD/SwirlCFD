@@ -6,10 +6,10 @@
 
 @testset "density models" begin
     f = PrescribedDensity((x, y, t) -> 1 + x * y + t; bounds = (1, 4))
-    @test f(0.5, 2.0, 0.25, (;)) == 2.25 && ICFD.density_bounds(f) == (1.0, 4.0)
-    @test ICFD.density_bounds(PrescribedDensity((x, y, t) -> 1.0)) == (0.0, Inf)
+    @test f(0.5, 2.0, 0.25, (;)) == 2.25 && SCFD.density_bounds(f) == (1.0, 4.0)
+    @test SCFD.density_bounds(PrescribedDensity((x, y, t) -> 1.0)) == (0.0, Inf)
     s = ScalarDensity(c -> 1 + 0.5 * c.T; bounds = (0.5, 1.5))
-    @test s(0.3, 0.4, 0.0, (; T = 0.6)) ≈ 1.3 && ICFD.density_bounds(s) == (0.5, 1.5)
+    @test s(0.3, 0.4, 0.0, (; T = 0.6)) ≈ 1.3 && SCFD.density_bounds(s) == (0.5, 1.5)
     for bounds in ((-1, 2), (2, 1), (0, NaN))
         @test_throws ArgumentError PrescribedDensity((x, y, t) -> 1.0; bounds)
         @test_throws ArgumentError ScalarDensity(c -> 1.0; bounds)
@@ -20,24 +20,24 @@ end
     cav = LidDrivenCavity(Re = 100.0)
     model = PrescribedDensity((x, y, t) -> 1 + x; bounds = (1, 2))
     pb = WithDensity(cav, model)
-    @test !ICFD.has_variable_density(cav) && ICFD.density_bounds(cav) == (1.0, 1.0)
-    @test ICFD.has_variable_density(pb) && ICFD.density_model(pb) === model && ICFD.density_bounds(pb) == (1.0, 2.0)
-    @test ICFD.viscosity(pb) == 0.01 && ICFD.has_cavity_walls(pb) && ICFD.lid_speed(pb, 1.0) == 1.0
-    @test (@inferred ICFD.has_variable_density(pb)) && !(@inferred ICFD.has_variable_density(cav))
+    @test !SCFD.has_variable_density(cav) && SCFD.density_bounds(cav) == (1.0, 1.0)
+    @test SCFD.has_variable_density(pb) && SCFD.density_model(pb) === model && SCFD.density_bounds(pb) == (1.0, 2.0)
+    @test SCFD.viscosity(pb) == 0.01 && SCFD.has_cavity_walls(pb) && SCFD.lid_speed(pb, 1.0) == 1.0
+    @test (@inferred SCFD.has_variable_density(pb)) && !(@inferred SCFD.has_variable_density(cav))
     # with scalars and a viscosity model, wrapped in any order
     T = insulated(0.01)
     b = Bingham(viscosity = 0.01, yield_stress = 0.1, regularization = 300)
     for w in (WithScalars(WithViscosity(pb, b), (; T)), WithViscosity(WithScalars(pb, (; T)), b),
               WithDensity(WithViscosity(WithScalars(cav, (; T)), b), model))
-        @test ICFD.density_model(w) === model && ICFD.viscosity_model(w) === b && keys(ICFD.scalars(w)) == (:T,)
-        @test ICFD.has_cavity_walls(w) && (@inferred ICFD.has_variable_density(w))
+        @test SCFD.density_model(w) === model && SCFD.viscosity_model(w) === b && keys(SCFD.scalars(w)) == (:T,)
+        @test SCFD.has_cavity_walls(w) && (@inferred SCFD.has_variable_density(w))
     end
-    @test ICFD.density_model(manufactured_buoyancy(WithDensity(ManufacturedSolution(), model))) === model
+    @test SCFD.density_model(manufactured_buoyancy(WithDensity(ManufacturedSolution(), model))) === model
     m = manufactured_density(ManufacturedSolution(Lx = 2.0))
-    @test ICFD.density_bounds(m) == (0.5, 1.5) && ICFD.domain(m) == (2.0, 1.0) && ICFD.has_forcing(m)
-    @test ICFD.density_bounds(manufactured_density(ManufacturedSolution(); a = -0.25)) == (0.75, 1.25)
+    @test SCFD.density_bounds(m) == (0.5, 1.5) && SCFD.domain(m) == (2.0, 1.0) && SCFD.has_forcing(m)
+    @test SCFD.density_bounds(manufactured_density(ManufacturedSolution(); a = -0.25)) == (0.75, 1.25)
     both = manufactured_density(manufactured_viscosity(ManufacturedSolution()))
-    @test ICFD.has_variable_density(both) && ICFD.has_variable_viscosity(both)
+    @test SCFD.has_variable_density(both) && SCFD.has_variable_viscosity(both)
     @test_throws ArgumentError manufactured_density(ManufacturedSolution(); a = 1.0)
     @test_throws ArgumentError manufactured_density(manufactured_buoyancy(ManufacturedSolution()))   # its scalar pushes the flow
     @test_throws ArgumentError manufactured_viscosity(m)          # the viscosity's force first, then the density's
@@ -46,10 +46,10 @@ end
 
 # A problem whose density_model is not a DensityModel.
 struct BadDensity <: Problem end
-ICFD.viscosity(::BadDensity) = 0.01
-ICFD.velocity_scale(::BadDensity) = 1.0
-ICFD.lid_speed(::BadDensity, t) = 1.0
-ICFD.density_model(::BadDensity) = (x, y, t, c) -> 1.0
+SCFD.viscosity(::BadDensity) = 0.01
+SCFD.velocity_scale(::BadDensity) = 1.0
+SCFD.lid_speed(::BadDensity, t) = 1.0
+SCFD.density_model(::BadDensity) = (x, y, t, c) -> 1.0
 
 @testset "a discretization refuses a variable density it does not support" begin
     pb = WithDensity(LidDrivenCavity(), PrescribedDensity((x, y, t) -> 1 + x; bounds = (1, 2)))
@@ -72,20 +72,20 @@ end
 # Du/Dt is exact for ManufacturedSolution, and from differences in time otherwise.
 @testset "the manufactured density's force balances the equations with that density" begin
     for pb in (ManufacturedSolution(generic = true, transient = true, Lx = 2.0), ManufacturedSolution())
-        Lx, Ly = ICFD.domain(pb)
+        Lx, Ly = SCFD.domain(pb)
         for (a, b, t) in ((0.13, 0.44, 0.0), (0.91, 0.07, 1.3))
-            analytic = ICFD.exact_acceleration(pb, a * Lx, b * Ly, t, 1e-3, 1e-4)
-            fd = invoke(ICFD.exact_acceleration, Tuple{Problem, Any, Any, Any, Any, Any}, pb, a * Lx, b * Ly, t, 1e-3, 1e-4)
+            analytic = SCFD.exact_acceleration(pb, a * Lx, b * Ly, t, 1e-3, 1e-4)
+            fd = invoke(SCFD.exact_acceleration, Tuple{Problem, Any, Any, Any, Any, Any}, pb, a * Lx, b * Ly, t, 1e-3, 1e-4)
             @test all(isapprox.(analytic, fd; atol = 1e-7))
         end
     end
     for pb in (ManufacturedSolution(generic = true, transient = true, Lx = 2.0),
                StreamFlow(0.05, 1.0, 0.1, 0.5, 2.0, 1.0, outflow_end, periodic_mode, p_outflow, p_periodic))
         m = manufactured_density(pb; transient = true)
-        Lx, Ly = ICFD.domain(pb)
+        Lx, Ly = SCFD.domain(pb)
         for (a, b, t) in ((0.13, 0.44, 0.0), (0.5, 0.83, 0.37), (0.91, 0.07, 1.3))
             x, y = a * Lx, b * Ly
-            r = ns_residual(m, x, y, t; ρ = ICFD.exact_density(m, x, y, t))
+            r = ns_residual(m, x, y, t; ρ = SCFD.exact_density(m, x, y, t))
             @test abs(r[1]) < 1e-6 && abs(r[2]) < 1e-6
         end
     end
@@ -103,23 +103,23 @@ end
     model = PrescribedDensity((x, y, t) -> 1 + 0.5 * sin(2π * x + 0.5) * cos(2π * y + 0.9); bounds = (0.5, 1.5))
     function settles(k, bcs, d, most)
         pb = WithDensity(WithBCs(LidDrivenCavity(), bcs), model)
-        st, ws = ICFD.initial_state(d, pb), ICFD.workspace(d, pb, AB2())
+        st, ws = SCFD.initial_state(d, pb), SCFD.workspace(d, pb, AB2())
         g, rng, dt, t = st.grid, MersenneTwister(k), 0.1, 0.3
-        ICFD.update_density!(d, ws, st, pb, t)
-        ICFD.update_density!(d, ws, st, pb, t)
+        SCFD.update_density!(d, ws, st, pb, t)
+        SCFD.update_density!(d, ws, st, pb, t)
         st.U .= randn(rng, size(st.U)); st.V .= randn(rng, size(st.V))
-        ICFD.apply_bc!(d, st, pb, t)
+        SCFD.apply_bc!(d, st, pb, t)
         U0, V0 = copy(st.U), copy(st.V)
-        ICFD.project!(d, ws, st, dt, pb, t)
-        ICFD.update_pressure!(d, ws, st, 0.0)
-        div0 = ICFD.max_divergence(d, ws, st)
-        @test ICFD.settle_pressure!(d, ws, st, dt, pb, t) < most
+        SCFD.project!(d, ws, st, dt, pb, t)
+        SCFD.update_pressure!(d, ws, st, 0.0)
+        div0 = SCFD.max_divergence(d, ws, st)
+        @test SCFD.settle_pressure!(d, ws, st, dt, pb, t) < most
         Gu, Gv = zero(st.U), zero(st.V)
-        ICFD.add_pressure_gradient!(Gu, Gv, st.P, g, dt, ws.dens.iu, ws.dens.iv)
+        SCFD.add_pressure_gradient!(Gu, Gv, st.P, g, dt, ws.dens.iu, ws.dens.iv)
         scale = max(maximum(abs, Gu), maximum(abs, Gv))
-        @test maximum(abs(U0[i, j] - st.U[i, j] - Gu[i, j]) for i in ICFD.u_unknowns(g), j in 2:g.Ny+1) < 1e-9 * scale
-        @test maximum(abs(V0[i, j] - st.V[i, j] - Gv[i, j]) for i in 2:g.Nx+1, j in ICFD.v_unknowns(g)) < 1e-9 * scale
-        @test ICFD.max_divergence(d, ws, st) < div0 + 1e-12
+        @test maximum(abs(U0[i, j] - st.U[i, j] - Gu[i, j]) for i in SCFD.u_unknowns(g), j in 2:g.Ny+1) < 1e-9 * scale
+        @test maximum(abs(V0[i, j] - st.V[i, j] - Gv[i, j]) for i in 2:g.Nx+1, j in SCFD.v_unknowns(g)) < 1e-9 * scale
+        @test SCFD.max_divergence(d, ws, st) < div0 + 1e-12
     end
     for (k, bcs) in enumerate(MIXED)
         settles(k, bcs, MAC2(12, 8), 30)
@@ -168,18 +168,18 @@ end
     d = MAC2(8, 12)
     for ts in (Euler(), AB2(), RK3(), RK3CN())
         s = simulate(pb, d, ts; tend = 0.5)
-        @test ICFD.velocity_error(d, s.state, pb, s.t) < 1e-13 && maximum(abs, s.state.P) < 1e-13
+        @test SCFD.velocity_error(d, s.state, pb, s.t) < 1e-13 && maximum(abs, s.state.P) < 1e-13
     end
 end
 
 @testset "a MAC2 or DGSEM step with a variable density allocates nothing" begin
     function step_allocs(pb, d, ts)
-        st, ws = ICFD.initial_state(d, pb), ICFD.workspace(d, pb, ts)
-        tw = ICFD.TimeWorkspace(ICFD.velocity(st), ICFD.scalar_fields(st), ICFD.pressure(st))
-        ICFD.advance!(st, tw, ws, d, pb, ts, 1, 0.0, 1e-3)
-        ICFD.advance!(st, tw, ws, d, pb, ts, 2, 1e-3, 1e-3)
-        settling = @allocated ICFD.advance!(st, tw, ws, d, pb, ts, 1, 2e-3, 1e-3)     # the first step's
-        return settling + @allocated ICFD.advance!(st, tw, ws, d, pb, ts, 2, 3e-3, 1e-3)
+        st, ws = SCFD.initial_state(d, pb), SCFD.workspace(d, pb, ts)
+        tw = SCFD.TimeWorkspace(SCFD.velocity(st), SCFD.scalar_fields(st), SCFD.pressure(st))
+        SCFD.advance!(st, tw, ws, d, pb, ts, 1, 0.0, 1e-3)
+        SCFD.advance!(st, tw, ws, d, pb, ts, 2, 1e-3, 1e-3)
+        settling = @allocated SCFD.advance!(st, tw, ws, d, pb, ts, 1, 2e-3, 1e-3)     # the first step's
+        return settling + @allocated SCFD.advance!(st, tw, ws, d, pb, ts, 2, 3e-3, 1e-3)
     end
     cavity = WithDensity(LidDrivenCavity(), PrescribedDensity((x, y, t) -> 1 + 0.5 * x * y; bounds = (1, 1.5)))
     outflow = manufactured_density(PoiseuilleFlow(periodic = false))
@@ -197,8 +197,8 @@ end
 # pressure is checked as with a variable viscosity (test_viscosity.jl): not for Poiseuille's and
 # Couette's flows, and more loosely next to an inflow.
 @testset "MAC2 is second order with a variable density through each kind of side" begin
-    carreau(pb) = (ν = ICFD.viscosity(pb); Carreau(zero_shear = 2ν, infinite_shear = 0.2ν,
-                                                  time = minimum(ICFD.domain(pb)) / ICFD.velocity_scale(pb), index = 0.5))
+    carreau(pb) = (ν = SCFD.viscosity(pb); Carreau(zero_shear = 2ν, infinite_shear = 0.2ν,
+                                                  time = minimum(SCFD.domain(pb)) / SCFD.velocity_scale(pb), index = 0.5))
     ms = ManufacturedSolution(generic = true)
     wide = ManufacturedSolution(generic = true, Lx = 2.0)
     for (pb, cells, p) in ((manufactured_density(ms), n -> (n, n), true),
@@ -219,7 +219,7 @@ end
     in_out = StreamFlow(0.05, 1.0, 0.1, 0.5, 1.0, 1.0, outflow_end, periodic_mode, p_outflow, p_periodic)
     walls = StreamFlow(0.05, 0.5, 0.3, 0.5, 1.0, 1.0, periodic_mode, wall_mode, p_periodic, p_generic)
     for (pb, bcs, op) in ((in_out, sides(Periodic(), Outflow(), Periodic(), exact(in_out, :west)), 1.6),
-                          (walls, sides(NoSlip((x, t) -> ICFD.exact_solution(walls, x, 0.0, t)[1]), Periodic(), FreeSlip(), Periodic()), 1.8))
+                          (walls, sides(NoSlip((x, t) -> SCFD.exact_solution(walls, x, 0.0, t)[1]), Periodic(), FreeSlip(), Periodic()), 1.8))
         run(pb, bcs, f) = mms_convergence(n -> MAC2(n), (16, 32, 64); tend = 0.5, dt = 5e-3,
                                           pb = manufactured_density(WithBCs(pb, bcs); density = PrescribedDensity(f; bounds = (0.5, 1.5))))
         r, rt = run(pb, bcs, ρ), run(Transposed(pb), transposed(bcs), (x, y, t) -> ρ(y, x, t))
@@ -260,7 +260,7 @@ end
     for (model, e) in ((carreau, 1.2e-2), (field, 6.6e-3))       # RK3's 1.166e-2 and 6.41e-3
         pb = manufactured_density(manufactured_viscosity(ms; viscosity = model); transient = true)
         s = simulate(pb, d, RK3CN(); tend = 0.25)
-        @test ICFD.velocity_error(d, s.state, pb, s.t) < e
+        @test SCFD.velocity_error(d, s.state, pb, s.t) < e
     end
 end
 
@@ -271,21 +271,21 @@ end
     d = DGSEM(3, 2, 3)
     for (k, bcs) in enumerate(MIXED)
         pb = WithDensity(WithBCs(LidDrivenCavity(), bcs), model)
-        st, ws = ICFD.initial_state(d, pb), ICFD.workspace(d, pb, AB2())
+        st, ws = SCFD.initial_state(d, pb), SCFD.workspace(d, pb, AB2())
         rng, dt, t = MersenneTwister(k), 0.1, 0.3
-        ICFD.update_density!(d, ws, st, pb, t)
-        ICFD.update_density!(d, ws, st, pb, t)
+        SCFD.update_density!(d, ws, st, pb, t)
+        SCFD.update_density!(d, ws, st, pb, t)
         st.U .= randn(rng, size(st.U)); st.V .= randn(rng, size(st.V))
         U0, V0 = copy(st.U), copy(st.V)
-        ICFD.project!(d, ws, st, dt, pb, t)
-        ICFD.update_pressure!(d, ws, st, 0.0)
-        div0 = ICFD.max_divergence(d, ws, st)
-        @test ICFD.settle_pressure!(d, ws, st, dt, pb, t) < 62
+        SCFD.project!(d, ws, st, dt, pb, t)
+        SCFD.update_pressure!(d, ws, st, 0.0)
+        div0 = SCFD.max_divergence(d, ws, st)
+        @test SCFD.settle_pressure!(d, ws, st, dt, pb, t) < 62
         Gu, Gv = zero(st.U), zero(st.V)
-        ICFD.add_pressure_acceleration!(Gu, Gv, st.mesh, st.P, dt, ws.dens, st.T)
+        SCFD.add_pressure_acceleration!(Gu, Gv, st.mesh, st.P, dt, ws.dens, st.T)
         scale = max(maximum(abs, Gu), maximum(abs, Gv))
         @test maximum(abs, U0 .- st.U .- Gu) < 1e-9 * scale && maximum(abs, V0 .- st.V .- Gv) < 1e-9 * scale   # 1.7e-10 at most
-        @test ICFD.max_divergence(d, ws, st) < div0 + 1e-12
+        @test SCFD.max_divergence(d, ws, st) < div0 + 1e-12
     end
 end
 
@@ -295,8 +295,8 @@ end
 # density); Poiseuille's flow is reproduced to rounding, and Couette's, which changes in time, shows
 # its order with a step below the default.
 @testset "the DGSEM converges at p + 1 with a variable density" begin
-    carreau(pb) = (ν = ICFD.viscosity(pb); Carreau(zero_shear = 2ν, infinite_shear = 0.2ν,
-                                                  time = minimum(ICFD.domain(pb)) / ICFD.velocity_scale(pb), index = 0.5))
+    carreau(pb) = (ν = SCFD.viscosity(pb); Carreau(zero_shear = 2ν, infinite_shear = 0.2ν,
+                                                  time = minimum(SCFD.domain(pb)) / SCFD.velocity_scale(pb), index = 0.5))
     ms, wide = ManufacturedSolution(generic = true), ManufacturedSolution(generic = true, Lx = 2.0)
     carried = manufactured_density(WithScalars(ms, (; ρ = manufactured_scalar(ms; diffusivity = 0.0, a = 0.3, b = 0.2)));
                                    density = ScalarDensity(c -> c.ρ; bounds = (0.5, 1.5)))
@@ -308,7 +308,7 @@ end
     poiseuille = manufactured_density(PoiseuilleFlow(periodic = false))
     d = DGSEM(8, 4, 3)
     s = simulate(poiseuille, d, RK3CN(); tend = 0.25)
-    @test ICFD.velocity_error(d, s.state, poiseuille, s.t) < 1e-13 && ICFD.pressure_error(d, s.state, poiseuille, s.t) < 1e-12
+    @test SCFD.velocity_error(d, s.state, poiseuille, s.t) < 1e-13 && SCFD.pressure_error(d, s.state, poiseuille, s.t) < 1e-12
     r = mms_convergence(n -> DGSEM(n, 3), (4, 8); pb = manufactured_density(CouetteFlow(); transient = true), tend = 0.25, dt = 6.25e-4)
     @test r.order_u[1] > 4.8                                          # 4.95
 end
@@ -340,6 +340,6 @@ end
     for (model, e) in ((carreau, 1.7e-2), (field, 8.1e-4))           # 1.6853e-2 and 7.980e-4
         pb = manufactured_density(manufactured_viscosity(ms; viscosity = model); transient = true)
         s = simulate(pb, d, RK3CN(); tend = 0.25)
-        @test ICFD.velocity_error(d, s.state, pb, s.t) < e
+        @test SCFD.velocity_error(d, s.state, pb, s.t) < e
     end
 end

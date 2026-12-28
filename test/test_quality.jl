@@ -4,10 +4,10 @@ using Aqua
 # that do not exist, methods added to others' functions on others' types, dependencies unused or
 # without version bounds, and tasks that outlive precompilation.
 @testset "Aqua.jl's checks" begin
-    Aqua.test_all(IncompressibleCFD)
+    Aqua.test_all(SwirlCFD)
 end
 
 @testset "every exported name has a docstring" begin
-    documented = keys(Base.Docs.meta(IncompressibleCFD))
-    @test filter(n -> !(Base.Docs.Binding(IncompressibleCFD, n) in documented), names(IncompressibleCFD)) == [:IncompressibleCFD]
+    documented = keys(Base.Docs.meta(SwirlCFD))
+    @test filter(n -> !(Base.Docs.Binding(SwirlCFD, n) in documented), names(SwirlCFD)) == [:SwirlCFD]
 end

@@ -1,26 +1,26 @@
 @testset "face reconstruction" begin
-    @test IncompressibleCFD.face(Central(), 1.0, 3.0,  5.0) == 2.0
-    @test IncompressibleCFD.face(Blend(1.0), 1.0, 3.0,  1.0) == 1.0   # upwind side is low side
-    @test IncompressibleCFD.face(Blend(1.0), 1.0, 3.0, -1.0) == 3.0   # upwind side is high side
-    @test IncompressibleCFD.face(Blend(0.0), 1.0, 3.0,  1.0) == 2.0   # γ = 0 is central
+    @test SwirlCFD.face(Central(), 1.0, 3.0,  5.0) == 2.0
+    @test SwirlCFD.face(Blend(1.0), 1.0, 3.0,  1.0) == 1.0   # upwind side is low side
+    @test SwirlCFD.face(Blend(1.0), 1.0, 3.0, -1.0) == 3.0   # upwind side is high side
+    @test SwirlCFD.face(Blend(0.0), 1.0, 3.0,  1.0) == 2.0   # γ = 0 is central
 end
 
 @testset "uniform flow has zero convection" begin
     g = Grid(8)
     U = ones(9, 10); V = zeros(10, 9)
     Cu = zero(U); Cv = zero(V)
-    IncompressibleCFD.convection!(Cu, Cv, U, V, g, Central())
+    SwirlCFD.convection!(Cu, Cv, U, V, g, Central())
     @test maximum(abs, Cu) == 0.0
     @test maximum(abs, Cv) == 0.0
 end
 
 @testset "slope limiters satisfy the TVD constraints" begin
     for L in (VanLeer(), Koren(), Minmod(), Superbee(), MC())
-        @test IncompressibleCFD.limiter(L, 1.0) ≈ 1.0            # 2nd order in smooth flow
-        @test IncompressibleCFD.limiter(L, -1.0) == 0.0          # no new extrema
-        @test IncompressibleCFD.limiter(L, 0.0) == 0.0
+        @test SwirlCFD.limiter(L, 1.0) ≈ 1.0            # 2nd order in smooth flow
+        @test SwirlCFD.limiter(L, -1.0) == 0.0          # no new extrema
+        @test SwirlCFD.limiter(L, 0.0) == 0.0
         for r in (0.1, 0.5, 1.0, 2.0, 5.0)
-            ψ = IncompressibleCFD.limiter(L, r)
+            ψ = SwirlCFD.limiter(L, r)
             @test 0.0 <= ψ <= min(2r, 2.0) + 1e-12      # inside the TVD region
         end
     end
@@ -34,27 +34,27 @@ end
                            (Koren(), 2 / 3, 2.0),         # min(2r, (1 + 2r) / 3, 2)
                            (Superbee(), 1.0, 2.0),        # max(min(2r, 1), min(r, 2))
                            (MC(), 0.75, 2.0))             # min(2r, (1 + r) / 2, 2)
-        @test IncompressibleCFD.limiter(L, 0.5) ≈ ψhalf
-        @test IncompressibleCFD.limiter(L, 3.0) ≈ ψ3
+        @test SwirlCFD.limiter(L, 0.5) ≈ ψhalf
+        @test SwirlCFD.limiter(L, 3.0) ≈ ψ3
     end
 end
 
 @testset "facelim: central when smooth, upwind at extrema, the side's value on a side" begin
     s = VanLeer()
-    @test IncompressibleCFD.facelim(s, 0.0, 1.0, 2.0, 3.0,  1.0) ≈ 1.5    # constant gradient -> central
-    @test IncompressibleCFD.facelim(s, 3.0, 2.0, 1.0, 0.0, -1.0) ≈ 1.5    # same, flow reversed
+    @test SwirlCFD.facelim(s, 0.0, 1.0, 2.0, 3.0,  1.0) ≈ 1.5    # constant gradient -> central
+    @test SwirlCFD.facelim(s, 3.0, 2.0, 1.0, 0.0, -1.0) ≈ 1.5    # same, flow reversed
     for vel in (1.0, -1.0)                                                # no far neighbour: on a closed side
-        @test IncompressibleCFD.facelim(s, NaN, 1.0, 3.0, 4.0, vel) == IncompressibleCFD.facelim(s, 0.0, 1.0, 3.0, NaN, vel) == 2.0
+        @test SwirlCFD.facelim(s, NaN, 1.0, 3.0, 4.0, vel) == SwirlCFD.facelim(s, 0.0, 1.0, 3.0, NaN, vel) == 2.0
     end
-    @test IncompressibleCFD.facelim(s, 0.0, 2.0, 1.0, 5.0,  1.0) == 2.0   # local maximum -> upwind (ψ=0)
-    @test IncompressibleCFD.facelim(s, 5.0, 5.0, 5.0, 5.0,  1.0) == 5.0   # flat -> upwind value
+    @test SwirlCFD.facelim(s, 0.0, 2.0, 1.0, 5.0,  1.0) == 2.0   # local maximum -> upwind (ψ=0)
+    @test SwirlCFD.facelim(s, 5.0, 5.0, 5.0, 5.0,  1.0) == 5.0   # flat -> upwind value
 end
 
 # Beyond a closed side the limiters read the normal velocity that continuity continues from the
 # side's: a linear solenoidal field through inflows continues linearly, on stretched cells too. A
 # free-slip wall gives the mirror image, -u, and a no-slip one u itself, where they go upwind.
 @testset "the limiters' far neighbours beyond closed sides" begin
-    E, y = IncompressibleCFD, ClusteredSpacing(1.5)
+    E, y = SwirlCFD, ClusteredSpacing(1.5)
     q(x, y) = (0.3 + 0.8x - 0.5y, 0.2 + 0.7x - 0.8y)
     beyond(U, V, g) = (n = g.Nx; m = g.Ny;
         ([E.limited_u(U, V, g, i, j) for i in (0, n + 2), j in 2:m+1], [E.limited_v(U, V, g, i, j) for i in 2:n+1, j in (0, m + 2)]))
@@ -91,7 +91,7 @@ end
     U = ones(9, 10); V = zeros(10, 9)
     for s in (VanLeer(), Koren(), Superbee())
         Cu = zero(U); Cv = zero(V)
-        IncompressibleCFD.convection!(Cu, Cv, U, V, g, s)
+        SwirlCFD.convection!(Cu, Cv, U, V, g, s)
         @test maximum(abs, Cu) == 0.0
         @test maximum(abs, Cv) == 0.0
     end
@@ -106,18 +106,18 @@ end
     g = Grid(N)
     U = [sin(1.3i + 0.7j) + 0.3cos(2.1i * j / N) for i in 1:N+1, j in 1:N+2]      # no symmetry
     V = [cos(0.9i - 1.1j) + 0.2sin(1.7i + 0.4j^2 / N) for i in 1:N+2, j in 1:N+1]
-    IncompressibleCFD.apply_bc!(U, V, g, walls(), 0.0)
+    SwirlCFD.apply_bc!(U, V, g, walls(), 0.0)
     for s in (Central(), Blend(0.5), VanLeer(), Koren(), Minmod(), Superbee(), MC())
         Cu, Cv = zero(U), zero(V)
-        IncompressibleCFD.convection!(Cu, Cv, U, V, g, s)
+        SwirlCFD.convection!(Cu, Cv, U, V, g, s)
         # y -> 1 - y: u even, v odd (u row j <-> N + 3 - j, v row j <-> N + 2 - j)
         Cuy, Cvy = zero(U), zero(V)
-        IncompressibleCFD.convection!(Cuy, Cvy, U[:, end:-1:1], -V[:, end:-1:1], g, s)
+        SwirlCFD.convection!(Cuy, Cvy, U[:, end:-1:1], -V[:, end:-1:1], g, s)
         @test Cuy[2:N, 2:N+1] ≈ Cu[2:N, N+1:-1:2] atol = 1e-12
         @test Cvy[2:N+1, 2:N] ≈ -Cv[2:N+1, N:-1:2] atol = 1e-12
         # x -> 1 - x: u odd, v even
         Cux, Cvx = zero(U), zero(V)
-        IncompressibleCFD.convection!(Cux, Cvx, -U[end:-1:1, :], V[end:-1:1, :], g, s)
+        SwirlCFD.convection!(Cux, Cvx, -U[end:-1:1, :], V[end:-1:1, :], g, s)
         @test Cux[2:N, 2:N+1] ≈ -Cu[N:-1:2, 2:N+1] atol = 1e-12
         @test Cvx[2:N+1, 2:N] ≈ Cv[N+1:-1:2, 2:N] atol = 1e-12
     end

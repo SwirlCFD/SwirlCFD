@@ -11,7 +11,7 @@
 
 What is solved, independently of the discretization: the domain, the viscosity, the boundary
 conditions, and any forcing, initial velocity, exact solution, scalars or fluid models. A problem of
-your own is a subtype that extends some of these functions, all in `IncompressibleCFD`:
+your own is a subtype that extends some of these functions, all in `SwirlCFD`:
 
 - `viscosity(pb)` and `velocity_scale(pb)`, always;
 - `lid_speed(pb, t)`, if it keeps the default walls of a lid-driven cavity;
@@ -44,14 +44,14 @@ missing_method(f, x) = error("$(nameof(typeof(x))) does not implement `$f`; ",
 # velocity must return the state's own arrays (or views of them), never copies: the time schemes
 # update them in place.
 """
-    IncompressibleCFD.velocity(state)
+    SwirlCFD.velocity(state)
 
 The state's own arrays of the velocity components, `(U, V)`, or `(U, V, W)` in 3D.
 """
 velocity(st) = missing_method(:velocity, st)     # Tuple of velocity component arrays, e.g. (U, V)
 
 """
-    IncompressibleCFD.pressure(state)
+    SwirlCFD.pressure(state)
 
 The state's own array of the pressure.
 """
@@ -205,7 +205,7 @@ function check_domain(d::Discretization, pb)
     if is3d(pb)
         supports_3d(d) ||
             error("$(nameof(typeof(d))) solves problems in 2D, but $(nameof(typeof(pb))) is in 3D: a discretization ",
-                  "solves them only if it extends IncompressibleCFD.supports_3d (MAC2 does)")
+                  "solves them only if it extends SwirlCFD.supports_3d (MAC2 does)")
         length(domain(pb)) == 3 || error("a problem in 3D has a domain (Lx, Ly, Lz); $(nameof(typeof(pb))) has $(domain(pb))")
         return nothing
     end
@@ -214,7 +214,7 @@ function check_domain(d::Discretization, pb)
     Lx, Ly = domain(pb)
     supports_domain(d, Lx, Ly) ||
         error("$(nameof(typeof(d))) does not support the domain $Lx × $Ly of this problem: a discretization covers ",
-              "the unit square only, unless it extends IncompressibleCFD.supports_domain (MAC2 and DGSEM cover any rectangle)")
+              "the unit square only, unless it extends SwirlCFD.supports_domain (MAC2 and DGSEM cover any rectangle)")
     return nothing
 end
 
@@ -223,7 +223,7 @@ function check_boundary_conditions(d::Discretization, pb)
     supports_boundary_conditions(d, pb) ||
         error("$(nameof(typeof(d))) does not impose the boundary conditions of $(nameof(typeof(pb))): a discretization ",
               "imposes only the cavity's walls (no-slip, at rest except the north wall sliding at lid_speed), unless ",
-              "it extends IncompressibleCFD.supports_boundary_conditions (MAC2 and the DGSEM impose every condition, ",
+              "it extends SwirlCFD.supports_boundary_conditions (MAC2 and the DGSEM impose every condition, ",
               "but MAC2 with psolver = :cg only walls and inflow)")
     return nothing
 end
@@ -232,30 +232,30 @@ function check_scalars(d::Discretization, pb)
     validate_scalars(pb)
     supports_scalars(d, pb) ||
         error("$(nameof(typeof(d))) does not transport scalars, but $(nameof(typeof(pb))) has some: a discretization ",
-              "transports them only if it extends IncompressibleCFD.supports_scalars (MAC2 and the DGSEM do)")
+              "transports them only if it extends SwirlCFD.supports_scalars (MAC2 and the DGSEM do)")
     supports_buoyancy(d, pb) ||
         error("$(nameof(typeof(d))) does not let scalars push the flow, but a scalar of $(nameof(typeof(pb))) has a ",
-              "buoyancy: a discretization applies it only if it extends IncompressibleCFD.supports_buoyancy (MAC2 and the DGSEM do)")
+              "buoyancy: a discretization applies it only if it extends SwirlCFD.supports_buoyancy (MAC2 and the DGSEM do)")
     supports_phase_field(d, pb) ||
         error("$(nameof(typeof(d))) does not carry phase fields, but a scalar of $(nameof(typeof(pb))) is one: a ",
-              "discretization carries them only if it extends IncompressibleCFD.supports_phase_field (MAC2 does)")
+              "discretization carries them only if it extends SwirlCFD.supports_phase_field (MAC2 does)")
     supports_volume_of_fluid(d, pb) ||
         error("$(nameof(typeof(d))) does not track volumes of fluid, but a scalar of $(nameof(typeof(pb))) is a volume ",
-              "fraction: a discretization tracks them only if it extends IncompressibleCFD.supports_volume_of_fluid (MAC2 does)")
+              "fraction: a discretization tracks them only if it extends SwirlCFD.supports_volume_of_fluid (MAC2 does)")
     return nothing
 end
 
 function check_solids(d::Discretization, pb)
     supports_solids(d, pb) ||
         error("$(nameof(typeof(d))) does not support solid blocks, but $(nameof(typeof(pb))) has some: a discretization ",
-              "supports them only if it extends IncompressibleCFD.supports_solids (MAC2 does)")
+              "supports them only if it extends SwirlCFD.supports_solids (MAC2 does)")
     return nothing
 end
 
 function check_bodies(d::Discretization, pb)
     supports_bodies(d, pb) ||
         error("$(nameof(typeof(d))) does not immerse bodies, but $(nameof(typeof(pb))) has some: a discretization ",
-              "immerses them only if it extends IncompressibleCFD.supports_bodies (MAC2 does)")
+              "immerses them only if it extends SwirlCFD.supports_bodies (MAC2 does)")
     return nothing
 end
 
@@ -263,7 +263,7 @@ function check_density(d::Discretization, pb)
     validate_density(pb)
     supports_variable_density(d, pb) ||
         error("$(nameof(typeof(d))) does not support a variable density, but $(nameof(typeof(pb))) has one: a ",
-              "discretization supports it only if it extends IncompressibleCFD.supports_variable_density (MAC2 and the DGSEM do)")
+              "discretization supports it only if it extends SwirlCFD.supports_variable_density (MAC2 and the DGSEM do)")
     return nothing
 end
 
@@ -271,7 +271,7 @@ function check_turbulence(d::Discretization, pb)
     validate_turbulence(pb)
     supports_turbulence(d, pb) ||
         error("$(nameof(typeof(d))) does not support turbulence models, but $(nameof(typeof(pb))) has one: a ",
-              "discretization supports them only if it extends IncompressibleCFD.supports_turbulence (MAC2 does)")
+              "discretization supports them only if it extends SwirlCFD.supports_turbulence (MAC2 does)")
     return nothing
 end
 
@@ -279,7 +279,7 @@ function check_viscosity(d::Discretization, pb)
     validate_viscosity(pb)
     supports_variable_viscosity(d, pb) ||
         error("$(nameof(typeof(d))) does not support a variable viscosity, but $(nameof(typeof(pb))) has one: a ",
-              "discretization supports it only if it extends IncompressibleCFD.supports_variable_viscosity (MAC2 and the DGSEM do)")
+              "discretization supports it only if it extends SwirlCFD.supports_variable_viscosity (MAC2 and the DGSEM do)")
     return nothing
 end
 

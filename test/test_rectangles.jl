@@ -6,7 +6,7 @@ function random_velocity(g::Grid, rng)
     U = zeros(g.Nx + 1, g.Ny + 2); V = zeros(g.Nx + 2, g.Ny + 1)
     U[2:g.Nx, 2:g.Ny+1] .= randn(rng, g.Nx - 1, g.Ny)
     V[2:g.Nx+1, 2:g.Ny] .= randn(rng, g.Nx, g.Ny - 1)
-    IncompressibleCFD.apply_bc!(U, V, g, walls(), 0.0)
+    SwirlCFD.apply_bc!(U, V, g, walls(), 0.0)
     return U, V
 end
 
@@ -15,9 +15,9 @@ const RECTANGLES = ((12, 8, 1.0, 1.0), (10, 6, 2.0, 0.7), (6, 14, 0.5, 1.5))   #
 @testset "the grid of a MAC2 run comes from the problem's domain" begin
     pb = ManufacturedSolution(Lx = 2.0, Ly = 0.6, generic = true)
     d = MAC2(10, 6)
-    st = IncompressibleCFD.initial_state(d, pb)
+    st = SwirlCFD.initial_state(d, pb)
     g = st.grid
-    @test g == IncompressibleCFD.grid(d, pb) == Grid(10, 6, 2.0, 0.6)
+    @test g == SwirlCFD.grid(d, pb) == Grid(10, 6, 2.0, 0.6)
     @test g.dx ≈ 0.2 && g.dy ≈ 0.1
     @test size(st.U) == (11, 8) && size(st.V) == (12, 7) && size(st.P) == (10, 6)
     @test MAC2(8).Nx == MAC2(8).Ny == 8
@@ -30,14 +30,14 @@ const RECTANGLES = ((12, 8, 1.0, 1.0), (10, 6, 2.0, 0.7), (6, 14, 0.5, 1.5))   #
         @test_throws ArgumentError Grid(8, 8, Lx, Ly)
     end
     # Re of the cavity is based on the unit of length, whatever the cavity's size
-    @test IncompressibleCFD.viscosity(LidDrivenCavity(Re = 100.0, ulid = 2.0, Lx = 3.0, Ly = 0.5)) == 0.02
+    @test SwirlCFD.viscosity(LidDrivenCavity(Re = 100.0, ulid = 2.0, Lx = 3.0, Ly = 0.5)) == 0.02
 end
 
 # Halving both lengths halves the cells, so the convective limit of the default step halves and the
 # viscous one is quartered; a step computed on the unit square would not change.
 @testset "the default step comes from the problem's domain" begin
     d = MAC2(16)
-    dt(pb, ts) = IncompressibleCFD.stable_dt(d, pb, ts)
+    dt(pb, ts) = SwirlCFD.stable_dt(d, pb, ts)
     @test dt(LidDrivenCavity(Lx = 0.5, Ly = 0.5), RK3CN()) ≈ dt(LidDrivenCavity(), RK3CN()) / 2
     @test dt(LidDrivenCavity(Re = 10.0, Lx = 0.5, Ly = 0.5), AB2()) ≈ dt(LidDrivenCavity(Re = 10.0), AB2()) / 4
 end
@@ -47,20 +47,20 @@ end
 @testset "MAC2 plumbing on rectangles: state, forcing, errors, centrelines" begin
     pb = ManufacturedSolution(Lx = 2.0, Ly = 0.6, generic = true)
     d = MAC2(10, 6)
-    st = IncompressibleCFD.initial_state(d, pb)
+    st = SwirlCFD.initial_state(d, pb)
     g = st.grid
-    @test IncompressibleCFD.velocity_error(d, st, pb, 0.0) == 0
-    st.P .= [IncompressibleCFD.exact_solution(pb, (i - 0.5) * g.dx, (j - 0.5) * g.dy, 0.0)[3] for i in 1:10, j in 1:6] .+ 3
-    @test IncompressibleCFD.pressure_error(d, st, pb, 0.0) < 1e-14     # the mean is irrelevant
-    F = map(zero, IncompressibleCFD.velocity(st))
-    IncompressibleCFD.add_forcing!(F, d, nothing, pb, 0.2)
+    @test SwirlCFD.velocity_error(d, st, pb, 0.0) == 0
+    st.P .= [SwirlCFD.exact_solution(pb, (i - 0.5) * g.dx, (j - 0.5) * g.dy, 0.0)[3] for i in 1:10, j in 1:6] .+ 3
+    @test SwirlCFD.pressure_error(d, st, pb, 0.0) < 1e-14     # the mean is irrelevant
+    F = map(zero, SwirlCFD.velocity(st))
+    SwirlCFD.add_forcing!(F, d, nothing, pb, 0.2)
     @test count(!iszero, F[1]) == count(!iszero, F[1][2:10, 2:7]) == 9 * 6
     @test count(!iszero, F[2]) == count(!iszero, F[2][2:11, 2:6]) == 10 * 5
-    @test F[1][3, 4] == IncompressibleCFD.forcing(pb, 2 * g.dx, 2.5 * g.dy, 0.2)[1]
-    c = IncompressibleCFD.centerlines(d, st)                           # u along x = 1, v along y = 0.3
+    @test F[1][3, 4] == SwirlCFD.forcing(pb, 2 * g.dx, 2.5 * g.dy, 0.2)[1]
+    c = SwirlCFD.centerlines(d, st)                           # u along x = 1, v along y = 0.3
     @test c.yu ≈ ((1:6) .- 0.5) .* g.dy && c.xv ≈ ((1:10) .- 0.5) .* g.dx
-    @test c.u_cl ≈ [IncompressibleCFD.exact_solution(pb, 1.0, y, 0.0)[1] for y in c.yu]
-    @test c.v_cl ≈ [IncompressibleCFD.exact_solution(pb, x, 0.3, 0.0)[2] for x in c.xv]
+    @test c.u_cl ≈ [SwirlCFD.exact_solution(pb, 1.0, y, 0.0)[1] for y in c.yu]
+    @test c.v_cl ≈ [SwirlCFD.exact_solution(pb, x, 0.3, 0.0)[2] for x in c.xv]
 end
 
 # The diagnostics must read every interior face and cell, on the state's own grid: an error put on
@@ -68,35 +68,35 @@ end
 @testset "MAC2 diagnostics on rectangles see every face and cell" begin
     pb = ManufacturedSolution(Lx = 2.0, Ly = 0.6, generic = true)
     d = MAC2(10, 6)
-    st = IncompressibleCFD.initial_state(d, pb)
+    st = SwirlCFD.initial_state(d, pb)
     g = st.grid
     faces = ((st.U, CartesianIndices((2:10, 2:7)), g.dx), (st.V, CartesianIndices((2:11, 2:6)), g.dy))
     errs = Float64[]
     for (A, idx, _) in faces, I in idx
         a = A[I]; A[I] = a + 0.25
-        push!(errs, IncompressibleCFD.velocity_error(d, st, pb, 0.0))
+        push!(errs, SwirlCFD.velocity_error(d, st, pb, 0.0))
         A[I] = a
     end
     @test length(errs) == 9 * 6 + 10 * 5 && all(≈(0.25), errs)
-    st.P .= [IncompressibleCFD.exact_solution(pb, (i - 0.5) * g.dx, (j - 0.5) * g.dy, 0.0)[3] for i in 1:10, j in 1:6]
+    st.P .= [SwirlCFD.exact_solution(pb, (i - 0.5) * g.dx, (j - 0.5) * g.dy, 0.0)[3] for i in 1:10, j in 1:6]
     perrs = Float64[]
     for I in CartesianIndices(st.P)                                  # the mean moves by 0.5 / 60
         p = st.P[I]; st.P[I] = p + 0.5
-        push!(perrs, IncompressibleCFD.pressure_error(d, st, pb, 0.0))
+        push!(perrs, SwirlCFD.pressure_error(d, st, pb, 0.0))
         st.P[I] = p
     end
     @test all(≈(0.5 * (1 - 1 / 60)), perrs)
     st.U .= 0; st.V .= 0                                             # one face of 0.5: |div| = 0.5 / Δ
-    ws = IncompressibleCFD.workspace(d, pb, AB2())
+    ws = SwirlCFD.workspace(d, pb, AB2())
     divs = Float64[]
     for (A, idx, h) in faces, I in idx
         A[I] = 0.5
-        push!(divs, IncompressibleCFD.max_divergence(d, ws, st) * h / 0.5)
+        push!(divs, SwirlCFD.max_divergence(d, ws, st) * h / 0.5)
         A[I] = 0.0
     end
     @test all(≈(1), divs)
     # a state on another domain is refused rather than compared at the wrong points
-    @test_throws ErrorException IncompressibleCFD.velocity_error(d, IncompressibleCFD.initial_state(d, ManufacturedSolution()), pb, 0.0)
+    @test_throws ErrorException SwirlCFD.velocity_error(d, SwirlCFD.initial_state(d, ManufacturedSolution()), pb, 0.0)
 end
 
 # velocity_scale sets the default step: it must be the largest velocity, which on a rectangle lies
@@ -104,9 +104,9 @@ end
 @testset "the manufactured solution's velocity scale is its largest velocity" begin
     for generic in (false, true), (Lx, Ly) in ((1.0, 1.0), (2.0, 0.5), (0.7, 1.3))
         pb = ManufacturedSolution(Lx = Lx, Ly = Ly, A = -1.7, generic = generic)
-        umax = maximum(maximum(abs, IncompressibleCFD.exact_solution(pb, x, y, 0.0)[1:2])
+        umax = maximum(maximum(abs, SwirlCFD.exact_solution(pb, x, y, 0.0)[1:2])
                        for x in range(0, Lx, length = 201), y in range(0, Ly, length = 201))
-        @test umax <= (1 + 1e-12) * IncompressibleCFD.velocity_scale(pb) <= 1.001 * umax
+        @test umax <= (1 + 1e-12) * SwirlCFD.velocity_scale(pb) <= 1.001 * umax
     end
 end
 
@@ -117,22 +117,22 @@ end
         P0 = randn(rng, Nx, Ny)
         P0 .-= sum(P0) / length(P0)
         b = similar(P0)
-        IncompressibleCFD.neglap!(b, P0, g)
+        SwirlCFD.neglap!(b, P0, g)
         Φ = zeros(Nx, Ny)
-        IncompressibleCFD.solve_poisson!(Φ, -b, IncompressibleCFD.FFTSolver(g).fd)     # lap = -neglap
+        SwirlCFD.solve_poisson!(Φ, -b, SwirlCFD.FFTSolver(g).fd)     # lap = -neglap
         @test maximum(abs, Φ .- P0) < 1e-12
-        ws = IncompressibleCFD.PressureWS(g)
+        ws = SwirlCFD.PressureWS(g)
         ws.b .= b
         P = zeros(Nx, Ny)
-        IncompressibleCFD.cg!(P, ws, g; tol = 1e-13, maxit = 10_000)
+        SwirlCFD.cg!(P, ws, g; tol = 1e-13, maxit = 10_000)
         @test maximum(abs, P .- P0) < 1e-9
         for (c, ulid) in ((0.013, 1.0), (5.0, -0.4))                    # moderate and very stiff c
             U, V = random_velocity(g, rng)
-            IncompressibleCFD.apply_bc!(U, V, g, walls(ulid), 0.0)
+            SwirlCFD.apply_bc!(U, V, g, walls(ulid), 0.0)
             Lu, Lv = zero(U), zero(V)
-            IncompressibleCFD.laplacian!(Lu, Lv, U, V, g)
+            SwirlCFD.laplacian!(Lu, Lv, U, V, g)
             W, X = U .- c .* Lu, V .- c .* Lv                            # (I - cL)u, lid ghost included
-            IncompressibleCFD.helmholtz!(W, X, IncompressibleCFD.Helmholtz(g, walls()), g, c, walls(ulid), 0.0)
+            SwirlCFD.helmholtz!(W, X, SwirlCFD.Helmholtz(g, walls()), g, c, walls(ulid), 0.0)
             @test maximum(abs, W[2:Nx, 2:Ny+1] .- U[2:Nx, 2:Ny+1]) < 1e-12
             @test maximum(abs, X[2:Nx+1, 2:Ny] .- V[2:Nx+1, 2:Ny]) < 1e-12
         end
@@ -152,38 +152,38 @@ end
         U, V = random_velocity(g, rng)
         Ut, Vt = T(V), T(U)
         W, X = copy(Ut), copy(Vt)
-        IncompressibleCFD.apply_bc!(W, X, gt, walls(), 0.0)
+        SwirlCFD.apply_bc!(W, X, gt, walls(), 0.0)
         @test W == Ut && X == Vt                                     # the exchanged state meets its walls
         for s in (Central(), Blend(0.5), VanLeer(), Koren(), Minmod(), Superbee(), MC())
             Cu, Cv, Cut, Cvt = zero(U), zero(V), zero(Ut), zero(Vt)
-            IncompressibleCFD.convection!(Cu, Cv, U, V, g, s)
-            IncompressibleCFD.convection!(Cut, Cvt, Ut, Vt, gt, s)
+            SwirlCFD.convection!(Cu, Cv, U, V, g, s)
+            SwirlCFD.convection!(Cut, Cvt, Ut, Vt, gt, s)
             @test same(Cut, T(Cv)) && same(Cvt, T(Cu))
         end
         Lu, Lv, Lut, Lvt = zero(U), zero(V), zero(Ut), zero(Vt)
-        IncompressibleCFD.laplacian!(Lu, Lv, U, V, g)
-        IncompressibleCFD.laplacian!(Lut, Lvt, Ut, Vt, gt)
+        SwirlCFD.laplacian!(Lu, Lv, U, V, g)
+        SwirlCFD.laplacian!(Lut, Lvt, Ut, Vt, gt)
         @test same(Lut, T(Lv)) && same(Lvt, T(Lu))
         D, Dt = zeros(Nx, Ny), zeros(Ny, Nx)
-        IncompressibleCFD.divergence!(D, U, V, g)
-        IncompressibleCFD.divergence!(Dt, Ut, Vt, gt)
+        SwirlCFD.divergence!(D, U, V, g)
+        SwirlCFD.divergence!(Dt, Ut, Vt, gt)
         @test same(Dt, T(D))
         P = randn(rng, Nx, Ny)
         Gu, Gv, Gut, Gvt = zero(U), zero(V), zero(Ut), zero(Vt)
-        IncompressibleCFD.add_pressure_gradient!(Gu, Gv, P, g, 1.0)
-        IncompressibleCFD.add_pressure_gradient!(Gut, Gvt, T(P), gt, 1.0)
+        SwirlCFD.add_pressure_gradient!(Gu, Gv, P, g, 1.0)
+        SwirlCFD.add_pressure_gradient!(Gut, Gvt, T(P), gt, 1.0)
         @test same(Gut, T(Gv)) && same(Gvt, T(Gu))
         A, At = zeros(Nx, Ny), zeros(Ny, Nx)
-        IncompressibleCFD.neglap!(A, P, g)
-        IncompressibleCFD.neglap!(At, T(P), gt)
+        SwirlCFD.neglap!(A, P, g)
+        SwirlCFD.neglap!(At, T(P), gt)
         @test same(At, T(A))
         Φ, Φt = zeros(Nx, Ny), zeros(Ny, Nx)
-        IncompressibleCFD.solve_poisson!(Φ, P, IncompressibleCFD.FFTSolver(g).fd)
-        IncompressibleCFD.solve_poisson!(Φt, T(P), IncompressibleCFD.FFTSolver(gt).fd)
+        SwirlCFD.solve_poisson!(Φ, P, SwirlCFD.FFTSolver(g).fd)
+        SwirlCFD.solve_poisson!(Φt, T(P), SwirlCFD.FFTSolver(gt).fd)
         @test same(Φt, T(Φ))
         W, X, Wt, Xt = copy(U), copy(V), copy(Ut), copy(Vt)
-        IncompressibleCFD.helmholtz!(W, X, IncompressibleCFD.Helmholtz(g, walls()), g, 0.07, walls(), 0.0)
-        IncompressibleCFD.helmholtz!(Wt, Xt, IncompressibleCFD.Helmholtz(gt, walls()), gt, 0.07, walls(), 0.0)
+        SwirlCFD.helmholtz!(W, X, SwirlCFD.Helmholtz(g, walls()), g, 0.07, walls(), 0.0)
+        SwirlCFD.helmholtz!(Wt, Xt, SwirlCFD.Helmholtz(gt, walls()), gt, 0.07, walls(), 0.0)
         @test same(Wt, T(X)) && same(Xt, T(W))
     end
 end

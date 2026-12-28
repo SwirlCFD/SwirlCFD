@@ -1,6 +1,6 @@
 # Roadmap
 
-IncompressibleCFD.jl is growing from a validated lid-driven cavity solver into a framework for
+SwirlCFD is growing from a validated lid-driven cavity solver into a framework for
 incompressible flow in 2D and 3D: general domains and boundary conditions, heat transfer, turbulence
 models (RANS first, LES later) and multiphase models. Every model ships as an example with
 **verification** (an exact or manufactured solution, and the observed order of accuracy) and

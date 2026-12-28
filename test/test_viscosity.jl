@@ -4,8 +4,8 @@
 
 @testset "viscosity models" begin
     f = PrescribedViscosity((x, y, t) -> 1 + x * y + t; bounds = (1, 4))
-    @test f(0.5, 2.0, 0.25, 7.0) == 2.25 && ICFD.viscosity_bounds(f) == (1.0, 4.0)
-    @test ICFD.viscosity_bounds(PrescribedViscosity((x, y, t) -> 1.0)) == (0.0, Inf)
+    @test f(0.5, 2.0, 0.25, 7.0) == 2.25 && SCFD.viscosity_bounds(f) == (1.0, 4.0)
+    @test SCFD.viscosity_bounds(PrescribedViscosity((x, y, t) -> 1.0)) == (0.0, Inf)
     for bounds in ((-1, 2), (2, 1), (0, NaN))
         @test_throws ArgumentError PrescribedViscosity((x, y, t) -> 1.0; bounds)
     end
@@ -19,7 +19,7 @@
     @test_throws ArgumentError PowerLaw(consistency = 0.0, index = 1.5)
 
     b = Bingham(viscosity = 0.01, yield_stress = 0.1, regularization = 300)
-    @test b(0, 0, 0, 0.0) ≈ 0.01 + 0.1 * 300 && ICFD.viscosity_bounds(b) == (0.01, 0.01 + 0.1 * 300)
+    @test b(0, 0, 0, 0.0) ≈ 0.01 + 0.1 * 300 && SCFD.viscosity_bounds(b) == (0.01, 0.01 + 0.1 * 300)
     @test b(0, 0, 0, 1e-12) ≈ b(0, 0, 0, 0.0)                                   # continuous at rest
     @test b(0, 0, 0, 2.0) ≈ 0.01 + 0.1 / 2 rtol = 1e-12                       # Bingham's law where γ̇ ≫ 1/m
     @test 0.01 * 2.0 + 0.1 > b(0, 0, 0, 2e-3) * 2e-3                          # stress below τy + νp γ̇ in between
@@ -27,7 +27,7 @@
 
     c = Carreau(zero_shear = 1.0, infinite_shear = 0.1, time = 2.0, index = 0.5)
     @test c(0, 0, 0, 0.0) == 1 && isapprox(c(0, 0, 0, 1e9), 0.1; rtol = 1e-3) && c(0, 0, 0, 0.5) ≈ 0.1 + 0.9 / 2^0.25
-    @test ICFD.viscosity_bounds(c) == (0.1, 1.0)
+    @test SCFD.viscosity_bounds(c) == (0.1, 1.0)
     @test_throws ArgumentError Carreau(zero_shear = 0.1, infinite_shear = 1.0, time = 2.0, index = 0.5)
     @test_throws ArgumentError Carreau(zero_shear = 1.0, time = 2.0, index = 1.5)
 end
@@ -36,29 +36,29 @@ end
     cav = LidDrivenCavity(Re = 100.0)
     b = Bingham(viscosity = 0.01, yield_stress = 0.1, regularization = 300)
     pb = WithViscosity(cav, b)
-    @test !ICFD.has_variable_viscosity(cav) && ICFD.viscosity_bounds(cav) == (0.01, 0.01)
-    @test ICFD.has_variable_viscosity(pb) && ICFD.viscosity_model(pb) === b
-    @test ICFD.viscosity(pb) == 0.01 && ICFD.has_cavity_walls(pb) && ICFD.lid_speed(pb, 1.0) == 1.0
-    @test ICFD.viscosity_bounds(pb) == ICFD.viscosity_bounds(b)
-    @test (@inferred ICFD.has_variable_viscosity(pb)) && !(@inferred ICFD.has_variable_viscosity(cav))
+    @test !SCFD.has_variable_viscosity(cav) && SCFD.viscosity_bounds(cav) == (0.01, 0.01)
+    @test SCFD.has_variable_viscosity(pb) && SCFD.viscosity_model(pb) === b
+    @test SCFD.viscosity(pb) == 0.01 && SCFD.has_cavity_walls(pb) && SCFD.lid_speed(pb, 1.0) == 1.0
+    @test SCFD.viscosity_bounds(pb) == SCFD.viscosity_bounds(b)
+    @test (@inferred SCFD.has_variable_viscosity(pb)) && !(@inferred SCFD.has_variable_viscosity(cav))
     # with scalars, either way round
     T = Scalar(diffusivity = 0.01, bcs = scalar_sides(Dirichlet(1.0), Neumann(), Dirichlet(0.0), Neumann()))
     for w in (WithScalars(pb, (; T)), WithViscosity(WithScalars(cav, (; T)), b))
-        @test ICFD.viscosity_model(w) === b && keys(ICFD.scalars(w)) == (:T,) && ICFD.has_cavity_walls(w)
+        @test SCFD.viscosity_model(w) === b && keys(SCFD.scalars(w)) == (:T,) && SCFD.has_cavity_walls(w)
     end
-    @test ICFD.viscosity_model(manufactured_buoyancy(WithViscosity(ManufacturedSolution(), b))) === b
+    @test SCFD.viscosity_model(manufactured_buoyancy(WithViscosity(ManufacturedSolution(), b))) === b
     m = manufactured_viscosity(ManufacturedSolution(Lx = 2.0))
-    @test ICFD.viscosity_bounds(m) == (0.005, 0.015) && ICFD.domain(m) == (2.0, 1.0)
+    @test SCFD.viscosity_bounds(m) == (0.005, 0.015) && SCFD.domain(m) == (2.0, 1.0)
     @test_throws ArgumentError manufactured_viscosity(ManufacturedSolution(); a = 1.0)
     @test_throws ErrorException manufactured_viscosity(cav)                     # no exact solution
 end
 
 # A problem whose viscosity_model is not a ViscosityModel.
 struct BadModel <: Problem end
-ICFD.viscosity(::BadModel) = 0.01
-ICFD.velocity_scale(::BadModel) = 1.0
-ICFD.lid_speed(::BadModel, t) = 1.0
-ICFD.viscosity_model(::BadModel) = (x, y, t, γ̇) -> 0.01
+SCFD.viscosity(::BadModel) = 0.01
+SCFD.velocity_scale(::BadModel) = 1.0
+SCFD.lid_speed(::BadModel, t) = 1.0
+SCFD.viscosity_model(::BadModel) = (x, y, t, γ̇) -> 0.01
 
 @testset "a discretization refuses a variable viscosity it does not support" begin
     pb = WithViscosity(LidDrivenCavity(), Bingham(viscosity = 0.01, yield_stress = 0.1, regularization = 300))
@@ -80,21 +80,21 @@ end
     for (Nx, Ny, Lx, Ly) in ((12, 8, 1.0, 1.0), (10, 6, 2.0, 0.7)), bcs in MIXED
         pb = WithViscosity(WithBCs(LidDrivenCavity(), bcs), PrescribedViscosity((x, y, t) -> ν))
         d = MAC2(Nx, Ny)
-        st, ws = ICFD.initial_state(d, pb), ICFD.workspace(d, pb, RK3CN())
+        st, ws = SCFD.initial_state(d, pb), SCFD.workspace(d, pb, RK3CN())
         g, rng = st.grid, MersenneTwister(Nx)
         st.U .= randn(rng, size(st.U)); st.V .= randn(rng, size(st.V))
-        ICFD.apply_bc!(d, st, pb, 0.3)
-        ICFD.project!(d, ws, st, 1.0, pb, 0.3)
+        SCFD.apply_bc!(d, st, pb, 0.3)
+        SCFD.project!(d, ws, st, 1.0, pb, 0.3)
         S, L = (zero(st.U), zero(st.V)), (zero(st.U), zero(st.V))
-        @test ICFD.stress_divergence!(S, d, ws, st, pb, 0.3) == ν
-        ICFD.laplacian!(L, d, ws, st, pb, 0.3)
+        @test SCFD.stress_divergence!(S, d, ws, st, pb, 0.3) == ν
+        SCFD.laplacian!(L, d, ws, st, pb, 0.3)
         (; west, east, south, north) = g.ends
-        iu = setdiff(ICFD.u_unknowns(g), west isa ICFD.Open ? (1,) : (), east isa ICFD.Open ? (Nx + 1,) : ())
-        jv = setdiff(ICFD.v_unknowns(g), south isa ICFD.Open ? (1,) : (), north isa ICFD.Open ? (Ny + 1,) : ())
+        iu = setdiff(SCFD.u_unknowns(g), west isa SCFD.Open ? (1,) : (), east isa SCFD.Open ? (Nx + 1,) : ())
+        jv = setdiff(SCFD.v_unknowns(g), south isa SCFD.Open ? (1,) : (), north isa SCFD.Open ? (Ny + 1,) : ())
         scale = ν * max(maximum(abs, L[1]), maximum(abs, L[2]))
         @test maximum(abs(S[1][i, j] - ν * L[1][i, j]) for i in iu, j in 2:Ny+1) < 1e-13 * scale
         @test maximum(abs(S[2][i, j] - ν * L[2][i, j]) for i in 2:Nx+1, j in jv) < 1e-13 * scale
-        @test allocs(ICFD.stress_divergence!, S, d, ws, st, pb, 0.3) == 0
+        @test allocs(SCFD.stress_divergence!, S, d, ws, st, pb, 0.3) == 0
     end
 end
 
@@ -107,25 +107,25 @@ end
     for model in models
         pb = WithViscosity(CouetteFlow(A = 0.0, U = 2.0, H = 0.5), model)
         d = MAC2(8, 12)
-        st, ws = ICFD.initial_state(d, pb), ICFD.workspace(d, pb, RK3CN())
-        ICFD.apply_bc!(d, st, pb, 0.0)
+        st, ws = SCFD.initial_state(d, pb), SCFD.workspace(d, pb, RK3CN())
+        SCFD.apply_bc!(d, st, pb, 0.0)
         S = (zero(st.U), zero(st.V))
-        ICFD.stress_divergence!(S, d, ws, st, pb, 0.0)
+        SCFD.stress_divergence!(S, d, ws, st, pb, 0.0)
         @test all(≈(model(0, 0, 0, 4.0)), ws.visc.νc[2:end-1, 2:end-1]) && all(≈(model(0, 0, 0, 4.0)), ws.visc.νn)
         @test maximum(abs, S[1]) < 1e-12 && maximum(abs, S[2]) < 1e-12
         for ts in (RK3CN(), RK3())
             s = simulate(pb, d, ts; tend = 0.5, dt = ts isa RK3 ? 1e-4 : 1e-2)
-            @test ICFD.velocity_error(d, s.state, pb, s.t) < 1e-13
+            @test SCFD.velocity_error(d, s.state, pb, s.t) < 1e-13
         end
     end
 end
 
 @testset "a MAC2 or DGSEM step with a variable viscosity allocates nothing" begin
     function step_allocs(pb, d, ts)
-        st, ws = ICFD.initial_state(d, pb), ICFD.workspace(d, pb, ts)
-        tw = ICFD.TimeWorkspace(ICFD.velocity(st), ICFD.scalar_fields(st))
-        ICFD.advance!(st, tw, ws, d, pb, ts, 1, 0.0, 1e-3)
-        return @allocated ICFD.advance!(st, tw, ws, d, pb, ts, 2, 1e-3, 1e-3)
+        st, ws = SCFD.initial_state(d, pb), SCFD.workspace(d, pb, ts)
+        tw = SCFD.TimeWorkspace(SCFD.velocity(st), SCFD.scalar_fields(st))
+        SCFD.advance!(st, tw, ws, d, pb, ts, 1, 0.0, 1e-3)
+        return @allocated SCFD.advance!(st, tw, ws, d, pb, ts, 2, 1e-3, 1e-3)
     end
     bingham = WithViscosity(LidDrivenCavity(), Bingham(viscosity = 0.01, yield_stress = 0.1, regularization = 300))
     outflow = manufactured_viscosity(PoiseuilleFlow(periodic = false))
@@ -149,23 +149,23 @@ end
 
 # The exact velocity gradients of the manufactured flows of test_boundary_conditions.jl, which make
 # their manufactured force with a variable viscosity cheaper than differences would.
-function ICFD.velocity_gradient(f::StreamFlow, x, y, t, e)
+function SCFD.velocity_gradient(f::StreamFlow, x, y, t, e)
     a = f.A * cos(t)
     X, X1, X2 = f.X(x / f.Lx)
     Y, Y1, Y2 = f.Y(y / f.Ly)
     return (a * X1 * Y1 / (f.Lx * f.Ly), a * X * Y2 / f.Ly^2, -a * X2 * Y / f.Lx^2, -a * X1 * Y1 / (f.Lx * f.Ly))
 end
-ICFD.velocity_gradient(w::WithBCs, x, y, t, e) = ICFD.velocity_gradient(w.pb, x, y, t, e)
-ICFD.velocity_gradient(T::Transposed, x, y, t, e) = ((ux, uy, vx, vy) = ICFD.velocity_gradient(T.pb, y, x, t, e); (vy, vx, uy, ux))
+SCFD.velocity_gradient(w::WithBCs, x, y, t, e) = SCFD.velocity_gradient(w.pb, x, y, t, e)
+SCFD.velocity_gradient(T::Transposed, x, y, t, e) = ((ux, uy, vx, vy) = SCFD.velocity_gradient(T.pb, y, x, t, e); (vy, vx, uy, ux))
 
 @testset "the exact velocity gradients are the differences' ones" begin
     for pb in (StreamFlow(0.05, 1.0, 0.1, 0.5, 2.0, 1.0, outflow_end, periodic_mode, p_outflow, p_periodic),
                Transposed(StreamFlow(0.05, 0.5, 0.3, 0.5, 1.0, 0.5, periodic_mode, wall_mode, p_periodic, p_generic)),
                ManufacturedSolution(generic = true, transient = true, Lx = 2.0))
-        Lx, Ly = ICFD.domain(pb)
+        Lx, Ly = SCFD.domain(pb)
         for (a, b, t) in ((0.13, 0.44, 0.0), (0.91, 0.07, 1.3))
-            exact = ICFD.velocity_gradient(pb, a * Lx, b * Ly, t, 1e-3)
-            fd = invoke(ICFD.velocity_gradient, Tuple{Problem, Any, Any, Any, Any}, pb, a * Lx, b * Ly, t, 1e-3)
+            exact = SCFD.velocity_gradient(pb, a * Lx, b * Ly, t, 1e-3)
+            fd = invoke(SCFD.velocity_gradient, Tuple{Problem, Any, Any, Any, Any}, pb, a * Lx, b * Ly, t, 1e-3)
             @test all(isapprox.(exact, fd; atol = 1e-7))
         end
     end
@@ -177,8 +177,8 @@ end
 # constant viscosity, and Couette's, which changes in time, shows its order only with a step well
 # below the default (studies/viscosity_mms.jl).
 @testset "MAC2 is second order with a variable viscosity through each kind of side" begin
-    carreau(pb) = (ν = ICFD.viscosity(pb); Carreau(zero_shear = 2ν, infinite_shear = 0.2ν,
-                                                  time = minimum(ICFD.domain(pb)) / ICFD.velocity_scale(pb), index = 0.5))
+    carreau(pb) = (ν = SCFD.viscosity(pb); Carreau(zero_shear = 2ν, infinite_shear = 0.2ν,
+                                                  time = minimum(SCFD.domain(pb)) / SCFD.velocity_scale(pb), index = 0.5))
     for (pb, cells, p) in ((ManufacturedSolution(generic = true), n -> (n, n), true),
                            (ManufacturedSolution(generic = true, Lx = 2.0), n -> (2n, n), true),
                            (PoiseuilleFlow(periodic = false), n -> (2n, n), false), (CouetteFlow(), n -> (n, n), false)),
@@ -192,7 +192,7 @@ end
     in_out = StreamFlow(0.05, 1.0, 0.1, 0.5, 1.0, 1.0, outflow_end, periodic_mode, p_outflow, p_periodic)
     walls = StreamFlow(0.05, 0.5, 0.3, 0.5, 1.0, 1.0, periodic_mode, wall_mode, p_periodic, p_generic)
     for (pb, bcs) in ((in_out, sides(Periodic(), Outflow(), Periodic(), exact(in_out, :west))),
-                      (walls, sides(NoSlip((x, t) -> ICFD.exact_solution(walls, x, 0.0, t)[1]), Periodic(), FreeSlip(), Periodic())))
+                      (walls, sides(NoSlip((x, t) -> SCFD.exact_solution(walls, x, 0.0, t)[1]), Periodic(), FreeSlip(), Periodic())))
         run(pb, bcs) = mms_convergence(n -> MAC2(n), (16, 32, 64); pb = manufactured_viscosity(WithBCs(pb, bcs); viscosity = carreau(pb)),
                                        tend = 0.5, dt = 5e-3)
         r, rt = run(pb, bcs), run(Transposed(pb), transposed(bcs))
@@ -220,19 +220,19 @@ end
 # its eigenvalues against those of RK3CN's implicit part, 1.2 νmax Lv, lie between 0 and 2, where
 # RK3CN's split is stable (timestepping.jl): 0.30 to 1.63 observed.
 @testset "the DGSEM's stress is its Laplacian where ν is constant, and RK3CN's split is stable" begin
-    d, p, LA = DGSEM(3, 2, 3), 0.03, ICFD.LinearAlgebra
+    d, p, LA = DGSEM(3, 2, 3), 0.03, SCFD.LinearAlgebra
     function setup(bcs, model)
         pb = WithViscosity(WithBCs(LidDrivenCavity(), bcs), model)
-        return pb, ICFD.initial_state(d, pb), ICFD.workspace(d, pb, RK3CN())
+        return pb, SCFD.initial_state(d, pb), SCFD.workspace(d, pb, RK3CN())
     end
     for bcs in (sides(NoSlip(), Periodic(), NoSlip((s, t) -> 2.0), Periodic()), sides(FreeSlip(), Periodic(), NoSlip(), Periodic()))
         pb, st, ws = setup(bcs, PrescribedViscosity((x, y, t) -> p; bounds = (p, p)))
         for I in CartesianIndices(st.U)
-            st.U[I] = sin(3 * ICFD.nodexy(st.mesh, Tuple(I)...)[2]) + 1
+            st.U[I] = sin(3 * SCFD.nodexy(st.mesh, Tuple(I)...)[2]) + 1
         end
         S, L = (zero(st.U), zero(st.V)), (zero(st.U), zero(st.V))
-        ICFD.stress_divergence!(S, d, ws, st, pb, 0.3)
-        ICFD.laplacian!(L, d, ws, st, pb, 0.3)
+        SCFD.stress_divergence!(S, d, ws, st, pb, 0.3)
+        SCFD.laplacian!(L, d, ws, st, pb, 0.3)
         @test maximum(abs, S[1] .- p .* L[1]) < 1e-13 * maximum(abs, S[1]) && maximum(abs, S[2]) < 1e-13   # 1e-15 and 2e-15
     end
     field = PrescribedViscosity((x, y, t) -> 0.02 * (1 + 0.5 * sin(2π * x + 0.3) * cos(2π * y + 0.7)); bounds = (0.01, 0.03))
@@ -246,8 +246,8 @@ end
         for k in 1:2n
             fill!(st.U, 0.0); fill!(st.V, 0.0)
             k <= n ? (st.U[k] = 1.0) : (st.V[k - n] = 1.0)
-            ICFD.stress_divergence!(S, d, ws, st, pb, 0.0)
-            ICFD.laplacian!(L, d, ws, st, pb, 0.0)
+            SCFD.stress_divergence!(S, d, ws, st, pb, 0.0)
+            SCFD.laplacian!(L, d, ws, st, pb, 0.0)
             A[:, k] .= vcat(vec(S[1]), vec(S[2]))
             B[:, k] .= vcat(vec(L[1]), vec(L[2]))
         end
@@ -268,8 +268,8 @@ end
 # the errors of the others to rounding; the prescribed ν(x, y) does not, but reaches its order on
 # the walls' flow from 4 elements on.
 @testset "the DGSEM converges at p + 1 with a variable viscosity through each kind of side" begin
-    carreau(pb) = (ν = ICFD.viscosity(pb); Carreau(zero_shear = 2ν, infinite_shear = 0.2ν,
-                                                  time = minimum(ICFD.domain(pb)) / ICFD.velocity_scale(pb), index = 0.5))
+    carreau(pb) = (ν = SCFD.viscosity(pb); Carreau(zero_shear = 2ν, infinite_shear = 0.2ν,
+                                                  time = minimum(SCFD.domain(pb)) / SCFD.velocity_scale(pb), index = 0.5))
     wide, poiseuille = ManufacturedSolution(generic = true, Lx = 2.0), PoiseuilleFlow(periodic = false)
     for (pb, cells, dt, p) in ((manufactured_viscosity(ManufacturedSolution(generic = true)), n -> (n, n), nothing, true),
                                (manufactured_viscosity(wide; viscosity = carreau(wide)), n -> (2n, n), nothing, true),
@@ -281,7 +281,7 @@ end
     end
     in_out = StreamFlow(0.05, 1.0, 0.1, 0.5, 1.0, 1.0, outflow_end, periodic_mode, p_outflow, p_periodic)
     walls = StreamFlow(0.05, 0.5, 0.3, 0.5, 1.0, 1.0, periodic_mode, wall_mode, p_periodic, p_generic)
-    wall_bcs = sides(NoSlip((x, t) -> ICFD.exact_solution(walls, x, 0.0, t)[1]), Periodic(), FreeSlip(), Periodic())
+    wall_bcs = sides(NoSlip((x, t) -> SCFD.exact_solution(walls, x, 0.0, t)[1]), Periodic(), FreeSlip(), Periodic())
     run(pb, bcs, ns, model) = mms_convergence(K -> DGSEM(K, 3), ns; tend = 0.5, dt = 1e-3,
                                               pb = manufactured_viscosity(WithBCs(pb, bcs); viscosity = model))
     for (pb, bcs, ns) in ((in_out, sides(Periodic(), Outflow(), Periodic(), exact(in_out, :west)), (4, 8)), (walls, wall_bcs, (4,)))

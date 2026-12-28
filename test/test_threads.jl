@@ -26,18 +26,18 @@ const THREAD_CASES = [
 # The velocity, the pressure and the scalars after 5 steps, on the threads in use (on = true) or
 # on one thread.
 function threads_run(on, pb, d, ts)
-    IncompressibleCFD.threading(on)
+    SwirlCFD.threading(on)
     try
         st = simulate(pb, d, ts; tol = 0.0, maxit = 5).state
-        return (IncompressibleCFD.velocity(st), st.P, IncompressibleCFD.scalar_fields(st))
+        return (SwirlCFD.velocity(st), st.P, SwirlCFD.scalar_fields(st))
     finally
-        IncompressibleCFD.threading(true)
+        SwirlCFD.threading(true)
     end
 end
 
 @testset "a run on several threads gives the bits of one on one thread" begin
-    @test IncompressibleCFD.threaded(IncompressibleCFD.THREADED_ENTRIES) == (Threads.nthreads() > 1)
-    @test !IncompressibleCFD.threaded(IncompressibleCFD.THREADED_ENTRIES - 1)
+    @test SwirlCFD.threaded(SwirlCFD.THREADED_ENTRIES) == (Threads.nthreads() > 1)
+    @test !SwirlCFD.threaded(SwirlCFD.THREADED_ENTRIES - 1)
     @testset "$name" for (name, (pb, d, ts)) in THREAD_CASES
         @test isequal(threads_run(true, pb, d, ts), threads_run(false, pb, d, ts))
     end

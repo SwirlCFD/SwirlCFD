@@ -2,7 +2,7 @@
 
 julia_version = "1.12.3"
 manifest_format = "2.0"
-project_hash = "b9a5f45738554c6f9543e1dbf7853aee5a84b2a2"
+project_hash = "a66d3b1072254317619e26d74215e49f629acaee"
 
 [[deps.AbstractFFTs]]
 deps = ["LinearAlgebra"]
@@ -76,12 +76,6 @@ version = "3.3.12+0"
 [[deps.FileWatching]]
 uuid = "7b1f6079-737a-58dc-b8bc-7a2ca5c1b5ee"
 version = "1.11.0"
-
-[[deps.IncompressibleCFD]]
-deps = ["FFTW", "LinearAlgebra"]
-path = ".."
-uuid = "dd2251d0-93a7-489a-a68a-c691db4cf20f"
-version = "0.8.0"
 
 [[deps.IntelOpenMP_jll]]
 deps = ["Artifacts", "JLLWrappers", "LazyArtifacts", "Libdl"]
@@ -276,6 +270,12 @@ version = "2.12.1"
 [[deps.StyledStrings]]
 uuid = "f489334b-da3d-4c2e-b8f0-e476e12c162b"
 version = "1.11.0"
+
+[[deps.SwirlCFD]]
+deps = ["FFTW", "LinearAlgebra"]
+path = ".."
+uuid = "dd2251d0-93a7-489a-a68a-c691db4cf20f"
+version = "0.9.0"
 
 [[deps.TOML]]
 deps = ["Dates"]

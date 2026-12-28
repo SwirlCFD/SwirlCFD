@@ -35,9 +35,9 @@ varying_bcs(kinds) = scalar_bcs(kinds, scalar_sides(SideData(1, 0.5, 1), SideDat
                                 scalar_sides(SideData(0.5, 1, -1), SideData(-1, 0, 1), SideData(0, 2, 0.7), SideData(1, -0.4, 0.2)))
 # The grid's ends matching a scalar's conditions: wrapped where periodic, closed elsewhere.
 scalar_grid(bcs, Nx, Ny, Lx, Ly) =
-    Grid(Nx, Ny, Lx, Ly, map(bc -> bc isa Periodic ? IncompressibleCFD.Wrapped() : IncompressibleCFD.Closed(),
+    Grid(Nx, Ny, Lx, Ly, map(bc -> bc isa Periodic ? SwirlCFD.Wrapped() : SwirlCFD.Closed(),
                              (west = bcs.west, east = bcs.east, south = bcs.south, north = bcs.north)))
-fill_cells!(C, g, f) = (for j in 2:g.Ny+1, i in 2:g.Nx+1; C[i, j] = f(IncompressibleCFD.centre(g, i, j)...); end; C)
+fill_cells!(C, g, f) = (for j in 2:g.Ny+1, i in 2:g.Nx+1; C[i, j] = f(SwirlCFD.centre(g, i, j)...); end; C)
 cells(C) = C[2:end-1, 2:end-1]
 # The ghosts beyond the four sides (not the corners, which no stencil reads).
 ghost_cells(Nx, Ny) = [[(1, j) for j in 2:Ny+1]; [(Nx + 2, j) for j in 2:Ny+1]; [(i, 1) for i in 2:Nx+1]; [(i, Ny + 2) for i in 2:Nx+1]]
@@ -50,7 +50,7 @@ const ALL_KINDS = vec([scalar_sides(s, e, n, w) for (w, e) in PAIRS, (s, n) in P
 
 @testset "scalars are declared per problem and checked" begin
     pb = LidDrivenCavity()
-    @test IncompressibleCFD.scalars(pb) == (;) && !IncompressibleCFD.has_scalars(pb)
+    @test SwirlCFD.scalars(pb) == (;) && !SwirlCFD.has_scalars(pb)
     @test_throws ArgumentError Scalar(diffusivity = -1.0, bcs = INSULATED)
     @test_throws ArgumentError Scalar(diffusivity = Inf, bcs = INSULATED)
     @test_throws ArgumentError Scalar(diffusivity = NaN, bcs = INSULATED)
@@ -58,12 +58,12 @@ const ALL_KINDS = vec([scalar_sides(s, e, n, w) for (w, e) in PAIRS, (s, n) in P
     @test Neumann().derivative(0.3, 1.0) === 0.0 && Neumann(-1.5).derivative(0.0, 0.0) === -1.5
 
     w = WithScalars(pb, (; T = insulated(0.1), Y = insulated(0.0)))
-    @test IncompressibleCFD.has_scalars(w) && IncompressibleCFD.diffusivities(w) == (T = 0.1, Y = 0.0)
+    @test SwirlCFD.has_scalars(w) && SwirlCFD.diffusivities(w) == (T = 0.1, Y = 0.0)
     for f in (:domain, :viscosity, :velocity_scale, :boundary_conditions, :has_forcing, :has_initial_velocity,
               :has_exact_solution, :ramp_time, :has_cavity_walls)
-        @test getfield(IncompressibleCFD, f)(w) == getfield(IncompressibleCFD, f)(pb)
+        @test getfield(SwirlCFD, f)(w) == getfield(SwirlCFD, f)(pb)
     end
-    @test IncompressibleCFD.lid_speed(w, 0.3) == IncompressibleCFD.lid_speed(pb, 0.3)
+    @test SwirlCFD.lid_speed(w, 0.3) == SwirlCFD.lid_speed(pb, 0.3)
 
     run(sc; p = pb, d = MAC2(8)) = simulate(WithScalars(p, sc), d, RK3CN(); tend = 0.01)
     @test_throws "NamedTuple of Scalar" run((; T = 1.0))
@@ -73,7 +73,7 @@ const ALL_KINDS = vec([scalar_sides(s, e, n, w) for (w, e) in PAIRS, (s, n) in P
     @test_throws "periodic on the sides where the flow is" run((; T = insulated(0.1)); p = TaylorGreenVortex(periodic = true))
     # MAC2 and the DGSEM transport them; MAC4 says so before anything runs.
     @test_throws "does not transport scalars" run((; T = insulated(0.1)); d = MAC4(8))
-    @test IncompressibleCFD.supports_scalars(DGSEM(2, 2), WithScalars(pb, (; T = insulated(0.1))))
+    @test SwirlCFD.supports_scalars(DGSEM(2, 2), WithScalars(pb, (; T = insulated(0.1))))
     @test MAC2(8; scheme = VanLeer()).scalar_scheme === VanLeer() && MAC2(8; scalar_scheme = Koren()).scheme === Central()
 
     ms = ManufacturedSolution()
@@ -90,7 +90,7 @@ end
     κ = 0.07
     s = manufactured_scalar(pb; diffusivity = κ, transient = true,
                             sides = scalar_sides(:dirichlet, :neumann, :neumann, :dirichlet))
-    m = IncompressibleCFD.ManufacturedField(1.5, 1.0, 0.5, 0.3, true)
+    m = SwirlCFD.ManufacturedField(1.5, 1.0, 0.5, 0.3, true)
     c(x, y, t) = s.exact(x, y, t)
     h = 1e-4
     for (x, y, t) in ((0.3, 0.7, 0.2), (1.1, 0.05, 1.3), (0.0, 1.0, 0.6))
@@ -100,7 +100,7 @@ end
         @test qx ≈ (c(x + h, y, t) - c(x - h, y, t)) / 2h rtol = 1e-6
         @test qy ≈ (c(x, y + h, t) - c(x, y - h, t)) / 2h rtol = 1e-6
         @test lap ≈ (c(x + h, y, t) + c(x - h, y, t) + c(x, y + h, t) + c(x, y - h, t) - 4c(x, y, t)) / h^2 rtol = 1e-4
-        u, v = IncompressibleCFD.exact_solution(pb, x, y, t)
+        u, v = SwirlCFD.exact_solution(pb, x, y, t)
         @test s.source(x, y, t) ≈ qt + u * qx + v * qy - κ * lap
     end
     @test s.initial(0.4, 0.9) == c(0.4, 0.9, 0.0)
@@ -122,26 +122,26 @@ end
         bcs = linear_bcs(kinds, 1.0, 0.3, -0.7, Lx, Ly)
         g = scalar_grid(bcs, Nx, Ny, Lx, Ly)
         C = fill_cells!(zeros(Nx + 2, Ny + 2), g, lin)
-        IncompressibleCFD.scalar_bc!(C, g, bcs, 0.0)
-        @test all(((i, j),) -> C[i, j] ≈ lin(IncompressibleCFD.centre(g, i, j)...), ghost_cells(Nx, Ny))
+        SwirlCFD.scalar_bc!(C, g, bcs, 0.0)
+        @test all(((i, j),) -> C[i, j] ≈ lin(SwirlCFD.centre(g, i, j)...), ghost_cells(Nx, Ny))
         L = zeros(Nx + 2, Ny + 2)
-        IncompressibleCFD.scalar_laplacian!(L, C, g)
+        SwirlCFD.scalar_laplacian!(L, C, g)
         @test maximum(abs, cells(L)) < 1e-12
     end
     bcs = map(Neumann, scalar_sides(SideData(0, 2), SideData(2Lx + 0.5, -2), SideData(6Ly, -2), SideData(-0.5, 2)))
     g = scalar_grid(bcs, Nx, Ny, Lx, Ly)
     C = fill_cells!(zeros(Nx + 2, Ny + 2), g, quad)
-    IncompressibleCFD.scalar_bc!(C, g, bcs, 0.0)
-    @test all(((i, j),) -> C[i, j] ≈ quad(IncompressibleCFD.centre(g, i, j)...), ghost_cells(Nx, Ny))
+    SwirlCFD.scalar_bc!(C, g, bcs, 0.0)
+    @test all(((i, j),) -> C[i, j] ≈ quad(SwirlCFD.centre(g, i, j)...), ghost_cells(Nx, Ny))
     L = zeros(Nx + 2, Ny + 2)
-    IncompressibleCFD.scalar_laplacian!(L, C, g)
+    SwirlCFD.scalar_laplacian!(L, C, g)
     @test all(≈(8.0), cells(L))
-    @test allocs(IncompressibleCFD.scalar_bc!, C, g, bcs, 0.0) == 0
+    @test allocs(SwirlCFD.scalar_bc!, C, g, bcs, 0.0) == 0
 
     bcs = scalar_sides(Neumann(), Periodic(), Dirichlet(1.0), Periodic())
     g = scalar_grid(bcs, Nx, Ny, Lx, Ly)
     C = randn(MersenneTwister(1), Nx + 2, Ny + 2)
-    IncompressibleCFD.scalar_bc!(C, g, bcs, 0.0)
+    SwirlCFD.scalar_bc!(C, g, bcs, 0.0)
     @test C[1, 2:Ny+1] == C[Nx+1, 2:Ny+1] && C[Nx+2, 2:Ny+1] == C[2, 2:Ny+1]
 end
 
@@ -198,24 +198,24 @@ end
         bcs = varying_bcs(kinds)
         g = scalar_grid(bcs, Nx, Ny, Lx, Ly)
         K = zeros(Nx + 2, Ny + 2)
-        IncompressibleCFD.scalar_convection!(K, ones(Nx + 2, Ny + 2), randn(rng, Nx + 1, Ny + 2), randn(rng, Nx + 2, Ny + 1),
+        SwirlCFD.scalar_convection!(K, ones(Nx + 2, Ny + 2), randn(rng, Nx + 1, Ny + 2), randn(rng, Nx + 2, Ny + 1),
                                              g, linear_bcs(kinds, 1.0, 0.0, 0.0, Lx, Ly), s, t)
         @test maximum(abs, cells(K)) < 1e-12
         C = randn(rng, Nx + 2, Ny + 2)
-        IncompressibleCFD.scalar_bc!(C, g, bcs, t)
+        SwirlCFD.scalar_bc!(C, g, bcs, t)
         U, V = solenoidal(rng, g, kinds)
-        IncompressibleCFD.scalar_convection!(K, C, U, V, g, bcs, s, t)
+        SwirlCFD.scalar_convection!(K, C, U, V, g, bcs, s, t)
         @test sum(cells(K)) * g.dx * g.dy ≈ outflow(C, U, V, g, bcs) atol = 1e-12
         U, V = solenoidal(rng, g, kinds; closed = true)
-        IncompressibleCFD.scalar_convection!(K, C, U, V, g, bcs, s, t)
+        SwirlCFD.scalar_convection!(K, C, U, V, g, bcs, s, t)
         @test abs(sum(cells(K))) < 1e-12 * sum(abs, cells(K))
-        @test allocs(IncompressibleCFD.scalar_convection!, K, C, U, V, g, bcs, s, t) == 0
+        @test allocs(SwirlCFD.scalar_convection!, K, C, U, V, g, bcs, s, t) == 0
         # A uniform flow carrying a linear field (not periodic, nor reproduced by Blend's upwinding).
         (any(==(:periodic), kinds) || s isa Blend) && continue
         bcs = linear_bcs(kinds, 2.0, -0.4, 0.9, Lx, Ly)
         C = fill_cells!(zeros(Nx + 2, Ny + 2), g, (x, y) -> 2 - 0.4x + 0.9y)
-        IncompressibleCFD.scalar_bc!(C, g, bcs, t)
-        IncompressibleCFD.scalar_convection!(K, C, fill(0.7, Nx + 1, Ny + 2), fill(-1.3, Nx + 2, Ny + 1), g, bcs, s, t)
+        SwirlCFD.scalar_bc!(C, g, bcs, t)
+        SwirlCFD.scalar_convection!(K, C, fill(0.7, Nx + 1, Ny + 2), fill(-1.3, Nx + 2, Ny + 1), g, bcs, s, t)
         @test all(≈(0.7 * -0.4 + -1.3 * 0.9), cells(K))
     end
     # Every limiter is exact on a linear field, its far neighbours at the sides being ghosts.
@@ -223,9 +223,9 @@ end
     bcs = linear_bcs(kinds, 2.0, -0.4, 0.9, Lx, Ly)
     g = scalar_grid(bcs, Nx, Ny, Lx, Ly)
     C, K = fill_cells!(zeros(Nx + 2, Ny + 2), g, (x, y) -> 2 - 0.4x + 0.9y), zeros(Nx + 2, Ny + 2)
-    IncompressibleCFD.scalar_bc!(C, g, bcs, t)
+    SwirlCFD.scalar_bc!(C, g, bcs, t)
     for s in (Koren(), Minmod(), Superbee(), MC())
-        IncompressibleCFD.scalar_convection!(K, C, fill(-0.7, Nx + 1, Ny + 2), fill(1.3, Nx + 2, Ny + 1), g, bcs, s, t)
+        SwirlCFD.scalar_convection!(K, C, fill(-0.7, Nx + 1, Ny + 2), fill(1.3, Nx + 2, Ny + 1), g, bcs, s, t)
         @test all(≈(-0.7 * -0.4 + 1.3 * 0.9), cells(K))
     end
 end
@@ -237,13 +237,13 @@ end
         bcs = varying_bcs(kinds)
         g = scalar_grid(bcs, Nx, Ny, Lx, Ly)
         C, L = randn(rng, Nx + 2, Ny + 2), zeros(Nx + 2, Ny + 2)
-        IncompressibleCFD.scalar_bc!(C, g, bcs, t)
-        IncompressibleCFD.scalar_laplacian!(L, C, g)
+        SwirlCFD.scalar_bc!(C, g, bcs, t)
+        SwirlCFD.scalar_laplacian!(L, C, g)
         X = C .- c .* L
-        fd, R = IncompressibleCFD.scalar_fastdiag(g, bcs), zeros(Nx, Ny)
-        IncompressibleCFD.scalar_implicit!(X, fd, R, g, bcs, c, t)
+        fd, R = SwirlCFD.scalar_fastdiag(g, bcs), zeros(Nx, Ny)
+        SwirlCFD.scalar_implicit!(X, fd, R, g, bcs, c, t)
         @test cells(X) ≈ cells(C)
-        @test allocs(IncompressibleCFD.scalar_implicit!, X, fd, R, g, bcs, c, t) == 0
+        @test allocs(SwirlCFD.scalar_implicit!, X, fd, R, g, bcs, c, t) == 0
     end
 end
 
@@ -251,7 +251,7 @@ end
 @testset "scalars leave the flow alone" begin
     for (pb, d) in ((LidDrivenCavity(Re = 400.0), MAC2(16; scheme = VanLeer())), (TaylorGreenVortex(periodic = true), MAC2(16)),
                     (BackwardFacingStep(L = 2.0), MAC2(16, 8))), ts in (AB2(), RK3(), RK3CN())
-        bcs = map(bc -> bc isa Periodic ? Periodic() : Neumann(), IncompressibleCFD.boundary_conditions(pb))
+        bcs = map(bc -> bc isa Periodic ? Periodic() : Neumann(), SwirlCFD.boundary_conditions(pb))
         sc = (; T = Scalar(; diffusivity = 0.05, bcs, initial = (x, y) -> sin(2x) * cos(3y)))
         a = simulate(pb, d, ts; dt = 5e-4, tend = 0.02).state
         b = simulate(WithScalars(pb, sc), d, ts; dt = 5e-4, tend = 0.02).state
@@ -261,10 +261,10 @@ end
 
 @testset "a MAC2 step with scalars allocates nothing" begin
     function step_allocs(pb, d, ts)
-        st, ws = IncompressibleCFD.initial_state(d, pb), IncompressibleCFD.workspace(d, pb, ts)
-        tw = IncompressibleCFD.TimeWorkspace(IncompressibleCFD.velocity(st), IncompressibleCFD.scalar_fields(st))
-        IncompressibleCFD.advance!(st, tw, ws, d, pb, ts, 1, 0.0, 1e-3)
-        return @allocated IncompressibleCFD.advance!(st, tw, ws, d, pb, ts, 2, 1e-3, 1e-3)
+        st, ws = SwirlCFD.initial_state(d, pb), SwirlCFD.workspace(d, pb, ts)
+        tw = SwirlCFD.TimeWorkspace(SwirlCFD.velocity(st), SwirlCFD.scalar_fields(st))
+        SwirlCFD.advance!(st, tw, ws, d, pb, ts, 1, 0.0, 1e-3)
+        return @allocated SwirlCFD.advance!(st, tw, ws, d, pb, ts, 2, 1e-3, 1e-3)
     end
     ms = ManufacturedSolution(transient = true)
     mixed = manufactured_scalar(ms; sides = scalar_sides(:neumann, :dirichlet, :neumann, :dirichlet))
@@ -290,7 +290,7 @@ end
 @testset "a uniform scalar stays uniform, and insulated walls conserve it" begin
     for (pb, d) in ((LidDrivenCavity(), MAC2(16)), (BackwardFacingStep(L = 2.0), MAC2(16, 8; scheme = VanLeer())),
                     (TaylorGreenVortex(periodic = true), MAC2(16; scheme = Koren())))
-        flow = IncompressibleCFD.boundary_conditions(pb)
+        flow = SwirlCFD.boundary_conditions(pb)
         bcs = map(bc -> bc isa Periodic ? Periodic() : bc isa Inflow ? Dirichlet(1.0) : Neumann(), flow)
         for ts in (AB2(), RK3CN())
             s = simulate(WithScalars(pb, (; T = Scalar(; diffusivity = 0.01, bcs, initial = (x, y) -> 1.0))), d, ts; tend = 0.2)
@@ -303,7 +303,7 @@ end
         d = MAC2(16; scheme)
         total(st) = sum(cells(st.C.T))
         s = simulate(pb, d, ts; tend = 0.3)
-        @test total(s.state) ≈ total(IncompressibleCFD.initial_state(d, pb)) rtol = 1e-12
+        @test total(s.state) ≈ total(SwirlCFD.initial_state(d, pb)) rtol = 1e-12
     end
 end
 
@@ -334,7 +334,7 @@ end
 
 @testset "the default step accounts for each scalar" begin
     pb, d = LidDrivenCavity(), MAC2(16)                    # U = 1, ν = 0.01, h = 1/16
-    dt(p, ts) = IncompressibleCFD.stable_dt(d, p, ts)
+    dt(p, ts) = SwirlCFD.stable_dt(d, p, ts)
     with(κ) = WithScalars(pb, (; T = insulated(κ)))
     @test dt(with(1e-4), Euler()) == 0.5 * 2e-4            # Euler with central convection: dt <= 2κ/U²
     @test dt(with(1e-4), RK3()) == dt(pb, RK3())            # which does not bind RK3
@@ -350,9 +350,9 @@ end
     # (from 1/32 to 31/32 here), which central differences overshoot (to -0.059 and -0.040).
     tvd = MAC2(16; scalar_scheme = VanLeer())
     for ts in (Euler(), AB2())
-        free, weak = IncompressibleCFD.stable_dt(tvd, with(0.0), ts), IncompressibleCFD.stable_dt(tvd, with(1e-4), ts)
+        free, weak = SwirlCFD.stable_dt(tvd, with(0.0), ts), SwirlCFD.stable_dt(tvd, with(1e-4), ts)
         @test ts isa Euler ? free == weak == dt(pb, ts) : free ≈ 0.7 / 64 && 0.99free < weak < free < dt(pb, ts)
-        @test IncompressibleCFD.stable_dt(tvd, with(1.0), ts) < dt(pb, ts)
+        @test SwirlCFD.stable_dt(tvd, with(1.0), ts) < dt(pb, ts)
         ramp = WithScalars(pb, (; c = Scalar(diffusivity = 0.0, bcs = INSULATED, initial = (x, y) -> x)))
         c = simulate(ramp, tvd, ts; tend = 2.0).state.C.c[2:end-1, 2:end-1]
         @test 1/32 - 1e-12 < minimum(c) && maximum(c) < 31/32 + 1e-12
@@ -378,14 +378,14 @@ end
 # Its scalars' operators (src/dgsem/scalars.jl) on random fields under each kind of side, on the
 # meshes of test_boundary_conditions.jl (DG_MESHES: 3 x 2 elements of degree 3 on the unit square,
 # 4 x 3 of degree 2 on 2 x 0.7), then the time loop and the convergence to manufactured scalars.
-const ICFD = IncompressibleCFD
+const SCFD = SwirlCFD
 
 # A problem with the flow's conditions flow on Lx x Ly carrying the scalar c, whose conditions are
 # bcs, the DGSEM's state with a velocity random from rng, and its workspace.
 function dg_scalar_setup(flow, bcs, Kx, Ky, p, Lx, Ly, rng; κ = 0.1)
     pb = WithScalars(WithBCs(LidDrivenCavity(Lx = Lx, Ly = Ly), flow), (; c = Scalar(; diffusivity = κ, bcs)))
     d = DGSEM(Kx, Ky, p)
-    st, ws = ICFD.initial_state(d, pb), ICFD.workspace(d, pb, RK3CN())
+    st, ws = SCFD.initial_state(d, pb), SCFD.workspace(d, pb, RK3CN())
     st.U .= randn(rng, size(st.U))
     st.V .= randn(rng, size(st.V))
     return pb, d, st, ws
@@ -393,13 +393,13 @@ end
 # No-slip walls where the scalar's sides (conditions or kinds) are not periodic.
 walled(bcs) = map(bc -> bc isa Periodic || bc === :periodic ? Periodic() : NoSlip(), bcs)
 # f(x, y) at the velocity nodes, and the integral of a field given there by the mesh's quadrature.
-at_nodes(st, f) = [f(ICFD.nodexy(st.mesh, I, J)...) for I in axes(st.U, 1), J in axes(st.U, 2)]
+at_nodes(st, f) = [f(SCFD.nodexy(st.mesh, I, J)...) for I in axes(st.U, 1), J in axes(st.U, 2)]
 weighted_sum(m, A) = sum(m.x.ω[I] * A[I, J] * m.y.ω[J] for I in axes(A, 1), J in axes(A, 2))
 # The derivative along a line at its nodes, element by element, and the divergence at the nodes.
 function nodal_derivative(l)
     A = zeros(l.N, l.N)
     for e in 1:l.K
-        A[ICFD.element(e, l.n), ICFD.element(e, l.n)] .= view(l.Dj, :, :, e)
+        A[SCFD.element(e, l.n), SCFD.element(e, l.n)] .= view(l.Dj, :, :, e)
     end
     return A
 end
@@ -408,9 +408,9 @@ nodal_divergence(m, U, V) = nodal_derivative(m.x) * U + V * transpose(nodal_deri
 # per unit area, if every side gives the normal velocity (test_boundary_conditions.jl), else zero.
 function dg_net_inflow(ws, st, pb, t)
     m, D = st.mesh, zero(st.P)
-    ICFD.side_data!(ws, pb, t)
-    ICFD.divergence!(D, m, st.U, st.V, st.T, ws.sides)
-    return :neumann in (m.x.ends..., m.y.ends...) ? 0.0 : ICFD.pressure_mean(m, D)
+    SCFD.side_data!(ws, pb, t)
+    SCFD.divergence!(D, m, st.U, st.V, st.T, ws.sides)
+    return :neumann in (m.x.ends..., m.y.ends...) ? 0.0 : SCFD.pressure_mean(m, D)
 end
 
 # The SIPG Laplacian is exact on polynomials of degree p with their own data: zero on linear fields
@@ -424,7 +424,7 @@ end
                                             MersenneTwister(1))
             st.C.c .= at_nodes(st, (x, y) -> 1 + gx * x + gy * y)
             L = map(similar, st.C)
-            ICFD.scalar_laplacian!(L, d, ws, st, pb, 0.3)
+            SCFD.scalar_laplacian!(L, d, ws, st, pb, 0.3)
             @test maximum(abs, L.c) < 1e-10
         end
         quad(x, y) = x^2 - 2x * y + 3y^2 + 0.5x
@@ -432,9 +432,9 @@ end
         pb, d, st, ws = dg_scalar_setup(walled(bcs), bcs, Kx, Ky, p, Lx, Ly, MersenneTwister(1))
         st.C.c .= at_nodes(st, quad)
         L = map(similar, st.C)
-        ICFD.scalar_laplacian!(L, d, ws, st, pb, 0.3)
+        SCFD.scalar_laplacian!(L, d, ws, st, pb, 0.3)
         @test maximum(abs, L.c .- 8) < 1e-9
-        @test allocs(ICFD.scalar_laplacian!, L, d, ws, st, pb, 0.3) == 0
+        @test allocs(SCFD.scalar_laplacian!, L, d, ws, st, pb, 0.3) == 0
     end
 end
 
@@ -447,8 +447,8 @@ end
         bcs = map(bc -> bc isa Periodic ? Periodic() : Neumann(), flow)
         pb, d, st, ws = dg_scalar_setup(flow, bcs, Kx, Ky, p, Lx, Ly, MersenneTwister(k))
         net = dg_net_inflow(ws, st, pb, 0.4)
-        ICFD.project!(d, ws, st, 1.0, pb, 0.4)             # with the sides' data at 0.4
-        ICFD.convecting_velocity!(ws, st)
+        SCFD.project!(d, ws, st, 1.0, pb, 0.4)             # with the sides' data at 0.4
+        SCFD.convecting_velocity!(ws, st)
         m, ur, vr, n, s = st.mesh, ws.ur, ws.vr, p + 1, ws.sides
         @test maximum(abs(ur[a, J] - ur[a+1, J]) for a in n:n:m.x.N-n, J in axes(ur, 2)) < 1e-12
         @test maximum(abs(vr[I, a] - vr[I, a+1]) for a in n:n:m.y.N-n, I in axes(vr, 1)) < 1e-12
@@ -457,7 +457,7 @@ end
                                      (m.y.ends[1], vr[:, 1], s.south.n, m.x), (m.y.ends[2], vr[:, end], s.north.n, m.x))
             given === :dirichlet && @test v ≈ l.Π * (l.R * data) atol = 1e-12
         end
-        @test allocs(ICFD.convecting_velocity!, ws, st) == 0
+        @test allocs(SCFD.convecting_velocity!, ws, st) == 0
     end
     # continuous, and of degree p - 1 along the faces (p = 2 and 3 here), vanishing on the walls
     for (Kx, Ky, p, Lx, Ly) in DG_MESHES
@@ -465,8 +465,8 @@ end
         pb, d, st, ws = dg_scalar_setup(walled(bcs), bcs, Kx, Ky, p, Lx, Ly, MersenneTwister(1))
         st.U .= at_nodes(st, (x, y) -> x * (Lx - x) * (1 + y))
         st.V .= at_nodes(st, (x, y) -> (1 - 2x) * y * (Ly - y))
-        ICFD.side_data!(ws, pb, 0.0)
-        ICFD.convecting_velocity!(ws, st)
+        SCFD.side_data!(ws, pb, 0.0)
+        SCFD.convecting_velocity!(ws, st)
         @test ws.ur ≈ st.U atol = 1e-13
         @test ws.vr ≈ st.V atol = 1e-13
     end
@@ -507,15 +507,15 @@ end
         pb, d, st, ws = dg_scalar_setup(flow, linear_bcs(kinds, 1.0, 0.0, 0.0, Lx, Ly), Kx, Ky, p, Lx, Ly, rng)
         K = map(similar, st.C)
         st.C.c .= 1
-        ICFD.scalar_convection!(K, d, ws, st, pb, t)
+        SCFD.scalar_convection!(K, d, ws, st, pb, t)
         @test maximum(abs, K.c) < 1e-12
         pb, d, st, ws = dg_scalar_setup(flow, varying_bcs(kinds), Kx, Ky, p, Lx, Ly, rng)
         net = dg_net_inflow(ws, st, pb, t)
-        ICFD.project!(d, ws, st, 1.0, pb, t)
+        SCFD.project!(d, ws, st, 1.0, pb, t)
         st.C.c .= randn(rng, size(st.C.c))
-        ICFD.scalar_convection!(K, d, ws, st, pb, t)
+        SCFD.scalar_convection!(K, d, ws, st, pb, t)
         @test weighted_sum(st.mesh, K.c) ≈ dg_outflow(st, ws, st.C.c, st.cs.c) - net * weighted_sum(st.mesh, st.C.c) atol = 1e-11
-        @test allocs(ICFD.scalar_convection!, K, d, ws, st, pb, t) == 0
+        @test allocs(SCFD.scalar_convection!, K, d, ws, st, pb, t) == 0
     end
     # linear fields carried by a uniform flow, given on every side as an inflow's
     for (Kx, Ky, p, Lx, Ly) in DG_MESHES, kinds in WALL_KINDS
@@ -525,7 +525,7 @@ end
         st.V .= -1.3
         st.C.c .= at_nodes(st, (x, y) -> 2 - 0.4x + 0.9y)
         K = map(similar, st.C)
-        ICFD.scalar_convection!(K, d, ws, st, pb, t)
+        SCFD.scalar_convection!(K, d, ws, st, pb, t)
         @test maximum(abs, K.c .- (0.7 * -0.4 + -1.3 * 0.9)) < 1e-11
     end
 end
@@ -538,11 +538,11 @@ end
         C = randn(rng, size(st.C.c))
         st.C.c .= C
         L = map(similar, st.C)
-        ICFD.scalar_laplacian!(L, d, ws, st, pb, t)
+        SCFD.scalar_laplacian!(L, d, ws, st, pb, t)
         st.C.c .= C .- c .* L.c
-        ICFD.implicit_scalar_diffusion!(d, ws, st, (; c), pb, t)
+        SCFD.implicit_scalar_diffusion!(d, ws, st, (; c), pb, t)
         @test st.C.c ≈ C
-        @test allocs(ICFD.implicit_scalar_diffusion!, d, ws, st, (; c), pb, t) == 0
+        @test allocs(SCFD.implicit_scalar_diffusion!, d, ws, st, (; c), pb, t) == 0
     end
 end
 
@@ -550,7 +550,7 @@ end
 @testset "scalars leave the DGSEM's flow alone" begin
     for (pb, d) in ((LidDrivenCavity(Re = 400.0), DGSEM(3, 3)), (TaylorGreenVortex(periodic = true), DGSEM(3, 3)),
                     (BackwardFacingStep(L = 2.0), DGSEM(8, 2, 3))), ts in (AB2(), RK3(), RK3CN())
-        bcs = map(bc -> bc isa Periodic ? Periodic() : Neumann(), ICFD.boundary_conditions(pb))
+        bcs = map(bc -> bc isa Periodic ? Periodic() : Neumann(), SCFD.boundary_conditions(pb))
         sc = (; T = Scalar(; diffusivity = 0.05, bcs, initial = (x, y) -> sin(2x) * cos(3y)))
         a = simulate(pb, d, ts; dt = 5e-4, tend = 0.02).state
         b = simulate(WithScalars(pb, sc), d, ts; dt = 5e-4, tend = 0.02).state
@@ -561,10 +561,10 @@ end
 # Every problem under RK3CN and the other schemes on the first, as in test_boundary_conditions.jl.
 @testset "a DGSEM step with scalars allocates nothing" begin
     function step_allocs(pb, d, ts)
-        st, ws = ICFD.initial_state(d, pb), ICFD.workspace(d, pb, ts)
-        tw = ICFD.TimeWorkspace(ICFD.velocity(st), ICFD.scalar_fields(st))
-        ICFD.advance!(st, tw, ws, d, pb, ts, 1, 0.0, 1e-3)
-        return @allocated ICFD.advance!(st, tw, ws, d, pb, ts, 2, 1e-3, 1e-3)
+        st, ws = SCFD.initial_state(d, pb), SCFD.workspace(d, pb, ts)
+        tw = SCFD.TimeWorkspace(SCFD.velocity(st), SCFD.scalar_fields(st))
+        SCFD.advance!(st, tw, ws, d, pb, ts, 1, 0.0, 1e-3)
+        return @allocated SCFD.advance!(st, tw, ws, d, pb, ts, 2, 1e-3, 1e-3)
     end
     ms = ManufacturedSolution(transient = true)
     mixed = manufactured_scalar(ms; sides = scalar_sides(:neumann, :dirichlet, :neumann, :dirichlet))
@@ -586,7 +586,7 @@ end
 @testset "a uniform scalar stays uniform on the DGSEM, and insulated walls conserve it" begin
     for (pb, d) in ((LidDrivenCavity(), DGSEM(4, 3)), (BackwardFacingStep(L = 2.0), DGSEM(8, 2, 3)),
                     (TaylorGreenVortex(periodic = true), DGSEM(4, 4)))
-        flow = ICFD.boundary_conditions(pb)
+        flow = SCFD.boundary_conditions(pb)
         bcs = map(bc -> bc isa Periodic ? Periodic() : bc isa Inflow ? Dirichlet(1.0) : Neumann(), flow)
         for ts in (AB2(), RK3CN())
             s = simulate(WithScalars(pb, (; T = Scalar(; diffusivity = 0.01, bcs, initial = (x, y) -> 1.0))), d, ts; tend = 0.2)
@@ -597,7 +597,7 @@ end
     for ts in (AB2(), RK3(), RK3CN())
         pb, d = WithScalars(LidDrivenCavity(), (; T = insulated(0.02; initial = c0))), DGSEM(4, 3)
         total(st) = weighted_sum(st.mesh, st.C.T)
-        @test total(simulate(pb, d, ts; tend = 0.3).state) ≈ total(ICFD.initial_state(d, pb)) rtol = 1e-13
+        @test total(simulate(pb, d, ts; tend = 0.3).state) ≈ total(SCFD.initial_state(d, pb)) rtol = 1e-13
     end
 end
 
@@ -605,7 +605,7 @@ end
 # them as a large one binds the explicit schemes, and RK3CN's implicit diffusion never binds.
 @testset "the DGSEM's default step accounts for each scalar" begin
     pb, d = LidDrivenCavity(), DGSEM(4, 3)                 # U = 1, ν = 0.01
-    dt(p, ts) = ICFD.stable_dt(d, p, ts)
+    dt(p, ts) = SCFD.stable_dt(d, p, ts)
     with(κ) = WithScalars(pb, (; T = insulated(κ)))
     @test dt(with(1e-4), Euler()) == 0.5 * 2e-4            # dt <= 2κ/U², with the safety factor 0.5
     @test dt(with(1e-4), RK3()) == dt(pb, RK3())

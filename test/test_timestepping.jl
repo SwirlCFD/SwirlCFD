@@ -5,35 +5,35 @@ using Random
         g = Grid(N); rng = MersenneTwister(N)
         U = zeros(N + 1, N + 2); V = zeros(N + 2, N + 1)
         U[2:N, 2:N+1] .= randn(rng, N - 1, N); V[2:N+1, 2:N] .= randn(rng, N, N - 1)
-        IncompressibleCFD.apply_bc!(U, V, g, walls(ulid), 0.0)
-        Lu = zero(U); Lv = zero(V); IncompressibleCFD.laplacian!(Lu, Lv, U, V, g)
+        SwirlCFD.apply_bc!(U, V, g, walls(ulid), 0.0)
+        Lu = zero(U); Lv = zero(V); SwirlCFD.laplacian!(Lu, Lv, U, V, g)
         W = U .- c .* Lu; X = V .- c .* Lv                    # (I - cL)u, lid ghost included
-        IncompressibleCFD.helmholtz!(W, X, IncompressibleCFD.Helmholtz(g, walls()), g, c, walls(ulid), 0.0)
+        SwirlCFD.helmholtz!(W, X, SwirlCFD.Helmholtz(g, walls()), g, c, walls(ulid), 0.0)
         @test maximum(abs, W[2:N, 2:N+1] .- U[2:N, 2:N+1]) < 1e-12
         @test maximum(abs, X[2:N+1, 2:N] .- V[2:N+1, 2:N]) < 1e-12
     end
 end
 
 @testset "Adams-Bashforth weights" begin
-    @test IncompressibleCFD.ab_coeffs(Euler(), 5) == (1.0, 0.0)
-    @test IncompressibleCFD.ab_coeffs(AB2(), 1)   == (1.0, 0.0)
-    @test IncompressibleCFD.ab_coeffs(AB2(), 2)   == (1.5, -0.5)
+    @test SwirlCFD.ab_coeffs(Euler(), 5) == (1.0, 0.0)
+    @test SwirlCFD.ab_coeffs(AB2(), 1)   == (1.0, 0.0)
+    @test SwirlCFD.ab_coeffs(AB2(), 2)   == (1.5, -0.5)
 end
 
 @testset "RK3 coefficients and default steps" begin
-    @test all(IncompressibleCFD.RK3_α .≈ (IncompressibleCFD.RK3_γ .+ IncompressibleCFD.RK3_ρ) ./ 2)
-    @test sum(2 .* IncompressibleCFD.RK3_α) ≈ 1
-    g, p = Grid(64), IncompressibleCFD.Params(Re = 100.0)      # RK3's viscous limit binds here
-    @test IncompressibleCFD.stable_dt(g, p, RK3(), Central()) ≈ 0.7 * 2.51 * g.dx^2 / (8p.nu)
-    @test IncompressibleCFD.stable_dt(g, p, RK3(), VanLeer()) ≈ 0.4 * 2.51 * g.dx^2 / (8p.nu)
-    @test IncompressibleCFD.stable_dt(g, p, RK3CN(), Central()) ≈ 1.5 * sqrt(3) * g.dx / 2
-    @test IncompressibleCFD.stable_dt(g, p, RK3CN(), VanLeer()) ≈ 0.8 * sqrt(3) * g.dx / 2
+    @test all(SwirlCFD.RK3_α .≈ (SwirlCFD.RK3_γ .+ SwirlCFD.RK3_ρ) ./ 2)
+    @test sum(2 .* SwirlCFD.RK3_α) ≈ 1
+    g, p = Grid(64), SwirlCFD.Params(Re = 100.0)      # RK3's viscous limit binds here
+    @test SwirlCFD.stable_dt(g, p, RK3(), Central()) ≈ 0.7 * 2.51 * g.dx^2 / (8p.nu)
+    @test SwirlCFD.stable_dt(g, p, RK3(), VanLeer()) ≈ 0.4 * 2.51 * g.dx^2 / (8p.nu)
+    @test SwirlCFD.stable_dt(g, p, RK3CN(), Central()) ≈ 1.5 * sqrt(3) * g.dx / 2
+    @test SwirlCFD.stable_dt(g, p, RK3CN(), VanLeer()) ≈ 0.8 * sqrt(3) * g.dx / 2
 end
 
 # Euler's step has no convective limit, which its other two always keep: at the ν where those meet
 # the step is longest, and still within safety h_c/U.
 @testset "Euler's default step keeps within the convective limit" begin
-    E = IncompressibleCFD
+    E = SwirlCFD
     for g in (Grid(16), Grid(16, 8), Grid(4, 64), Grid(8, 32; y = ClusteredSpacing(2.5)), E.Grid3(8, 8, 8), E.Grid3(4, 8, 32)), U in (0.5, -20.0)
         dt(ν) = E.stable_dt(g, E.Params(abs(U) / ν, U, ν), Euler(), Central())
         ν = sqrt(E.hvisc2(g) / 8) * abs(U)
@@ -46,7 +46,7 @@ end
 # with central convection, upwind (the limiters' worst) or their mean (Blend(0.5)), at any viscosity;
 # its step at high Reynolds numbers is many times ν/2U², which earlier versions took.
 @testset "AB2's default step is stable for every mode" begin
-    E, U = IncompressibleCFD, 2.0
+    E, U = SwirlCFD, 2.0
     function growth(z)                                                 # of y' = λy, z = λ dt: ζ² - (1 + 3z/2)ζ + z/2 = 0
         b = 1 + 1.5z
         d = sqrt(b^2 - 2z)
@@ -71,22 +71,22 @@ end
 # On cells of Δx ≠ Δy the limits use h_c = 2 / (1/Δx + 1/Δy) and h_ν² = 2 / (1/Δx² + 1/Δy²).
 @testset "default steps on cells of Δx ≠ Δy" begin
     g = Grid(16, 8)                                               # Δx = 1/16, Δy = 1/8
-    @test IncompressibleCFD.hconv(g) ≈ 1 / 12
-    @test IncompressibleCFD.hvisc2(g) ≈ 1 / 160
-    p, q = IncompressibleCFD.Params(Re = 100.0), IncompressibleCFD.Params(Re = 10.0)
-    @test IncompressibleCFD.stable_dt(g, p, RK3CN(), Central()) ≈ 1.5 * sqrt(3) / 24          # convective limit
-    @test IncompressibleCFD.stable_dt(g, q, RK3(), Central()) ≈ 0.7 * 2.51 / (160 * 8 * 0.1)   # viscous limits
-    @test IncompressibleCFD.stable_dt(g, q, AB2()) ≈ 0.7 / (160 * 8 * 0.1)
-    @test IncompressibleCFD.stable_dt(g, q, Euler()) ≈ 0.5 / (160 * 4 * 0.1)
-    @test IncompressibleCFD.stable_dt(g, IncompressibleCFD.Params(Re = 1000.0), RK3(), Central()) ≈ 0.7 * sqrt(3) / 24
+    @test SwirlCFD.hconv(g) ≈ 1 / 12
+    @test SwirlCFD.hvisc2(g) ≈ 1 / 160
+    p, q = SwirlCFD.Params(Re = 100.0), SwirlCFD.Params(Re = 10.0)
+    @test SwirlCFD.stable_dt(g, p, RK3CN(), Central()) ≈ 1.5 * sqrt(3) / 24          # convective limit
+    @test SwirlCFD.stable_dt(g, q, RK3(), Central()) ≈ 0.7 * 2.51 / (160 * 8 * 0.1)   # viscous limits
+    @test SwirlCFD.stable_dt(g, q, AB2()) ≈ 0.7 / (160 * 8 * 0.1)
+    @test SwirlCFD.stable_dt(g, q, Euler()) ≈ 0.5 / (160 * 4 * 0.1)
+    @test SwirlCFD.stable_dt(g, SwirlCFD.Params(Re = 1000.0), RK3(), Central()) ≈ 0.7 * sqrt(3) / 24
     g2 = Grid(8, 8, 2.0, 1.0)                                      # N x N cells on a 2:1 domain: 1/4 by 1/8
-    @test IncompressibleCFD.hconv(g2) ≈ 1 / 6 && IncompressibleCFD.hvisc2(g2) ≈ 1 / 40
+    @test SwirlCFD.hconv(g2) ≈ 1 / 6 && SwirlCFD.hvisc2(g2) ≈ 1 / 40
     for ts in (Euler(), AB2(), RK3(), RK3CN())                     # the same with Δx and Δy exchanged
-        @test IncompressibleCFD.stable_dt(g, q, ts, Central()) == IncompressibleCFD.stable_dt(Grid(8, 16), q, ts, Central())
+        @test SwirlCFD.stable_dt(g, q, ts, Central()) == SwirlCFD.stable_dt(Grid(8, 16), q, ts, Central())
     end
     # Square cells keep the square-grid lengths exactly, so the default steps do not change by a
     # bit; the general formula for h_ν² differs from Δx² in the last bit for some N.
-    @test all(N -> IncompressibleCFD.hconv(Grid(N)) === 1 / N && IncompressibleCFD.hvisc2(Grid(N)) === (1 / N)^2, 2:2:400)
+    @test all(N -> SwirlCFD.hconv(Grid(N)) === 1 / N && SwirlCFD.hvisc2(Grid(N)) === (1 / N)^2, 2:2:400)
 end
 
 @testset "RK3 runs stably at its default step" begin
@@ -137,15 +137,15 @@ end
 # ones extrapolated (after the first step, the step's own).
 @testset "simulate's pressure at the state's time, and the time scheme's velocity" begin
     function by_hand(pb, d, ts, dt, n)
-        st, ws = IncompressibleCFD.initial_state(d, pb), IncompressibleCFD.workspace(d, pb, ts)
-        tw = IncompressibleCFD.TimeWorkspace(IncompressibleCFD.velocity(st), IncompressibleCFD.scalar_fields(st))
-        IncompressibleCFD.apply_bc!(d, st, pb, 0.0)
-        IncompressibleCFD.has_initial_velocity(pb) && IncompressibleCFD.project!(d, ws, st, dt, pb, 0.0)
+        st, ws = SwirlCFD.initial_state(d, pb), SwirlCFD.workspace(d, pb, ts)
+        tw = SwirlCFD.TimeWorkspace(SwirlCFD.velocity(st), SwirlCFD.scalar_fields(st))
+        SwirlCFD.apply_bc!(d, st, pb, 0.0)
+        SwirlCFD.has_initial_velocity(pb) && SwirlCFD.project!(d, ws, st, dt, pb, 0.0)
         t, ms, cs = 0.0, [], Float64[]
         for it in 1:n
-            t = IncompressibleCFD.advance!(st, tw, ws, d, pb, ts, it, t, dt)
-            push!(ms, map(copy, IncompressibleCFD.multipliers(st)))
-            push!(cs, t - IncompressibleCFD.pressure_lag(ts, it) * dt)
+            t = SwirlCFD.advance!(st, tw, ws, d, pb, ts, it, t, dt)
+            push!(ms, map(copy, SwirlCFD.multipliers(st)))
+            push!(cs, t - SwirlCFD.pressure_lag(ts, it) * dt)
         end
         return st, ms, cs, t
     end
@@ -158,21 +158,21 @@ end
             st, ms, cs, t = by_hand(pb, d, ts, dt, n)
             w = n == 1 ? 0.0 : (t - cs[n]) / (cs[n] - cs[n-1])
             expected = n == 1 ? ms[1] : map((A, B) -> A .+ w .* (A .- B), ms[n], ms[n-1])
-            @test isequal(IncompressibleCFD.velocity(s.state), IncompressibleCFD.velocity(st))
-            @test isequal(IncompressibleCFD.multipliers(s.state), expected)
+            @test isequal(SwirlCFD.velocity(s.state), SwirlCFD.velocity(st))
+            @test isequal(SwirlCFD.multipliers(s.state), expected)
         end
     end
-    @test length(IncompressibleCFD.multipliers(simulate(CylinderInChannel(case = 3), MAC2(110, 20), RK3(); dt = 1e-3, tend = 1e-3).state)) == 2
+    @test length(SwirlCFD.multipliers(simulate(CylinderInChannel(case = 3), MAC2(110, 20), RK3(); dt = 1e-3, tend = 1e-3).state)) == 2
 end
 
 # A fluid at rest in a closed box under gravity, (0, -1) per unit mass, which test_density.jl and
 # test_stretched.jl stratify.
 struct StillBox <: Problem end
-IncompressibleCFD.viscosity(::StillBox) = 0.01
-IncompressibleCFD.velocity_scale(::StillBox) = 1.0
-IncompressibleCFD.lid_speed(::StillBox, t) = 0.0
-IncompressibleCFD.has_forcing(::StillBox) = true
-IncompressibleCFD.forcing(::StillBox, x, y, t) = (0.0, -1.0)
+SwirlCFD.viscosity(::StillBox) = 0.01
+SwirlCFD.velocity_scale(::StillBox) = 1.0
+SwirlCFD.lid_speed(::StillBox, t) = 0.0
+SwirlCFD.has_forcing(::StillBox) = true
+SwirlCFD.forcing(::StillBox, x, y, t) = (0.0, -1.0)
 
 # Every scheme keeps it at rest from the first step, its pressure balancing its weight. RK3CN's
 # first step starts from that pressure (initial_pressure!): from the pressure zero, its implicit

@@ -118,7 +118,7 @@ end
 cavity_walls(pb) = (south = NoSlip(), east = NoSlip(), north = NoSlip(LidSpeed(pb)), west = NoSlip())
 
 """
-    IncompressibleCFD.boundary_conditions(pb)
+    SwirlCFD.boundary_conditions(pb)
 
 The condition on each side of the domain, a `NamedTuple` `(; south, east, north, west)` of
 `BoundaryCondition`s, and in 3D of `back` and `front` too. By default the walls of a lid-driven

@@ -18,10 +18,10 @@ const BOTH = ClusteredSpacing(1.5)
     @test issorted(Grid(4, 6; y = ClusteredSpacing(1.0; toward = :north)).yaxis.w[2:7]; rev = true)
     @test issorted(Grid(6, 4; x = ClusteredSpacing(1.0; toward = :west)).xaxis.w[2:7])
     # across a wrapped side the ghosts are a period away; a uniform direction stays uniform
-    w = Grid(8, 4, 1.0, 1.0, (west = ICFD.Wrapped(), east = ICFD.Wrapped(), south = ICFD.Closed(), north = ICFD.Open());
+    w = Grid(8, 4, 1.0, 1.0, (west = SCFD.Wrapped(), east = SCFD.Wrapped(), south = SCFD.Closed(), north = SCFD.Open());
              x = ClusteredSpacing(1.0; toward = :east))
     @test w.xaxis.w[1] == w.xaxis.w[9] && w.xaxis.w[10] == w.xaxis.w[2] && w.xaxis.d[1] == w.xaxis.d[9]
-    @test w.yaxis isa ICFD.UniformAxis && w.dy == 0.25 && cell_centres(w).y == [0.125, 0.375, 0.625, 0.875]
+    @test w.yaxis isa SCFD.UniformAxis && w.dy == 0.25 && cell_centres(w).y == [0.125, 0.375, 0.625, 0.875]
     s = MappedSpacing(ξ -> ξ^2)
     @test Grid(4, 4; x = s).xaxis.f == [0, 1 / 16, 1 / 4, 9 / 16, 1]
     # what the spacings refuse
@@ -35,7 +35,7 @@ const BOTH = ClusteredSpacing(1.5)
     @test occursin("must increase", errmsg(() -> MAC2(8; y = MappedSpacing(ξ -> ξ + 0.2 * sinpi(2ξ)))))
     @test occursin("uniform cells only", errmsg(() -> MAC2(8; y = BOTH, psolver = :cg)))
     d = MAC2(8; y = BOTH)
-    @test (@inferred ICFD.grid(d, PoiseuilleFlow(periodic = false))) isa Grid{<:Any, ICFD.UniformAxis, ICFD.StretchedAxis}
+    @test (@inferred SCFD.grid(d, PoiseuilleFlow(periodic = false))) isa Grid{<:Any, SCFD.UniformAxis, SCFD.StretchedAxis}
 end
 
 # A stretched line's second difference is similar to a symmetric matrix; its dense eigenvectors
@@ -44,16 +44,16 @@ end
     ends = ((:neumann, :neumann), (:dirichlet, :dirichlet), (:neumann, :dirichlet), (:dirichlet, :neumann), (:periodic, :periodic))
     for at in (:cell, :face), (left, right) in ends
         uniform = Grid(10, 2, 2.0, 1.0; x = MappedSpacing(identity)).xaxis
-        l = ICFD.solver_line(uniform, 10, at, left, right)
-        @test sort(l.λ) ≈ sort(ICFD.FFTLine(10, 0.2, at, left, right).λ) atol = 1e-10
+        l = SCFD.solver_line(uniform, 10, at, left, right)
+        @test sort(l.λ) ≈ sort(SCFD.FFTLine(10, 0.2, at, left, right).λ) atol = 1e-10
         @test (l.null > 0) == (left === right !== :dirichlet)
-        wrapped = left === :periodic ? ICFD.Wrapped() : ICFD.Closed()
-        a = ICFD.axis(MappedSpacing(ξ -> ξ^2 * (3 - 2ξ) * 0.6 + 0.4ξ), 10, 2.0, wrapped, wrapped, (:west, :east))
-        A, ω = ICFD.line_operator(a, 10, at, left, right)
-        l = ICFD.DenseLine(A, ω)
+        wrapped = left === :periodic ? SCFD.Wrapped() : SCFD.Closed()
+        a = SCFD.axis(MappedSpacing(ξ -> ξ^2 * (3 - 2ξ) * 0.6 + 0.4ξ), 10, 2.0, wrapped, wrapped, (:west, :east))
+        A, ω = SCFD.line_operator(a, 10, at, left, right)
+        l = SCFD.DenseLine(A, ω)
         @test l.S * LA.Diagonal(l.λ) * l.Si ≈ A && l.Si * l.S ≈ LA.I && ω .* A ≈ (ω .* A)'
     end
-    @test_throws ArgumentError ICFD.DenseLine([1.0 2.0; 0.0 1.0], [1.0, 1.0])
+    @test_throws ArgumentError SCFD.DenseLine([1.0 2.0; 0.0 1.0], [1.0, 1.0])
 end
 
 # The projection, the implicit viscous step and a scalar's implicit diffusion invert MAC2's own
@@ -63,30 +63,30 @@ end
     mapped = MappedSpacing(ξ -> ξ^2 * (3 - 2ξ) * 0.6 + 0.4ξ)
     for (k, bcs) in enumerate(MIXED), (sx, sy) in ((BOTH, ClusteredSpacing(2.0; toward = :south)), (mapped, UniformSpacing()))
         rng = MersenneTwister(k)
-        g = Grid(12, 8, 1.5, 1.0, ICFD.grid_ends(bcs); x = sx, y = sy)
+        g = Grid(12, 8, 1.5, 1.0, SCFD.grid_ends(bcs); x = sx, y = sy)
         Nx, Ny, t, c = g.Nx, g.Ny, 0.3, 0.05
         U, V = random_state(Nx, Ny, rng)
-        ICFD.apply_bc!(U, V, g, bcs, t)
+        SCFD.apply_bc!(U, V, g, bcs, t)
         D0, D = zeros(Nx, Ny), zeros(Nx, Ny)
-        ICFD.divergence!(D0, U, V, g)
-        ICFD.project!(U, V, zeros(Nx, Ny), ICFD.FFTSolver(g), g, 0.1, bcs, t)
-        ICFD.divergence!(D, U, V, g)
+        SCFD.divergence!(D0, U, V, g)
+        SCFD.project!(U, V, zeros(Nx, Ny), SCFD.FFTSolver(g), g, 0.1, bcs, t)
+        SCFD.divergence!(D, U, V, g)
         @test maximum(abs, D .- D[1]) < 1e-12 * maximum(abs, D0)
         U, V = random_state(Nx, Ny, rng)
         R = (copy(U), copy(V))
-        ICFD.helmholtz!(U, V, ICFD.Helmholtz(g, bcs), g, c, bcs, t)
-        ICFD.apply_bc!(U, V, g, bcs, t)
+        SCFD.helmholtz!(U, V, SCFD.Helmholtz(g, bcs), g, c, bcs, t)
+        SCFD.apply_bc!(U, V, g, bcs, t)
         Lu, Lv = zero(U), zero(V)
-        ICFD.laplacian!(Lu, Lv, U, V, g)
-        @test maximum(abs(U[i, j] - c * Lu[i, j] - R[1][i, j]) for i in ICFD.u_unknowns(g), j in 2:Ny+1) < 1e-11
-        @test maximum(abs(V[i, j] - c * Lv[i, j] - R[2][i, j]) for i in 2:Nx+1, j in ICFD.v_unknowns(g)) < 1e-11
+        SCFD.laplacian!(Lu, Lv, U, V, g)
+        @test maximum(abs(U[i, j] - c * Lu[i, j] - R[1][i, j]) for i in SCFD.u_unknowns(g), j in 2:Ny+1) < 1e-11
+        @test maximum(abs(V[i, j] - c * Lv[i, j] - R[2][i, j]) for i in 2:Nx+1, j in SCFD.v_unknowns(g)) < 1e-11
         sbcs = map(bc -> bc isa Periodic ? Periodic() : rand(rng, Bool) ? Dirichlet((s, t) -> 1 + s * t) : Neumann((s, t) -> s - t), bcs)
         C = randn(rng, Nx + 2, Ny + 2)
         Rc = copy(C)
-        ICFD.scalar_implicit!(C, ICFD.scalar_fastdiag(g, sbcs), zeros(Nx, Ny), g, sbcs, c, t)
-        ICFD.scalar_bc!(C, g, sbcs, t)
+        SCFD.scalar_implicit!(C, SCFD.scalar_fastdiag(g, sbcs), zeros(Nx, Ny), g, sbcs, c, t)
+        SCFD.scalar_bc!(C, g, sbcs, t)
         L = zero(C)
-        ICFD.scalar_laplacian!(L, C, g)
+        SCFD.scalar_laplacian!(L, C, g)
         @test maximum(abs(C[i, j] - c * L[i, j] - Rc[i, j]) for i in 2:Nx+1, j in 2:Ny+1) < 1e-11
     end
 end
@@ -116,7 +116,7 @@ end
 # whose walls are at rest or under periodic sides.
 @testset "central convection conserves kinetic energy on a stretched grid" begin
     for (bcs, periodic) in ((sides(NoSlip(), NoSlip(), NoSlip(), NoSlip()), false), (PERIODIC, true))
-        g = Grid(12, 10, 1.3, 1.0, ICFD.grid_ends(bcs); x = ClusteredSpacing(2.0; toward = :east), y = BOTH)
+        g = Grid(12, 10, 1.3, 1.0, SCFD.grid_ends(bcs); x = ClusteredSpacing(2.0; toward = :east), y = BOTH)
         Nx, Ny, ax, ay = g.Nx, g.Ny, g.xaxis, g.yaxis
         ψ = randn(MersenneTwister(3), Nx + 1, Ny + 1)               # a stream function at the nodes
         if periodic
@@ -126,19 +126,19 @@ end
         end
         U, V = zeros(Nx + 1, Ny + 2), zeros(Nx + 2, Ny + 1)
         for j in 2:Ny+1, i in 1:Nx+1
-            U[i, j] = (ψ[i, j] - ψ[i, j-1]) / ICFD.width(ay, j)
+            U[i, j] = (ψ[i, j] - ψ[i, j-1]) / SCFD.width(ay, j)
         end
         for j in 1:Ny+1, i in 2:Nx+1
-            V[i, j] = -(ψ[i, j] - ψ[i-1, j]) / ICFD.width(ax, i)
+            V[i, j] = -(ψ[i, j] - ψ[i-1, j]) / SCFD.width(ax, i)
         end
-        ICFD.apply_bc!(U, V, g, bcs, 0.0)
+        SCFD.apply_bc!(U, V, g, bcs, 0.0)
         D = zeros(Nx, Ny)
-        ICFD.divergence!(D, U, V, g)
+        SCFD.divergence!(D, U, V, g)
         @test maximum(abs, D) < 1e-11
         Cu, Cv = zero(U), zero(V)
-        ICFD.convection!(Cu, Cv, U, V, g, Central())
-        Eu = [U[i, j] * Cu[i, j] * ICFD.gap(ax, i) * ICFD.width(ay, j) for i in ICFD.u_unknowns(g), j in 2:Ny+1]
-        Ev = [V[i, j] * Cv[i, j] * ICFD.width(ax, i) * ICFD.gap(ay, j) for i in 2:Nx+1, j in ICFD.v_unknowns(g)]
+        SCFD.convection!(Cu, Cv, U, V, g, Central())
+        Eu = [U[i, j] * Cu[i, j] * SCFD.gap(ax, i) * SCFD.width(ay, j) for i in SCFD.u_unknowns(g), j in 2:Ny+1]
+        Ev = [V[i, j] * Cv[i, j] * SCFD.width(ax, i) * SCFD.gap(ay, j) for i in 2:Nx+1, j in SCFD.v_unknowns(g)]
         @test abs(sum(Eu) + sum(Ev)) < 1e-13 * sum(abs, Eu)
     end
 end
@@ -151,7 +151,7 @@ end
     d = MAC2(8, 12; x = BOTH, y = ClusteredSpacing(2.0; toward = :north))
     for ts in (Euler(), AB2(), RK3(), RK3CN())
         s = simulate(pb, d, ts; tend = 0.5)
-        @test ICFD.velocity_error(d, s.state, pb, s.t) < 1e-13 && maximum(abs, s.state.P) < 1e-13
+        @test SCFD.velocity_error(d, s.state, pb, s.t) < 1e-13 && maximum(abs, s.state.P) < 1e-13
     end
     ρ(y) = 2 - tanh((y - 0.5) / 0.1)
     still = WithDensity(StillBox(), PrescribedDensity((x, y, t) -> ρ(y); bounds = (1, 3)))
@@ -160,20 +160,20 @@ end
         g, P = s.state.grid, s.state.P
         @test maximum(abs, s.state.U) < 1e-14 && maximum(abs, s.state.V) < 1e-14
         yc = cell_centres(g).y
-        @test maximum(abs((P[i, j+1] - P[i, j]) / ICFD.gap(g.yaxis, j + 1) + (ρ(yc[j]) + ρ(yc[j+1])) / 2)
+        @test maximum(abs((P[i, j+1] - P[i, j]) / SCFD.gap(g.yaxis, j + 1) + (ρ(yc[j]) + ρ(yc[j+1])) / 2)
                       for i in 1:g.Nx, j in 1:g.Ny-1) < 1e-12
     end
 end
 
 @testset "a MAC2 step on a stretched grid allocates nothing" begin
     function step_allocs(pb, d, ts)
-        st, ws = ICFD.initial_state(d, pb), ICFD.workspace(d, pb, ts)
-        tw = ICFD.TimeWorkspace(ICFD.velocity(st), ICFD.scalar_fields(st),
-                                ICFD.has_variable_density(pb) ? ICFD.pressure(st) : nothing)
-        ICFD.advance!(st, tw, ws, d, pb, ts, 1, 0.0, 1e-3)
-        ICFD.advance!(st, tw, ws, d, pb, ts, 2, 1e-3, 1e-3)
-        first = @allocated ICFD.advance!(st, tw, ws, d, pb, ts, 1, 2e-3, 1e-3)
-        return first + @allocated ICFD.advance!(st, tw, ws, d, pb, ts, 2, 3e-3, 1e-3)
+        st, ws = SCFD.initial_state(d, pb), SCFD.workspace(d, pb, ts)
+        tw = SCFD.TimeWorkspace(SCFD.velocity(st), SCFD.scalar_fields(st),
+                                SCFD.has_variable_density(pb) ? SCFD.pressure(st) : nothing)
+        SCFD.advance!(st, tw, ws, d, pb, ts, 1, 0.0, 1e-3)
+        SCFD.advance!(st, tw, ws, d, pb, ts, 2, 1e-3, 1e-3)
+        first = @allocated SCFD.advance!(st, tw, ws, d, pb, ts, 1, 2e-3, 1e-3)
+        return first + @allocated SCFD.advance!(st, tw, ws, d, pb, ts, 2, 3e-3, 1e-3)
     end
     poiseuille = PoiseuilleFlow(periodic = false)
     pbs = (WithScalars(poiseuille, (; c = manufactured_scalar(poiseuille))), TaylorGreenVortex(periodic = true),
@@ -190,7 +190,7 @@ end
 @testset "MAC2 is second order on stretched grids through each kind of side" begin
     ms = ManufacturedSolution(generic = true)
     sc = WithScalars(ms, (; c = manufactured_scalar(ms; sides = (south = :neumann, east = :dirichlet, north = :neumann, west = :dirichlet))))
-    ν, U = ICFD.viscosity(ms), ICFD.velocity_scale(ms)
+    ν, U = SCFD.viscosity(ms), SCFD.velocity_scale(ms)
     carreau = Carreau(zero_shear = 2ν, infinite_shear = 0.2ν, time = 1 / U, index = 0.5)
     mapped = MappedSpacing(ξ -> ξ^2 * (3 - 2ξ) * 0.6 + 0.4ξ)
     one_sided = (x = ClusteredSpacing(2.0; toward = :west), y = ClusteredSpacing(2.0; toward = :north))
@@ -203,7 +203,7 @@ end
                             (TaylorGreenVortex(), n -> (n, n), one_sided))
         r = mms_convergence(n -> MAC2(cells(n)...; sp...), (16, 32, 64); pb, tend = 0.25)
         @test r.order_u[end] > 1.9 && r.order_p[end] > 1.85                # 1.93 to 2.05 and 1.95 to 2.07 observed
-        ICFD.has_scalars(pb) && @test r.order_c.c[end] > 1.9
+        SCFD.has_scalars(pb) && @test r.order_c.c[end] > 1.9
     end
 end
 
@@ -222,10 +222,10 @@ end
 @testset "the DGSEM's elements follow the spacings" begin
     pb = PoiseuilleFlow(periodic = false)
     d = DGSEM(8, 6, 3; x = BOTH, y = ClusteredSpacing(2.0; toward = :south))
-    m, g = ICFD.mesh(d, pb), Grid(8, 6, ICFD.domain(pb)...; x = BOTH, y = ClusteredSpacing(2.0; toward = :south))
+    m, g = SCFD.mesh(d, pb), Grid(8, 6, SCFD.domain(pb)...; x = BOTH, y = ClusteredSpacing(2.0; toward = :south))
     @test m.x.f == g.xaxis.f && m.y.f == g.yaxis.f && m.xt.f == m.x.f && m.yt.f == m.y.f
     @test m.x.h ≈ diff(m.x.f) && issorted(m.y.h) && m.x.h[1] < m.x.h[4]
-    @test all(l -> l.f == m.y.f, (ICFD.scalar_lines(d, WithScalars(pb, (; c = manufactured_scalar(pb))), m)[1].y,))
+    @test all(l -> l.f == m.y.f, (SCFD.scalar_lines(d, WithScalars(pb, (; c = manufactured_scalar(pb))), m)[1].y,))
     @test occursin("toward :south, :north or :both", errmsg(() -> DGSEM(8, 3; y = ClusteredSpacing(1.0; toward = :west))))
     @test occursin("toward :west, :east or :both", errmsg(() -> DGSEM(8, 3; x = ClusteredSpacing(1.0; toward = :north))))
     @test occursin("onto itself", errmsg(() -> DGSEM(8, 3; x = MappedSpacing(ξ -> 2ξ))))
@@ -241,13 +241,13 @@ end
 
 @testset "a DGSEM step on unequal elements allocates nothing" begin
     function step_allocs(pb, d, ts)
-        st, ws = ICFD.initial_state(d, pb), ICFD.workspace(d, pb, ts)
-        tw = ICFD.TimeWorkspace(ICFD.velocity(st), ICFD.scalar_fields(st),
-                                ICFD.has_variable_density(pb) ? ICFD.pressure(st) : nothing)
-        ICFD.advance!(st, tw, ws, d, pb, ts, 1, 0.0, 1e-3)
-        ICFD.advance!(st, tw, ws, d, pb, ts, 2, 1e-3, 1e-3)
-        first = @allocated ICFD.advance!(st, tw, ws, d, pb, ts, 1, 2e-3, 1e-3)
-        return first + @allocated ICFD.advance!(st, tw, ws, d, pb, ts, 2, 3e-3, 1e-3)
+        st, ws = SCFD.initial_state(d, pb), SCFD.workspace(d, pb, ts)
+        tw = SCFD.TimeWorkspace(SCFD.velocity(st), SCFD.scalar_fields(st),
+                                SCFD.has_variable_density(pb) ? SCFD.pressure(st) : nothing)
+        SCFD.advance!(st, tw, ws, d, pb, ts, 1, 0.0, 1e-3)
+        SCFD.advance!(st, tw, ws, d, pb, ts, 2, 1e-3, 1e-3)
+        first = @allocated SCFD.advance!(st, tw, ws, d, pb, ts, 1, 2e-3, 1e-3)
+        return first + @allocated SCFD.advance!(st, tw, ws, d, pb, ts, 2, 3e-3, 1e-3)
     end
     poiseuille = PoiseuilleFlow(periodic = false)
     for pb in (WithScalars(poiseuille, (; c = manufactured_scalar(poiseuille))),
@@ -265,7 +265,7 @@ end
 @testset "the DGSEM converges at p + 1 on unequal elements" begin
     ms = ManufacturedSolution(generic = true)
     sc = WithScalars(ms, (; c = manufactured_scalar(ms; sides = (south = :neumann, east = :dirichlet, north = :neumann, west = :dirichlet))))
-    ν, U = ICFD.viscosity(ms), ICFD.velocity_scale(ms)
+    ν, U = SCFD.viscosity(ms), SCFD.velocity_scale(ms)
     carreau = Carreau(zero_shear = 2ν, infinite_shear = 0.2ν, time = 1 / U, index = 0.5)
     mapped = MappedSpacing(ξ -> ξ^2 * (3 - 2ξ) * 0.6 + 0.4ξ)
     r = mms_convergence(n -> DGSEM(n, 3; x = BOTH, y = BOTH), (4, 8, 16); pb = sc, tend = 0.25)

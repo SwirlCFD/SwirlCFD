@@ -4,8 +4,8 @@
 # an immersed body, MAC2 in 3D alone and with the dynamic model of large eddies, MAC4 and the
 # DGSEM), each from a state a few steps into its run. A step changes the state it times, as a run
 # does. run.jl runs the suite and compares it with an earlier run.
-using BenchmarkTools, IncompressibleCFD
-const ICFD = IncompressibleCFD
+using BenchmarkTools, SwirlCFD
+const SCFD = SwirlCFD
 
 const SUITE = BenchmarkGroup()
 
@@ -15,12 +15,12 @@ const ONLY = @isdefined(only_benchmarks) ? only_benchmarks : ""
 
 # A run's state after `steps` steps, with the workspaces a step needs.
 function developed(pb, d, ts; steps = 10)
-    dt = ICFD.stable_dt(d, pb, ts)
+    dt = SCFD.stable_dt(d, pb, ts)
     st = simulate(pb, d, ts; tend = steps * dt).state
-    ws = ICFD.workspace(d, pb, ts)
-    tw = ICFD.TimeWorkspace(ICFD.velocity(st), ICFD.scalar_fields(st),
-                            ICFD.has_variable_density(pb) ? ICFD.pressure(st) : nothing)
-    ICFD.advance!(st, tw, ws, d, pb, ts, 1, 0.0, dt)           # the first step, which some schemes start apart
+    ws = SCFD.workspace(d, pb, ts)
+    tw = SCFD.TimeWorkspace(SCFD.velocity(st), SCFD.scalar_fields(st),
+                            SCFD.has_variable_density(pb) ? SCFD.pressure(st) : nothing)
+    SCFD.advance!(st, tw, ws, d, pb, ts, 1, 0.0, dt)           # the first step, which some schemes start apart
     return (; pb, d, ts, st, ws, tw, dt)
 end
 
@@ -30,13 +30,13 @@ for N in (128, 512)
     r = developed(LidDrivenCavity(Re = 1000.0), MAC2(N), RK3CN())
     (; pb, d, st, ws, tw) = r
     g = SUITE["MAC2 kernels, $(N)²"] = BenchmarkGroup()
-    g["convection, central"] = @benchmarkable ICFD.convection!($(tw.C), $d, $ws, $st, $pb, 0.0)
-    g["convection, van Leer"] = @benchmarkable ICFD.convection!($(tw.C[1]), $(tw.C[2]), $(st.U), $(st.V), $(st.grid), VanLeer())
-    g["Laplacian"] = @benchmarkable ICFD.laplacian!($(tw.L), $d, $ws, $st, $pb, 0.0)
-    g["divergence"] = @benchmarkable ICFD.divergence!($(ws.solver.D), $(st.U), $(st.V), $(st.grid))
-    g["pressure solve"] = @benchmarkable ICFD.solve_pressure!($(ws.Φ), $(ws.solver.b), $(ws.solver.fd), $(ws.solver.cap))
-    g["implicit viscous solve"] = @benchmarkable ICFD.implicit_viscous!($d, $ws, $st, 1e-4, $pb, 0.0)
-    g["projection"] = @benchmarkable ICFD.project!($d, $ws, $st, $(r.dt), $pb, 0.0)
+    g["convection, central"] = @benchmarkable SCFD.convection!($(tw.C), $d, $ws, $st, $pb, 0.0)
+    g["convection, van Leer"] = @benchmarkable SCFD.convection!($(tw.C[1]), $(tw.C[2]), $(st.U), $(st.V), $(st.grid), VanLeer())
+    g["Laplacian"] = @benchmarkable SCFD.laplacian!($(tw.L), $d, $ws, $st, $pb, 0.0)
+    g["divergence"] = @benchmarkable SCFD.divergence!($(ws.solver.D), $(st.U), $(st.V), $(st.grid))
+    g["pressure solve"] = @benchmarkable SCFD.solve_pressure!($(ws.Φ), $(ws.solver.b), $(ws.solver.fd), $(ws.solver.cap))
+    g["implicit viscous solve"] = @benchmarkable SCFD.implicit_viscous!($d, $ws, $st, 1e-4, $pb, 0.0)
+    g["projection"] = @benchmarkable SCFD.project!($d, $ws, $st, $(r.dt), $pb, 0.0)
 end
 
 # MAC4's, whose operators are those of its interface (mac/mac4.jl).
@@ -45,11 +45,11 @@ for N in (64, 128, 256)
     r = developed(LidDrivenCavity(Re = 1000.0), MAC4(N), RK3CN())
     (; pb, d, st, ws, tw) = r
     g = SUITE["MAC4 kernels, $(N)²"] = BenchmarkGroup()
-    g["convection"] = @benchmarkable ICFD.convection!($(tw.C), $d, $ws, $st, $pb, 0.0)
-    g["Laplacian"] = @benchmarkable ICFD.laplacian!($(tw.L), $d, $ws, $st, $pb, 0.0)
-    g["divergence"] = @benchmarkable ICFD.divergence4!($(ws.div), $(st.U), $(st.V), $d)
-    g["implicit viscous solve"] = @benchmarkable ICFD.implicit_viscous!($d, $ws, $st, 1e-4, $pb, 0.0)
-    g["projection"] = @benchmarkable ICFD.project!($d, $ws, $st, $(r.dt), $pb, 0.0)
+    g["convection"] = @benchmarkable SCFD.convection!($(tw.C), $d, $ws, $st, $pb, 0.0)
+    g["Laplacian"] = @benchmarkable SCFD.laplacian!($(tw.L), $d, $ws, $st, $pb, 0.0)
+    g["divergence"] = @benchmarkable SCFD.divergence4!($(ws.div), $(st.U), $(st.V), $d)
+    g["implicit viscous solve"] = @benchmarkable SCFD.implicit_viscous!($d, $ws, $st, 1e-4, $pb, 0.0)
+    g["projection"] = @benchmarkable SCFD.project!($d, $ws, $st, $(r.dt), $pb, 0.0)
 end
 
 # The DGSEM's kernels on K elements by 4 along the backward-facing step's channel, and on a tall
@@ -60,17 +60,17 @@ for (pb, Kx, Ky, p) in ((BackwardFacingStep(), 20, 4, 4), (BackwardFacingStep(),
     r = developed(pb, DGSEM(Kx, Ky, p), RK3CN(); steps = 3)
     (; d, st, ws, tw) = r
     g = SUITE["DGSEM kernels, $(Kx) × $(Ky) × p$(p)"] = BenchmarkGroup()
-    g["convection"] = @benchmarkable ICFD.convection!($(tw.C), $d, $ws, $st, $pb, 0.0)
-    g["Laplacian"] = @benchmarkable ICFD.laplacian!($(tw.L), $d, $ws, $st, $pb, 0.0)
-    g["implicit viscous solve"] = @benchmarkable ICFD.implicit_viscous!($d, $ws, $st, 1e-4, $pb, 0.0)
-    g["projection"] = @benchmarkable ICFD.project!($d, $ws, $st, $(r.dt), $pb, 0.0)
+    g["convection"] = @benchmarkable SCFD.convection!($(tw.C), $d, $ws, $st, $pb, 0.0)
+    g["Laplacian"] = @benchmarkable SCFD.laplacian!($(tw.L), $d, $ws, $st, $pb, 0.0)
+    g["implicit viscous solve"] = @benchmarkable SCFD.implicit_viscous!($d, $ws, $st, 1e-4, $pb, 0.0)
+    g["projection"] = @benchmarkable SCFD.project!($d, $ws, $st, $(r.dt), $pb, 0.0)
 end
 
 # A step as simulate's time loop takes it (driver.jl): the flow's, then a turbulence model's.
 function step!(r)
     (; st, tw, ws, d, pb, ts, dt) = r
-    t = ICFD.advance!(st, tw, ws, d, pb, ts, 2, 0.0, dt)
-    ICFD.has_turbulence(pb) && ICFD.advance_turbulence!(d, ws, st, pb, t, dt)
+    t = SCFD.advance!(st, tw, ws, d, pb, ts, 2, 0.0, dt)
+    SCFD.has_turbulence(pb) && SCFD.advance_turbulence!(d, ws, st, pb, t, dt)
     return nothing
 end
 
