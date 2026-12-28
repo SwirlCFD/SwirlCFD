@@ -776,7 +776,7 @@ the cavity, with the lid ramped up smoothly, confirms each time integrator's for
 Euler is 1st order, AB2 2nd, RK3 3rd and RK3-CN 2nd. At `dt = 0.004` RK3's velocity error is 150
 times smaller than AB2's:
 
-![Temporal order](results/temporal_order.png)
+![Temporal order](docs/assets/temporal_order.png)
 
 **The pressure in time.** The pressure a (sub)step finds, as the multiplier that makes its velocity
 solenoidal, balances its explicit terms, which stand for their mean over it, so it stands for the
@@ -2006,6 +2006,7 @@ Useful references: Kopriva, *Implementing Spectral Methods for Partial Different
 | [src/dgsem/properties.jl](src/dgsem/properties.jl) | DGSEM: a variable viscosity (the stress from the velocity's gradients with central fluxes and a penalty) and a variable density (at the nodes, the pressure term's split, the settled first projection) |
 | [examples/](examples/) | example flows, a folder each: README, scripts, reference data, CI check |
 | [studies/](studies/) | convergence, stability and cost studies of the discretizations |
+| [docs/assets/](docs/assets/) | the figures the READMEs show, copied from `results/`, where the scripts write theirs and which git ignores |
 | [benchmark/](benchmark/) | the BenchmarkTools suite and the script that runs it and compares two runs |
 | [test/](test/) | the test suite, which also runs every example's check |
 | [ROADMAP.md](ROADMAP.md) | the plan, step by step |

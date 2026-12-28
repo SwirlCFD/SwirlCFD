@@ -2,8 +2,6 @@
 *.log
 results/*.png
 !results/.gitkeep
-!results/ghia_re100.png
-!results/temporal_order.png
 /Manifest.toml
 /test/Manifest.toml
 /benchmark/results.json
