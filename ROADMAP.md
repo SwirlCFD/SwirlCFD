@@ -876,7 +876,7 @@ merge, and each phase is released as a new minor version once all its steps have
   - **Other discretizations.** MAC4 and the DGSEM refuse problems in 3D.
 - Step 22, multithreading and a benchmark suite: MAC2's kernels and fast transforms on Julia's
   threads, the same bits on any number of them, and a BenchmarkTools suite. GPUs, which the step
-  also named, wait under [Any time](#any-time).
+  also named, came later (MAC2 on GPUs, below).
   - **How.** [src/threads.jl](src/threads.jl): with several threads, a loop over the columns of a
     field, or over the entries of an array in blocks, goes to `Threads.@threads` once the array has
     131 072 entries: the convection (central and TVD), the Laplacians, the divergence, the pressure
@@ -964,6 +964,17 @@ merge, and each phase is released as a new minor version once all its steps have
     file that does not exist, or an exported name on no page, fails the build, which runs on pull
     requests too.
   - **Checks.** Aqua.jl's, on ambiguities, exports, dependencies and their bounds, with the tests.
+- MAC2 on GPUs: [src/mac/device.jl](src/mac/device.jl).
+  - **Method.** Each loop of MAC2's is a function of one entry that the CPU's threads or a
+    KernelAbstractions kernel run, over arrays and numbers of any type, so the CPU's results did not
+    change by a bit. The cosine and sine transforms go through complex FFTs of the line's length, half
+    of it for the kinds of a wall facing an outflow, or twice it on faces between two walls or two
+    symmetries (cuFFT and Metal have no real-to-real transforms); stretched lines are matrix products.
+    The viscous solves transform only the change they make to the velocity: transformed whole at every
+    substep, it drifted in Float32, by 1e-4 in 462 steps of a 64² cavity instead of 2e-7.
+  - **Verification.** Every transform is FFTW's to rounding, and runs through every kind of side,
+    spacing and scheme repeat the CPU's, on emulated GPU arrays in the tests and, by hand, on an Apple
+    M3 through Metal.jl.
 
 ## DGSEM phase (before Phase 4)
 
@@ -995,8 +1006,7 @@ suite, and 3D and large-eddy simulation, are [done](#done). The phase is release
 - Newton–Krylov steady solver and linear stability analysis: faster steady states, and the Hopf
   point of step 21 computed directly.
 - Registration in Julia's General registry.
-- GPUs through KernelAbstractions.jl: generic array and float types (Apple's GPUs have no Float64),
-  and the fast solvers' cosine and sine transforms through complex FFTs, which cuFFT offers.
+- More on GPUs: scalars and their buoyancy, 3D, and a forcing evaluated on the device.
 
 ## Notes for implementers
 

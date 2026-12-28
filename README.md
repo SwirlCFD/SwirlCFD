@@ -1669,6 +1669,26 @@ julia --project=benchmark benchmark/run.jl --only=DGSEM   # those whose group or
 gh workflow run Timings.yml --ref <branch> -f benchmarks=DGSEM   # them on a GitHub runner, <branch> against master
 ```
 
+**On a GPU.** `OnDevice(MAC2(...), backend)` runs MAC2 in 2D on a GPU, through
+[KernelAbstractions.jl](https://github.com/JuliaGPU/KernelAbstractions.jl): load the GPU's own package
+and give its backend, `CUDABackend()` for CUDA.jl, `MetalBackend()` for Metal.jl:
+
+```julia
+using SwirlCFD, Metal                              # or CUDA
+s = simulate(LidDrivenCavity(Re = 1000.0), OnDevice(MAC2(512), MetalBackend()), RK3CN(); tol = 1e-3)
+on_host(s.state).U                                 # the state's arrays live on the GPU; this copies them back
+```
+
+It runs the CPU's own loops, launched as kernels, and takes every boundary condition, convection
+scheme, spacing and time scheme, for a fluid of constant viscosity and density without scalars, solid
+blocks or immersed bodies. The problem's own functions, its sides' velocities and its forcing, still
+run on the CPU: the sides' values are copied when they change, a forcing's over the whole grid at
+every substep, which slows the run down. The numbers are Float64 where the GPU has it and
+Float32 otherwise, as on Apple's, or as `precision` says. In Float32 a steady run's residual stops
+falling near 10⁻⁷ U/Δt, so give it a `tol` above that, or a `tend`. KernelAbstractions.jl is an
+optional dependency: without it nothing of this loads
+([src/mac/device.jl](src/mac/device.jl), [ext/](ext/)).
+
 ## Architecture
 
 The code separates what is solved, how space is discretized, and how time advances:
@@ -2018,6 +2038,9 @@ Useful references: Kopriva, *Implementing Spectral Methods for Partial Different
 | [src/mac/mac2_3d.jl](src/mac/mac2_3d.jl) | `MAC2` in 3D: the interface on the box, its default steps, centrelines and errors |
 | [src/mac/mac4.jl](src/mac/mac4.jl) | `MAC4`: fourth-order operators, wall closures, fast-diagonalization pressure and viscous solves |
 | [src/mac/stencils.jl](src/mac/stencils.jl) | Fornberg finite-difference weights, 1D operators with wall closures |
+| [src/mac/device.jl](src/mac/device.jl) | `OnDevice`: MAC2 on a GPU, its solves, the sides' data and the interface; `on_host` |
+| [src/mac/device_transforms.jl](src/mac/device_transforms.jl) | the solver layer's cosine and sine transforms through complex FFTs, for GPUs |
+| [ext/](ext/) | the package extension that launches the loops as kernels, loaded with KernelAbstractions.jl |
 | [src/dgsem/basis.jl](src/dgsem/basis.jl) | DGSEM: LGL and Gauss nodes and weights, differentiation and interpolation |
 | [src/dgsem/line.jl](src/dgsem/line.jl) | DGSEM: the 1D operators along a line of elements, of equal sizes or not, with Dirichlet, Neumann or periodic ends (interpolation of the pressure, gradient, divergence, interior-penalty Laplacian, the derivative with central fluxes) and their spectral radii |
 | [src/dgsem/long_lines.jl](src/dgsem/long_lines.jl) | DGSEM: lines of many elements, the 1D operators applied by their bands and the Poisson and Helmholtz solves eliminating along the line |
