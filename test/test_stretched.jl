@@ -35,7 +35,7 @@ const BOTH = ClusteredSpacing(1.5)
     @test occursin("must increase", errmsg(() -> MAC2(8; y = MappedSpacing(ξ -> ξ + 0.2 * sinpi(2ξ)))))
     @test occursin("uniform cells only", errmsg(() -> MAC2(8; y = BOTH, psolver = :cg)))
     d = MAC2(8; y = BOTH)
-    @test (@inferred SCFD.grid(d, PoiseuilleFlow(periodic = false))) isa Grid{<:Any, SCFD.UniformAxis, SCFD.StretchedAxis}
+    @test (@inferred SCFD.grid(d, PoiseuilleFlow(periodic = false))) isa Grid{<:Any, <:SCFD.UniformAxis, <:SCFD.StretchedAxis}
 end
 
 # A stretched line's second difference is similar to a symmetric matrix; its dense eigenvectors
