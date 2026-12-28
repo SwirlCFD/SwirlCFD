@@ -33,7 +33,7 @@ struct Grid3{E, X<:Axis, Y<:Axis, Z<:Axis}
     zaxis::Z
 end
 
-const UniformGrid3 = Grid3{<:Any, UniformAxis, UniformAxis, UniformAxis}
+const UniformGrid3 = Grid3{<:Any, <:UniformAxis, <:UniformAxis, <:UniformAxis}
 
 function Grid3(Nx::Int, Ny::Int, Nz::Int, Lx::Real = 1.0, Ly::Real = 1.0, Lz::Real = 1.0, ends = CLOSED3;
                x::Spacing = UniformSpacing(), y::Spacing = UniformSpacing(), z::Spacing = UniformSpacing())

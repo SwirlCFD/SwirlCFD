@@ -41,14 +41,14 @@ v_unknowns(g::Grid) = unknown_faces(g.ends.south, g.ends.north, g.Ny)   # the j 
 # end, NaN: only the limiters read a face there, by limited_u and limited_v.
 Base.@propagate_inbounds function convected_u(U, g::Grid, i, j)
     n, lo, hi = g.Nx, g.ends.west, g.ends.east
-    i < 1 && return lo isa Open ? U[1, j] + (1 - i) * (U[1, j] - U[2, j]) : lo isa Wrapped ? U[i+n, j] : NaN
-    i > n + 1 && return hi isa Open ? U[n+1, j] + (i - n - 1) * (U[n+1, j] - U[n, j]) : hi isa Wrapped ? U[i-n, j] : NaN
+    i < 1 && return lo isa Open ? U[1, j] + (1 - i) * (U[1, j] - U[2, j]) : lo isa Wrapped ? U[i+n, j] : eltype(U)(NaN)
+    i > n + 1 && return hi isa Open ? U[n+1, j] + (i - n - 1) * (U[n+1, j] - U[n, j]) : hi isa Wrapped ? U[i-n, j] : eltype(U)(NaN)
     return U[i, j]
 end
 Base.@propagate_inbounds function convected_v(V, g::Grid, i, j)
     n, lo, hi = g.Ny, g.ends.south, g.ends.north
-    j < 1 && return lo isa Open ? V[i, 1] + (1 - j) * (V[i, 1] - V[i, 2]) : lo isa Wrapped ? V[i, j+n] : NaN
-    j > n + 1 && return hi isa Open ? V[i, n+1] + (j - n - 1) * (V[i, n+1] - V[i, n]) : hi isa Wrapped ? V[i, j-n] : NaN
+    j < 1 && return lo isa Open ? V[i, 1] + (1 - j) * (V[i, 1] - V[i, 2]) : lo isa Wrapped ? V[i, j+n] : eltype(V)(NaN)
+    j > n + 1 && return hi isa Open ? V[i, n+1] + (j - n - 1) * (V[i, n+1] - V[i, n]) : hi isa Wrapped ? V[i, j-n] : eltype(V)(NaN)
     return V[i, j]
 end
 

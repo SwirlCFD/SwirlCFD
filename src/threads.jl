@@ -45,3 +45,20 @@ end
     end
     return nothing
 end
+
+# f(i, j) for every i in is and j in js, a loop over the entries of a matrix like A: on the CPU by
+# columns, on the threads in use; for A on another device (mac/device.jl), one launch of a kernel there,
+# its entries in any order. So f may write only the entry (i, j) of its own, and read none that
+# another writes. Its numbers are A's: a literal such as 0.5 would make a Float32 loop compute in
+# Float64, which some devices do not have, where a division by 2 keeps the type and the bits.
+@inline function each_cell(f::F, A::Array, is, js) where {F}
+    threaded_for(js, length(is) * length(js)) do j
+        for i in is
+            @inline f(i, j)
+        end
+    end
+    return nothing
+end
+
+# f(k) for every linear index k of A, likewise.
+@inline each_entry(f::F, A::Array) where {F} = threaded_entries(f, length(A))

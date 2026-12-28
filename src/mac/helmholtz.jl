@@ -7,11 +7,11 @@
 #   V  along x a cell line ending as the west and east conditions say, along y a face line.
 # The known values next to the unknowns (a sliding wall's velocity, an inflow) are moved to the
 # right-hand side.
-struct Helmholtz{FU, FV}
+struct Helmholtz{FU, FV, M<:AbstractMatrix}
     u::FU                       # FastDiag of L on the U unknowns
     v::FV                       # and on the V unknowns
-    ru::Matrix{Float64}         # right-hand sides and solutions
-    rv::Matrix{Float64}
+    ru::M                       # right-hand sides and solutions
+    rv::M
     u_xr::UnitRange{Int}        # the U unknowns are U[u_xr, u_yr]
     u_yr::UnitRange{Int}
     v_xr::UnitRange{Int}        # and the V unknowns V[v_xr, v_yr]
@@ -58,11 +58,8 @@ end
 
 # A[ia, ja] = B[ib, jb] for ranges of the same lengths, on the threads in use.
 function copy_block!(A, ia, ja, B, ib, jb)
-    threaded_for(eachindex(ja), length(ia) * length(ja)) do k
-        j, l = ja[k], jb[k]
-        @inbounds for m in eachindex(ia)
-            A[ia[m], j] = B[ib[m], l]
-        end
+    each_cell(A, 1:length(ia), 1:length(ja)) do m, k
+        @inbounds A[ia[m], ja[k]] = B[ib[m], jb[k]]
     end
     return nothing
 end

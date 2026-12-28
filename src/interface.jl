@@ -67,6 +67,8 @@ workspace(d::Discretization, pb, ts) = missing_method(:workspace, d)
 initial_state(d::Discretization, pb) = missing_method(:initial_state, d)
 # Impose the velocity boundary conditions at time t (a no-op for weakly imposed conditions).
 apply_bc!(d::Discretization, st, pb, t) = missing_method(:apply_bc!, d)
+# The time schemes call this one, for a discretization that keeps the conditions' data in its workspace.
+apply_bc!(d::Discretization, ws, st, pb, t) = apply_bc!(d, st, pb, t)
 # C (a Tuple like velocity(st)) = discrete div(u u), as a time derivative (mass matrix applied).
 convection!(C, d::Discretization, ws, st, pb, t) = missing_method(:convection!, d)
 # L = discrete Laplacian of each velocity component, boundary data taken at time t.
@@ -75,6 +77,7 @@ laplacian!(L, d::Discretization, ws, st, pb, t) = missing_method(:laplacian!, d)
 add_forcing!(F, d::Discretization, ws, pb, t) = missing_method(:add_forcing!, d)
 # u += c * grad(p).
 add_pressure_gradient!(d::Discretization, st, c) = missing_method(:add_pressure_gradient!, d)
+add_pressure_gradient!(d::Discretization, ws, st, c) = add_pressure_gradient!(d, st, c)      # what the time schemes call
 # Make u discretely divergence-free over a (sub)step dt: solve for the pressure increment φ, set
 # u -= dt grad(φ), impose the boundary conditions at t; keep φ and div(u*) for update_pressure!.
 project!(d::Discretization, ws, st, dt, pb, t) = missing_method(:project!, d)

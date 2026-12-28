@@ -5,10 +5,10 @@
 # O(Nx Ny log(Nx Ny)), along a stretched one its dense eigenvectors (solver_line); on a closed uniform
 # grid this is a direct replacement for the conjugate-gradient iteration cg!, with the same operator
 # (neglap! = -lap).
-struct FFTSolver{F, C}
+struct FFTSolver{F, C, M<:AbstractMatrix}
     fd::F                       # FastDiag of the pressure Laplacian
-    b::Matrix{Float64}          # right-hand side div(u*)/dt
-    D::Matrix{Float64}          # div(u*)
+    b::M                        # right-hand side div(u*)/dt
+    D::M                        # div(u*)
     cap::C                      # nothing, or the Capacitance of the grid's solid blocks (solids.jl)
 end
 

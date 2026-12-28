@@ -91,7 +91,7 @@ function run!(st, tw, ws, d, pb, ts, dt, tol, maxit, tend, verbose, callback)
     nsteps = transient ? round(Int, tend / dt) : maxit
     u1, cs = first(velocity(st)), scalar_fields(st)
     t = 0.0
-    apply_bc!(d, st, pb, t)
+    apply_bc!(d, ws, st, pb, t)
     isempty(cs) || apply_scalar_bc!(d, ws, st, pb, t)
     # A prescribed initial velocity is not discretely divergence-free; projecting it once keeps the
     # first pressure increment from absorbing div(u0)/dt.
@@ -125,13 +125,18 @@ end
 # M = A + w (A - B) entry by entry, on the threads in use, for each M of ms and the A and B with it.
 extrapolate!(ms::Tuple, as::Tuple, bs::Tuple, w) = (map((M, A, B) -> extrapolate!(M, A, B, w), ms, as, bs); nothing)
 function extrapolate!(M::AbstractArray, A::AbstractArray, B::AbstractArray, w)
-    threaded_entries(length(M)) do e
+    w = convert(eltype(M), w)
+    each_entry(M) do e
         @inbounds M[e] = A[e] + w * (A[e] - B[e])
     end
     return nothing
 end
 
-maxabsdiff(a, b) = maximum(abs(x - y) for (x, y) in zip(a, b))    # without a temporary array
+# The largest |a - b|, without a temporary array. On a device (any array but an Array) a NaN counts as
+# Inf, since the device's max may lose it.
+maxabsdiff(a::Array, b::Array) = maximum(abs(x - y) for (x, y) in zip(a, b))
+maxabsdiff(a, b) = mapreduce((x, y) -> finite_or_inf(abs(x - y)), max, a, b)
+finite_or_inf(x) = isfinite(x) ? x : oftype(x, Inf)
 # The largest max|Δc| / dt over the scalars, NaN if any is NaN.
 scalar_residual(cs, olds, dt) = foldl(max, map((C, O) -> maxabsdiff(C, O) / dt, values(cs), values(olds)); init = 0.0)
 

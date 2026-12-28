@@ -278,10 +278,39 @@ function explicit_rhs!(tw, nu, pb)
         end
     else
         for (F, C, L) in zip(tw.F, tw.C, tw.L)
-            threaded_entries(length(F)) do e
-                @inbounds F[e] = -C[e] + nu * L[e]
-            end
+            explicit_rhs!(F, C, L, convert(eltype(F), nu))
         end
+    end
+    return nothing
+end
+
+# The velocity's updates entry by entry (each_entry, threads.jl), their coefficients of the arrays'
+# own type, in which a device may have to compute:
+# F = -C + ν L, or -C,
+function explicit_rhs!(F, C, L, nu)
+    each_entry(F) do e
+        @inbounds F[e] = -C[e] + nu * L[e]
+    end
+    return nothing
+end
+function explicit_rhs!(F, C)
+    each_entry(F) do e
+        @inbounds F[e] = -C[e]
+    end
+    return nothing
+end
+# X += dt (a F + b G), and X += dt (a F + b G + c L).
+function add_terms!(X, dt, a, F, b, G)
+    dt, a, b = map(q -> convert(eltype(X), q), (dt, a, b))
+    each_entry(X) do e
+        @inbounds X[e] += dt * (a * F[e] + b * G[e])
+    end
+    return nothing
+end
+function add_terms!(X, dt, a, F, b, G, c, L)
+    dt, a, b, c = map(q -> convert(eltype(X), q), (dt, a, b, c))
+    each_entry(X) do e
+        @inbounds X[e] += dt * (a * F[e] + b * G[e] + c * L[e])
     end
     return nothing
 end
@@ -305,7 +334,7 @@ function advance!(st, tw::TimeWorkspace, ws, d::Discretization, pb::Problem, ts:
     has_buoyancy(pb) && add_buoyancy!(tw.F, d, ws, st, pb, t)
     has_capillary_force(pb) && add_capillary_force!(tw.F, d, ws, st, pb, t)
     for (X, F, Fp) in zip(u, tw.F, tw.Fprev)
-        X .+= dt .* (a .* F .+ b .* Fp)
+        add_terms!(X, dt, a, F, b, Fp)
     end
     for (Fp, F) in zip(tw.Fprev, tw.F)
         Fp .= F
@@ -318,7 +347,7 @@ function advance!(st, tw::TimeWorkspace, ws, d::Discretization, pb::Problem, ts:
     has_phase_field(pb) && implicit_phase_field!(d, ws, st, dt, map(_ -> 0.0, scalars(pb)), pb, t)
     isempty(cs) || apply_scalar_bc!(d, ws, st, pb, t)
     pressure_predictor!(tw, d, ws, st, pb, -dt, t, 1)     # incremental: old pressure gradient
-    apply_bc!(d, st, pb, t)
+    apply_bc!(d, ws, st, pb, t)
     project!(d, ws, st, dt, pb, t)
     update_pressure!(d, ws, st, 0.0)
     has_variable_density(pb) && pressure_corrector!(tw, d, ws, st, pb, dt, t, 1, it == 1)
@@ -337,7 +366,7 @@ function pressure_predictor!(tw, d, ws, st, pb, c, t, k)
         P .+= tw.Δ[k]
         add_pressure_acceleration!(d, ws, st, c)
     else
-        add_pressure_gradient!(d, st, c)
+        add_pressure_gradient!(d, ws, st, c)
     end
     return nothing
 end
@@ -415,9 +444,7 @@ function advance!(st, tw::TimeWorkspace, ws, d::Discretization, pb::Problem, ts:
         Ds = has_phase_field(pb) ? phase_field_terms!(tw.Ns, tw.Bs, d, ws, st, pb, t) : nothing
         if implicit                               # F holds the explicit terms only
             for (F, C) in zip(tw.F, tw.C)
-                threaded_entries(length(F)) do e
-                    @inbounds F[e] = -C[e]
-                end
+                explicit_rhs!(F, C)
             end
             has_forcing(pb) && add_forcing!(tw.F, d, ws, pb, t)
             has_buoyancy(pb) && add_buoyancy!(tw.F, d, ws, st, pb, t)
@@ -428,9 +455,7 @@ function advance!(st, tw::TimeWorkspace, ws, d::Discretization, pb::Problem, ts:
                 end
             else
                 for (X, F, Fp, L) in zip(u, tw.F, tw.Fprev, tw.L)
-                    threaded_entries(length(X)) do e
-                        @inbounds X[e] += dt * (γ * F[e] + ρ * Fp[e] + α * nu * L[e])
-                    end
+                    add_terms!(X, dt, γ, F, ρ, Fp, α * nu, L)
                 end
             end
         else
@@ -439,13 +464,11 @@ function advance!(st, tw::TimeWorkspace, ws, d::Discretization, pb::Problem, ts:
             has_buoyancy(pb) && add_buoyancy!(tw.F, d, ws, st, pb, t)
             has_capillary_force(pb) && add_capillary_force!(tw.F, d, ws, st, pb, t)
             for (X, F, Fp) in zip(u, tw.F, tw.Fprev)
-                threaded_entries(length(X)) do e
-                    @inbounds X[e] += dt * (γ * F[e] + ρ * Fp[e])
-                end
+                add_terms!(X, dt, γ, F, ρ, Fp)
             end
         end
         for (Fp, F) in zip(tw.Fprev, tw.F)
-            threaded_entries(length(Fp)) do e
+            each_entry(Fp) do e
                 @inbounds Fp[e] = F[e]
             end
         end
@@ -474,7 +497,7 @@ function advance!(st, tw::TimeWorkspace, ws, d::Discretization, pb::Problem, ts:
         pressure_predictor!(tw, d, ws, st, pb, -2α * dt, t, k)
         implicit && variable && predict_viscous!(st, tw, ws, d, pb, t, α * dt, ν0)
         implicit && implicit_viscous!(d, ws, st, α * dt * ν0, pb, t)
-        apply_bc!(d, st, pb, t)
+        apply_bc!(d, ws, st, pb, t)
         project!(d, ws, st, 2α * dt, pb, t)
         if implicit && variable
             update_pressure_variable!(d, ws, st, pb)
@@ -508,15 +531,16 @@ function initial_pressure!(st, tw, ws, d, pb, t, dt)
     has_buoyancy(pb) && add_buoyancy!(tw.F, d, ws, st, pb, t)
     has_capillary_force(pb) && add_capillary_force!(tw.F, d, ws, st, pb, t)
     for (X, F) in zip(u, tw.F)
-        X .+= dt .* F
+        dt_ = convert(eltype(X), dt)
+        @. X += dt_ * F
     end
     if has_variable_density(pb)
         update_density!(d, ws, st, pb, t + dt)
         add_pressure_acceleration!(d, ws, st, -dt)
     else
-        add_pressure_gradient!(d, st, -dt)
+        add_pressure_gradient!(d, ws, st, -dt)
     end
-    apply_bc!(d, st, pb, t + dt)
+    apply_bc!(d, ws, st, pb, t + dt)
     project!(d, ws, st, dt, pb, t + dt)
     update_pressure!(d, ws, st, 0.0)
     has_variable_density(pb) && settle_pressure!(d, ws, st, dt, pb, t + dt)
@@ -524,7 +548,7 @@ function initial_pressure!(st, tw, ws, d, pb, t, dt)
         X .= B
         fill!(B, 0.0)
     end
-    apply_bc!(d, st, pb, t)
+    apply_bc!(d, ws, st, pb, t)
     return nothing
 end
 
@@ -539,7 +563,7 @@ function predict_viscous!(st, tw, ws, d, pb, t, c, ν0)
         @. X += c * (S - ν0 * L)
     end
     implicit_viscous!(d, ws, st, c * ν0, pb, t)
-    apply_bc!(d, st, pb, t)
+    apply_bc!(d, ws, st, pb, t)
     variable_viscous!(tw, d, ws, st, pb, t)
     laplacian!(tw.L, d, ws, st, pb, t)
     for (X, R, S, L) in zip(u, tw.C, tw.S, tw.L)
