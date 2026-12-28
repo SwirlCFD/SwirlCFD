@@ -36,6 +36,7 @@ end
 # seconds each takes in a process of its own on CI's Linux runners, without coverage and with it (on
 # one thread). The times only balance CI's jobs, so a rough one does for a new file.
 const FILES = [
+    "test_quality.jl" => (30, 30),
     "test_pressure.jl" => (3, 3),
     "test_solvers.jl" => (8, 8),
     "test_convection.jl" => (10, 142),
@@ -79,12 +80,14 @@ const COVERING_EXAMPLES = (; capillary_wave = 70, cylinder_channel = 118, dam_br
     rayleigh_taylor = 31, rising_bubble = 248, turbulent_tall_cavity = 107)
 
 # What runs: every file and example, or with TEST_SET=covering what CI measures the coverage with,
-# the test files and COVERING_EXAMPLES, but for test_threads.jl, slow under coverage and adding a few
-# lines to it, or with TEST_SET=rest the others, or with TEST_SET=threads only THREADED_FILES, which
-# reach the lines that run on several threads; and of these with TEST_PART=k/n the k-th of n parts
-# that take about as long, as CI's parallel jobs do. Each file or example, the longest first, goes
-# to the part with the least to do so far.
+# the test files but for NOT_COVERING (test_threads.jl is slow under coverage and adds a few lines to
+# it, and test_quality.jl runs none of src/) and COVERING_EXAMPLES, or with TEST_SET=rest the
+# others, or with TEST_SET=threads only THREADED_FILES, which reach the lines that run on several
+# threads; and of these with TEST_PART=k/n the k-th of n parts that take about as long, as CI's
+# parallel jobs do. Each file or example, the longest first, goes to the part with the least to do
+# so far.
 const THREADED_FILES = ("test_solvers.jl",)
+const NOT_COVERING = ("test_threads.jl", "test_quality.jl")
 const SET = get(ENV, "TEST_SET", "")
 SET in ("", "covering", "rest", "threads") || error("TEST_SET is \"$SET\": the sets are covering, rest and threads")
 const PART, PARTS = let m = match(r"^(\d+)/(\d+)$", get(ENV, "TEST_PART", "1/1"))
@@ -109,7 +112,7 @@ end
 function units(set)
     set == "threads" && return [file => 10 for file in THREADED_FILES]
     inset(covering) = set == "" || covering == (set == "covering")
-    files = [file => (COVERAGE ? s[2] : s[1]) for (file, s) in FILES if inset(file != "test_threads.jl")]
+    files = [file => (COVERAGE ? s[2] : s[1]) for (file, s) in FILES if inset(!(file in NOT_COVERING))]
     times = COVERAGE ? merge(EXAMPLE_TIMES, COVERING_EXAMPLES) : EXAMPLE_TIMES
     examples = ["example $case" => get(times, Symbol(case), 30) for case in example_cases()
                 if inset(haskey(COVERING_EXAMPLES, Symbol(case)))]
