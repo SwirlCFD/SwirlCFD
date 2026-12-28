@@ -2,7 +2,8 @@ name: Release
 
 # A release is a pull request that sets a new version in Project.toml and adds its section to
 # CHANGELOG.md (see there). Once CI passes on master, this tags the commit vX.Y.Z and publishes the
-# section as the release notes; while the version in Project.toml is tagged already, it does nothing.
+# section as the release notes, and starts Docs.yml to publish that version's documentation; while the
+# version in Project.toml is tagged already, it does nothing.
 on:
   workflow_run:
     workflows: [CI]
@@ -11,6 +12,7 @@ on:
 
 permissions:
   contents: write
+  actions: write                            # to start Docs.yml
 
 jobs:
   release:
@@ -47,3 +49,4 @@ jobs:
             exit 1
           fi
           gh release create "$tag" --target "$SHA" --title "$tag" --notes-file notes.md
+          gh workflow run Docs.yml --ref "$tag"

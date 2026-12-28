@@ -957,6 +957,13 @@ merge, and each phase is released as a new minor version once all its steps have
     and a Carreau fluid, each with RK3 and RK3-CN, repeat the full matrices' runs to rounding. A
     step on the backward-facing step's channel is 1.6 times as fast on 30 × 4 elements at p = 4 and
     3.9 times on 60 × 4 at p = 8 with one BLAS thread, 1.3 and 2.4 times with four.
+- A documentation site and checks of the package: [docs/make.jl](docs/make.jl) and
+  [test/test_quality.jl](test/test_quality.jl).
+  - **Site.** Documenter.jl builds it from the docstrings, which every exported name now has, and
+    from the READMEs, this roadmap and the changelog, so that nothing is written twice. A link to a
+    file that does not exist, or an exported name on no page, fails the build, which runs on pull
+    requests too.
+  - **Checks.** Aqua.jl's, on ambiguities, exports, dependencies and their bounds, with the tests.
 
 ## DGSEM phase (before Phase 4)
 
@@ -989,7 +996,7 @@ suite, and 3D and large-eddy simulation, are [done](#done). The phase is release
   the indices, and clip where the widths jump (see the notes on step 10).
 - Newton–Krylov steady solver and linear stability analysis: faster steady states, and the Hopf
   point of step 21 computed directly.
-- Documentation site (Documenter.jl), Aqua.jl checks, registration in Julia's General registry.
+- Registration in Julia's General registry.
 - GPUs through KernelAbstractions.jl: generic array and float types (Apple's GPUs have no Float64),
   and the fast solvers' cosine and sine transforms through complex FFTs, which cuFFT offers.
 

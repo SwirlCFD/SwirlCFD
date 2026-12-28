@@ -39,6 +39,10 @@ the release notes.
   can keep a run from settling: the flow through the unit square at Re = 100 that enters with
   ν_t = 10ν never did with RK3CN at its default step, and now does with the strain rate, in 79 steps
   on 32 × 32 cells and 157 on 64 × 64, as with `KOmega()`.
+- A documentation site, built by Documenter.jl from the docstrings, the READMEs, the roadmap and this
+  changelog (`docs/make.jl`), and published by the Docs workflow from master and for each release.
+- Every exported name has a docstring, and so do the functions that a problem of one's own extends.
+- The tests run Aqua.jl's checks of the package and look for exported names without a docstring.
 
 ### Changed
 

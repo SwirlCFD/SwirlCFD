@@ -1,0 +1,35 @@
+name: Docs
+
+# Builds the documentation site (docs/make.jl), on pull requests only to check that it builds. From
+# master it is published as the site's dev version, on the branch gh-pages, which GitHub Pages
+# serves, and from a tag as that release's: Release.yml starts this workflow on the tag it makes,
+# as a tag made by a workflow starts none by itself.
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  docs:
+    name: Documentation
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write                       # to push the site to gh-pages
+    steps:
+      - uses: actions/checkout@v7
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: '1'
+      - uses: julia-actions/cache@v3
+      - name: Install docs environment
+        run: julia --project=docs -e 'using Pkg; Pkg.develop(PackageSpec(path=pwd())); Pkg.instantiate()'
+      - name: Build the site, and publish it unless on a pull request
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: julia --project=docs docs/make.jl
