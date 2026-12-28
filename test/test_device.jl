@@ -1,0 +1,102 @@
+# MAC2 on a device (OnDevice), on JLArrays: arrays that live on the CPU but behave as a GPU's, which
+# refuse to be read entry by entry and run KernelAbstractions' kernels on isbits arguments only. They
+# have no FFT of their own, so FFTW's, through a copy, stands in for the device's.
+using JLArrays, KernelAbstractions, FFTW, Random
+
+struct CopiedPlan{P}
+    plan::P
+end
+FFTW.plan_fft!(Z::JLArray, D::Integer) = CopiedPlan(FFTW.plan_fft!(Array(Z), D))
+Base.:*(p::CopiedPlan, Z::JLArray) = copyto!(Z, p.plan * Array(Z))
+
+@testset "the fast transforms through complex FFTs" begin
+    kinds = (FFTW.REDFT10, FFTW.REDFT01, FFTW.RODFT10, FFTW.RODFT01, FFTW.REDFT11, FFTW.RODFT11, FFTW.REDFT00, FFTW.RODFT00,
+             FFTW.R2HC, FFTW.HC2R)
+    rng = MersenneTwister(1)
+    for T in (Float64, Float32), kind in kinds, (nx, ny) in ((8, 6), (18, 10), (6, 32)), D in 1:2
+        X = rand(rng, T, nx, ny)
+        Y = SwirlCFD.transform!(JLArray(X), SwirlCFD.LineTransform(JLBackend(), T, kind, D, nx, ny), JLArray(X))
+        R = FFTW.r2r(Float64.(X), kind, D)
+        @test maximum(abs, Array(Y) - R) < 40eps(T) * maximum(abs, R)
+    end
+    for kind in (FFTW.REDFT10, FFTW.RODFT01, FFTW.REDFT00, FFTW.RODFT00, FFTW.R2HC, FFTW.HC2R)          # an odd number of points
+        X = rand(rng, 9, 4)
+        Y = SwirlCFD.transform!(JLArray(X), SwirlCFD.LineTransform(JLBackend(), Float64, kind, 1, 9, 4), JLArray(X))
+        @test Array(Y) ≈ FFTW.r2r(X, kind, 1) rtol = 1e-14
+    end
+    @test_throws "even number of points" SwirlCFD.LineTransform(JLBackend(), Float64, FFTW.REDFT11, 1, 9, 4)
+end
+
+# Between them every kind of side, spacing, line solver, convection scheme and time scheme.
+const DEVICE_CASES = (
+    "walls, central, AB2" => (LidDrivenCavity(Re = 400.0, tramp = 0.1), MAC2(16), AB2()),
+    "walls, a blend, Euler" => (LidDrivenCavity(Re = 100.0), MAC2(16, 12; scheme = Blend(0.3)), Euler()),
+    "stretched, van Leer, RK3-CN" => (LidDrivenCavity(Re = 1000.0),
+        MAC2(16, 12; scheme = VanLeer(), x = ClusteredSpacing(1.5), y = ClusteredSpacing(1.2; toward = :south)), RK3CN()),
+    "inflow and outflow, Koren, RK3-CN" => (BackwardFacingStep(Re = 100.0), MAC2(32, 8; scheme = Koren()), RK3CN()),
+    "outflow, stretched along y, MC, RK3" => (BackwardFacingStep(Re = 100.0), MAC2(32, 8; scheme = MC(), y = ClusteredSpacing(1.5)), RK3()),
+    "periodic, superbee, RK3-CN" => (TaylorGreenVortex(), MAC2(16; scheme = Superbee()), RK3CN()),
+    "periodic, stretched, RK3-CN" => (TaylorGreenVortex(), MAC2(16; x = MappedSpacing(ξ -> ξ + sinpi(2ξ) / 20)), RK3CN()),
+    "an initial velocity, minmod, RK3" => (DipoleWallCollision(), MAC2(16; scheme = Minmod()), RK3()),
+    "a forcing, RK3-CN" => (ManufacturedSolution(Re = 20.0), MAC2(16), RK3CN()),
+    "inflow on all sides, RK3-CN" => (KovasznayFlow(), MAC2(16), RK3CN()),
+)
+
+@testset "a run on a device is the CPU's: $name" for (name, (pb, d, ts)) in DEVICE_CASES
+    dt = SwirlCFD.stable_dt(d, pb, ts)
+    a = simulate(pb, d, ts; dt, tend = 6dt)
+    for (T, tol) in ((Float64, 1e-12), (Float32, 1e-4))
+        seen = 0
+        b = simulate(pb, OnDevice(d, JLBackend(); precision = T), ts; dt, tend = 6dt, callback = (st, t, it) -> seen += st.U isa JLArray{T, 2})
+        h = on_host(b.state)
+        @test seen == b.iters == a.iters == 6
+        scale = maximum(abs, a.state.U)
+        @test maximum(abs, h.U - a.state.U) < tol * scale && maximum(abs, h.V - a.state.V) < tol * scale
+        @test maximum(abs, h.P - a.state.P) < 100tol * maximum(abs, a.state.P)
+        @test b.u_cl ≈ a.u_cl rtol = tol
+        @test b.divmax < (T === Float64 ? 1e-11 : 1e-2)
+    end
+end
+
+# A viscous solve with next to no viscosity gives its right-hand side back, however often it runs: in
+# Float32 a velocity that went through the transforms whole would drift by a rounding error each time.
+@testset "the viscous solves' rounding errors do not add up" begin
+    x, y = (SwirlCFD.solver_line(SwirlCFD.UniformAxis(1 / n), n, :cell, :dirichlet, :neumann) for n in (16, 12))
+    fd = SwirlCFD.DeviceDiag(JLBackend(), Float32, x, y)
+    R = rand(MersenneTwister(1), Float32, 16, 12)
+    X = JLArray(copy(R))
+    for _ in 1:200
+        SwirlCFD.solve_helmholtz!(X, X, fd, 1e-14)
+    end
+    @test maximum(abs, Array(X) - R) < 2eps(Float32)
+end
+
+@testset "the errors against an exact solution" begin
+    pb, d = KovasznayFlow(), MAC2(16)
+    D = OnDevice(d, JLBackend())
+    a, b = simulate(pb, d, RK3CN(); tend = 0.2), simulate(pb, D, RK3CN(); tend = 0.2)
+    @test SwirlCFD.velocity_error(D, b.state, pb, 0.2) ≈ SwirlCFD.velocity_error(d, a.state, pb, 0.2) rtol = 1e-10
+    @test SwirlCFD.pressure_error(D, b.state, pb, 0.2) ≈ SwirlCFD.pressure_error(d, a.state, pb, 0.2) rtol = 1e-8
+end
+
+@testset "a run that diverges stops" begin
+    @test_throws "simulation diverged" simulate(LidDrivenCavity(Re = 100.0), OnDevice(MAC2(16), JLBackend(); precision = Float32), AB2();
+                                                dt = 1.0, tend = 400.0)
+    @test SwirlCFD.maxabsdiff(JLArray([1.0, NaN]), JLArray([0.0, 1.0])) == Inf
+    @test SwirlCFD.maxabsdiff(JLArray([1.0, -2.0]), JLArray([0.0, 1.0])) == 3
+end
+
+@testset "what a device refuses" begin
+    @test OnDevice(MAC2(8), JLBackend()) isa OnDevice{Float64}
+    @test OnDevice(MAC2(8), JLBackend(); precision = Float32) isa OnDevice{Float32}
+    @test_throws "Float32 or Float64" OnDevice(MAC2(8), JLBackend(); precision = Float16)
+    @test_throws "psolver = :fft" OnDevice(MAC2(8; psolver = :cg), JLBackend())
+    @test_throws "only MAC2" OnDevice(MAC4(8), JLBackend())
+    @test_throws "not a backend" OnDevice(MAC2(8), :gpu)
+    D = OnDevice(MAC2(8), JLBackend())
+    @test_throws "scalars" simulate(DifferentiallyHeatedCavity(), D)
+    @test_throws "viscosity" simulate(WithViscosity(LidDrivenCavity(), PowerLaw(consistency = 0.01, index = 1.5)), D)
+    @test_throws "3D" simulate(LidDrivenCavity3D(), D)
+    @test_throws "solid blocks" simulate(BackwardFacingStep(Re = 100.0, L = 10.0, inlet = 2.0), OnDevice(MAC2(96, 8), JLBackend()))
+    @test_throws "bodies" simulate(CylinderInChannel(), OnDevice(MAC2(66, 48), JLBackend()))
+end
