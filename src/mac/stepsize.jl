@@ -23,31 +23,48 @@ function hvisc2(g::Grid)                                                        
     return dx == dy ? dx^2 : 2 / (1 / dx^2 + 1 / dy^2)
 end
 
-# Conservative dt estimates. The AB2 limits are my estimate, so tune them if it blows up.
-# Measured at Re = 1000 with van Leer they sit at least 48x (N = 32) to 6x (N = 128) below the
-# true AB2 limit (central: at least 64x to 12x), and that limit shrinks like h^1.5, so no fixed
-# CFL number is safe for AB2 on fine grids.
-#
-# They need no convective limit h_c/U of their own, since the smaller of a viscous limit a h_ν²/ν and
-# a limit bν/U² is at most their geometric mean √(ab) h_ν/U, whatever ν. With Euler's ab = 1/2 and
-# AB2's 1/8 that is at most h_c/U on every grid: h_ν ≤ h_c in 2D, h_ν ≤ √1.5 h_c in 3D and h_ν ≤ √2 h_c
-# where a parallel flow's h_c is Δx.
+# Euler's step is half the smaller of its viscous limit h_ν²/4ν and 2ν/U², which its instability with
+# central convection asks for: a mode of frequency ω grows by ω²dt/2 a unit time, and viscosity damps
+# it by at least νω²/U². It needs no convective limit h_c/U of its own, since the smaller of a h_ν²/ν
+# and bν/U² is at most their geometric mean √(ab) h_ν/U, whatever ν. With ab = 1/2 that is at most
+# h_c/U on every grid: h_ν ≤ h_c in 2D, h_ν ≤ √1.5 h_c in 3D and h_ν ≤ √2 h_c where a parallel flow's
+# h_c is Δx.
 stable_dt(g::Union{Grid, Grid3}, p::Params, ::Euler; safety = 0.5) = safety * min(hvisc2(g) / (4p.nu), 2p.nu / p.ulid^2)
-stable_dt(g::Union{Grid, Grid3}, p::Params, ::AB2; safety = 0.5) = safety * min(hvisc2(g) / (8p.nu), p.nu / p.ulid^2)
 
 # Schemes whose step does not depend on the convection scheme or on h_c ignore them.
 stable_dt(g::Union{Grid, Grid3}, p::Params, ts::TimeScheme, ::ConvectionScheme; hc = nothing, kw...) = stable_dt(g, p, ts; kw...)
 
+# AB2 is far less unstable on the imaginary axis than Euler: a mode of frequency ω grows by ω⁴dt³/4 a
+# unit time. In n dimensions viscosity damps it by at least νω²/(nU²), and central convection's ω is
+# at most 2U/h_c, so the mode is stable while dt³ ≤ ν h_c²/(nU⁴), and the viscous modes while
+# dt ≤ h_ν²/8ν. An upwind-biased scheme's eigenvalues lie at worst (first-order upwind) in the disc
+# reaching -4U/h_c, and the Laplacian adds -8ν/h_ν²; AB2 reaches -1, so dt (4U/h_c + 8ν/h_ν²) ≤ 1.
+# Blend, between the two, keeps both. These follow the exact limit of the linear problem at u = v = U
+# (the second to three digits, the first within 20%). On the impulsively started cavity (N = 32 to
+# 128, Re = 30 to 10⁴) AB2 stayed stable to 1.0 times them at worst, at Re ≤ 100, and to 2 to 4
+# times them at Re = 1000; the safety factor keeps a margin of 1.4 (studies/ab2_stability.jl). The step half the smaller of h_ν²/8ν and ν/U², which
+# earlier versions took, is as safe on the cavity and longer in places where viscosity and convection
+# limit a limiter's step alike, so the longer of the two is taken.
+const AB2_SAFETY = 0.7
+dimensions(::Grid) = 2
+dimensions(::Grid3) = 3
+ab2_convection(g, U, ν, hc) = cbrt(ν * hc^2 / (dimensions(g) * U^4))
+ab2_joint(g, p, hc) = 1 / (4abs(p.ulid) / hc + 8p.nu / hvisc2(g))
+ab2_limit(::Central, g, p, hc) = min(ab2_convection(g, p.ulid, p.nu, hc), hvisc2(g) / (8p.nu))
+ab2_limit(::Limiter, g, p, hc) = ab2_joint(g, p, hc)
+ab2_limit(::Blend, g, p, hc) = min(ab2_convection(g, p.ulid, p.nu, hc), ab2_joint(g, p, hc))
+stable_dt(g::Union{Grid, Grid3}, p::Params, ::AB2, cs::ConvectionScheme; safety = AB2_SAFETY, hc = hconv(g)) =
+    max(safety * ab2_limit(cs, g, p, hc), 0.5 * min(hvisc2(g) / (8p.nu), p.nu / p.ulid^2))
+stable_dt(g::Union{Grid, Grid3}, p::Params, ts::AB2; kw...) = stable_dt(g, p, ts, Central(); kw...)
+
 # A scalar's step (MAC2's stable_dt), p.nu being its diffusivity. Convected by a TVD limiter, a
-# scalar needs no diffusion to be stable with Euler or AB2, so its step drops their last limit,
-# which central convection needs: the limiter's upwind bias spreads the eigenvalues over a disc
-# reaching -2(|u|/Δx + |v|/Δy) (see RK3's below), inside Euler's stability region while
-# (|u|/Δx + |v|/Δy) dt <= 1 and AB2's while it is at most 1/2. The velocity's own step, which
-# keeps that last limit with ν > 0, holds it to 0.71 for Euler and 0.35 for AB2 on square cells.
+# scalar needs no diffusion to be stable with Euler either, so its step drops the last limit, which
+# central convection needs: the limiter's upwind bias spreads the eigenvalues over a disc reaching
+# -2(|u|/Δx + |v|/Δy), inside Euler's stability region while (|u|/Δx + |v|/Δy) dt <= 1. The velocity's
+# own step, which keeps that last limit with ν > 0, holds it to 0.71 on square cells.
 scalar_stable_dt(g::Grid, p::Params, ts::TimeScheme, cs::ConvectionScheme; kw...) = stable_dt(g, p, ts, cs; kw...)
-scalar_stable_dt(g::Grid, p::Params, ts::Union{Euler, AB2}, ::Limiter; kw...) = limiter_dt(g, p, ts; kw...)
+scalar_stable_dt(g::Grid, p::Params, ts::Euler, ::Limiter; kw...) = limiter_dt(g, p, ts; kw...)
 limiter_dt(g::Grid, p::Params, ::Euler; safety = 0.5, hc = hconv(g)) = safety * min(hc / abs(p.ulid), hvisc2(g) / (4p.nu))
-limiter_dt(g::Grid, p::Params, ::AB2; safety = 0.5, hc = hconv(g)) = safety * min(hc / abs(p.ulid), hvisc2(g) / (8p.nu))
 
 # RK3 is stable to |λ dt| = √3 on the imaginary axis and 2.51 on the negative real axis.
 # Central convection has |λ| <= |u| / Δx + |v| / Δy <= 2U / h_c and the Laplacian 8ν / h_ν².
@@ -97,11 +114,11 @@ cahn_hilliard_dt(ε, Mλ, ::AB2; safety = 0.2) = safety * ε^4 / (2Mλ)
 
 phase_convection_dt(g, U, κ, κn, ts::Union{RK3, RK3CN}, cs) = scalar_stable_dt(g, Params(U / κ, U, κ), ts, cs)
 phase_convection_dt(g, U, κ, κn, ts::Euler, ::Limiter) = limiter_dt(g, Params(U / κ, U, κ), ts)
-phase_convection_dt(g, U, κ, κn, ts::AB2, ::Limiter) = limiter_dt(g, Params(U / κ, U, κ), ts)
+phase_convection_dt(g, U, κ, κn, ts::AB2, cs::Limiter) = stable_dt(g, Params(U / κ, U, κ), ts, cs)
 phase_convection_dt(g, U, κ, κn, ts::Euler, ::ConvectionScheme; safety = 0.5) =
     min(limiter_dt(g, Params(U / κ, U, κ), ts), safety * 2κn / U^2)
-phase_convection_dt(g, U, κ, κn, ts::AB2, ::ConvectionScheme; safety = 0.5) =
-    min(limiter_dt(g, Params(U / κ, U, κ), ts), safety * κn / U^2)
+phase_convection_dt(g, U, κ, κn, ts::AB2, ::ConvectionScheme) =
+    min(0.5 * hconv(g) / U, AB2_SAFETY * min(hvisc2(g) / 8κ, ab2_convection(g, U, κn, hconv(g))))
 
 # A volume fraction's step (MAC2's stable_dt). Its advection takes half a step at a time and moves
 # the interface by at most half a cell in each at the velocity scale U, dt ≤ h/U (faster faces

@@ -49,9 +49,9 @@ end
 end
 
 @testset "a transient run ends exactly at tend" begin
-    dt0 = IncompressibleCFD.stable_dt(Grid(16), IncompressibleCFD.Params(Re = 100.0), AB2())     # 0.005
-    s = solve_cavity(N = 16, Re = 100.0, tend = 0.3712)                     # 74.24 default steps
-    @test s.t ≈ 0.3712 && s.dt <= dt0
+    dt0 = IncompressibleCFD.stable_dt(Grid(16), IncompressibleCFD.Params(Re = 100.0), AB2())     # 0.0189
+    s = solve_cavity(N = 16, Re = 100.0, tend = 20.24dt0)
+    @test s.t ≈ 20.24dt0 && s.iters == 21 && s.dt <= dt0
     s = solve_cavity(N = 16, Re = 100.0, tend = dt0 / 10)                   # shorter than one step
     @test s.iters == 1 && s.t ≈ dt0 / 10
     @test solve_cavity(N = 16, Re = 100.0, tend = 0.4, dt = 0.004).dt == 0.004   # whole number: dt kept

@@ -337,7 +337,8 @@ b = simulate(WithViscosity(LidDrivenCavity(Re = 1000.0), plastic), MAC2(64), RK3
 | `Carreau(; zero_shear = ν₀, infinite_shear = ν∞, time = λ, index = n)` | ν∞ + (ν₀ − ν∞)(1 + (λγ̇)²)^((n−1)/2) |
 
 `bounds = (νmin, νmax)` bound the viscosity a model gives, for the default step of the explicit
-schemes: without a finite νmax (and, for Euler and AB2, a positive νmin) they need `dt`.
+schemes: without a finite νmax (and, for Euler and for AB2 without a TVD limiter, a positive νmin)
+they need `dt`.
 `viscosity(pb)` stays the problem's own, the one in its Reynolds number. A model of your own
 subtypes `ViscosityModel`, is called as `model(x, y, t, γ̇)`, and gives its bounds by extending
 `IncompressibleCFD.viscosity_bounds(model)`. MAC2 takes the stress explicitly with Euler, AB2 and
@@ -1560,24 +1561,24 @@ The pressure solve is a direct cosine transform, so the cost of a run is set by 
 it takes. Each scheme has a default step (`stable_dt`); where it is not positive and finite, as
 for RK3-CN when the velocity scale is zero, `simulate` asks for `dt`. RK3-CN takes the viscous
 terms implicitly and its step is limited by the CFL condition alone, with safety factors measured
-on the cavity; one of its steps costs five (van Leer) to seven (central) AB2 steps. AB2's default
-is half its viscous limit h²/8ν at low Re, close to where it really goes unstable, but at
-Re = 1000 it is a conservative `dt = 5e-4`, at least 6 times (N = 128) to 48 times (N = 32) below
-the limit measured with van Leer. Wall time to a steady state at the default steps:
+on the cavity; one of its steps costs five (van Leer) to seven (central) AB2 steps. AB2's step is
+0.7 times the exact limit of the linear problem at |u| = |v| = U, or a bound just below it: with a
+limiter, dt (4U/h + 8ν/h²) ≤ 1, convection and viscosity together; with central convection
+dt ≤ h²/8ν and dt³ ≤ νh²/(2U⁴), since AB2's growth on the imaginary axis is of fourth order in the
+frequency. On the cavity (N = 32 to 128, Re = 30 to 10⁴) it keeps a margin of at least 1.4. Steps
+to a steady state at the default steps (residual 1e-6 at Re = 100, 1e-5 at Re = 1000):
 
-| Case | AB2 | RK3 | RK3-CN |
-|---|---|---|---|
-| Re = 100, central, N = 64 | 0.8 s | 1.3× faster | 2.0× faster |
-| Re = 100, central, N = 128 | 12.3 s | 1.2× faster | 3.9× faster |
-| Re = 1000, van Leer, N = 64 | 14.5 s | 3.7× faster | 4.2× faster |
-| Re = 1000, van Leer, N = 128 | 61.1 s | 1.8× faster | 2.1× faster |
+| Case | AB2: dt | steps | RK3-CN: dt | steps |
+|---|---|---|---|---|
+| Re = 100, central, N = 64 | 2.14e-3 | 10,306 | 2.03e-2 | 1,086 |
+| Re = 100, central, N = 128 | 5.34e-4 | 41,208 | 1.01e-2 | 2,169 |
+| Re = 1000, van Leer, N = 64 | 2.42e-3 | 30,460 | 1.08e-2 | 6,822 |
+| Re = 1000, van Leer, N = 128 | 1.09e-3 | 69,416 | 5.41e-3 | 13,961 |
 
-All three schemes reach the same steady solution. At Re = 100 the gain is real, and RK3-CN's
-grows with N because its step scales with h while AB2's and RK3's scale with h². At Re = 1000 it
-comes from AB2's cautious default: tuned by hand to about 1.5 times inside its measured limit,
-AB2 reaches the steady state two to three times faster than RK3-CN on these grids. That limit
-shrinks like h^1.5 and has no safe closed form, so at high Re RK3-CN's advantage is a safe step
-that needs no tuning, plus its accuracy in time.
+Both schemes reach the same steady solution (to 1.2e-7 on the centreline). At Re = 100 viscosity
+limits AB2, whose step scales with h², so RK3-CN's advantage grows with N: counting its steps' higher
+cost, its run costs about 1.4 times less on 64 × 64 cells and 2.7 times less on 128 × 128. At
+Re = 1000 AB2 takes about five steps to RK3-CN's one, so the two cost about the same.
 
 MAC4's pressure and viscous solves are direct too: fast diagonalization takes four N × N matrix
 products, which on four BLAS threads cost 1.1–1.2 times MAC2's cosine-transform solve at
@@ -1592,6 +1593,7 @@ The timings and stability margins come from the `studies` environment:
 ```bash
 julia --project=studies studies/time_schemes.jl    # wall time to steady state per time scheme
 julia --project=studies studies/rk3_stability.jl   # stability margin of the RK3 / RK3-CN steps, MAC2 and MAC4
+julia --project=studies studies/ab2_stability.jl   # stability margin of AB2's steps (central, limiters, blend, mac4 or cavity3d for one part)
 julia --project=studies studies/dgsem_stability.jl # stability margins of the DGSEM's default steps
 ```
 
