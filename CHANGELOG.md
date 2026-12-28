@@ -50,8 +50,8 @@ the release notes.
 - AB2's default step on MAC2 and MAC4 is far longer at high Reynolds numbers. It was half of ν/U²,
   a limit of Euler's; it now follows AB2's own linear stability limit, with a margin of at least 1.4
   on the cavity: at Re = 1000 with van Leer's limiter 5.1e-3 instead of 5e-4 on 32 × 32 cells and
-  1.1e-3 on 128 × 128, where a steady state takes 69,416 steps instead of some 150,000. It is
-  nowhere shorter than before. `studies/ab2_stability.jl` measures the margins.
+  1.1e-3 on 128 × 128, where a steady state takes 69,416 steps instead of some 150,000. The
+  velocity's is nowhere shorter than before. `studies/ab2_stability.jl` measures the margins.
 - MAC2's default step for Euler no longer lists a convective limit, which never acted: the viscous
   limit and the one in ν/U² always keep within it. No step of Euler's changes.
 - CI on a pull request takes about a quarter of an hour, where it took up to 54 minutes. The suite
