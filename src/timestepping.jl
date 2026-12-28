@@ -41,9 +41,35 @@
 # volume fraction every projection is settled, and none extrapolated: across its sharp interface
 # the split's error grew, the second rising bubble (densities 1000 and 1) rising at 0.34 rather than
 # 0.25 (mac/volume_of_fluid.jl).
+"""
+    Euler()
+
+Forward Euler with an incremental projection, first order in time.
+"""
 struct Euler <: TimeScheme end
+
+"""
+    AB2()
+
+Second-order Adams–Bashforth with an incremental projection, convection and diffusion explicit: the
+default scheme.
+"""
 struct AB2   <: TimeScheme end
+
+"""
+    RK3()
+
+A low-storage third-order Runge–Kutta scheme, convection and diffusion explicit, with a projection
+each substep.
+"""
 struct RK3   <: TimeScheme end      # low-storage RK3, convection and diffusion explicit
+
+"""
+    RK3CN()
+
+`RK3`'s convection with Crank–Nicolson diffusion, second order in time. The viscosity does not limit
+its step, which makes it the scheme for low Reynolds numbers and fine grids.
+"""
 struct RK3CN <: TimeScheme end      # low-storage RK3 convection, Crank–Nicolson diffusion
 
 uses_implicit_viscous(::TimeScheme) = false

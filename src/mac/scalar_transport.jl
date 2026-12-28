@@ -218,6 +218,13 @@ add_buoyancy!(F::Tuple, d::MAC2, ws::MACWorkspace, st::Fields, pb::Problem, t) =
 # first order in general, but second order where the scalar's normal second derivative vanishes:
 # along a no-slip wall at rest held at a uniform value, without a source, the equation leaves
 # ∂²c/∂n² = −∂²c/∂s² = 0. The ghosts must be up to date, as simulate leaves them.
+"""
+    wall_gradient(state, name, side)
+
+The derivative of the scalar `name` along the outward normal of `side` (`:south`, `:east`, `:north`
+or `:west`), as the diffusive flux through the side takes it: on MAC2 at the centre of each face
+along the side, on the DGSEM at the nodes along it.
+"""
 function wall_gradient(st::Fields, name::Symbol, side::Symbol)
     C, g = st.C[name], st.grid
     Nx, Ny, ax, ay = g.Nx, g.Ny, g.xaxis, g.yaxis

@@ -4,6 +4,14 @@
 # degree p at LGL nodes and the pressure of degree p - 1 at Gauss nodes (line.jl): types, mesh,
 # state, and the problem-data side of the Discretization interface (interface.jl). The 1D operators
 # are in line.jl, the 2D ones in operators.jl, and the transported scalars' in scalars.jl.
+"""
+    DGSEM(K, p; x = UniformSpacing(), y = UniformSpacing())
+    DGSEM(Kx, Ky, p; x, y)
+
+The nodal discontinuous Galerkin spectral element method on Kx × Ky elements (K × K), spaced
+along x and y as the `Spacing`s say, with the velocity of degree `p` and the pressure of degree
+p - 1. The velocity converges at order p + 1 on smooth flows.
+"""
 struct DGSEM <: Discretization
     Kx::Int                     # elements along x
     Ky::Int                     # and along y

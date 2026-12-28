@@ -6,9 +6,23 @@
 # functions of (s, t), s being the coordinate along the side: x on south and north, y on west and
 # east.
 
+"""
+    BoundaryCondition
+
+What the flow satisfies on one side of the domain: `NoSlip`, `FreeSlip`, `Periodic`, `Inflow` or
+`Outflow`. Their data are functions of `(s, t)`, `s` being the coordinate along the side: x on south
+and north, y on west and east.
+"""
 abstract type BoundaryCondition end
 
-# Wall: no normal velocity, and the tangential velocity of the wall, wall_velocity(s, t).
+"""
+    NoSlip()
+    NoSlip(u)
+    NoSlip((s, t) -> u)
+
+A wall: no normal velocity, and the wall's own velocity along itself, zero, a constant `u`, or a
+function of the coordinate `s` along the side and the time.
+"""
 struct NoSlip{F} <: BoundaryCondition
     wall_velocity::F
 end
@@ -16,21 +30,37 @@ at_rest(s, t) = 0.0
 NoSlip() = NoSlip(at_rest)
 NoSlip(u::Real) = NoSlip(let u_ = Float64(u); (s, t) -> u_; end)
 
-# Free-slip wall: no normal velocity and no shear, ∂u_t/∂n = 0.
+"""
+    FreeSlip()
+
+A wall without shear: no normal velocity, and no normal derivative of the tangential one.
+"""
 struct FreeSlip <: BoundaryCondition end
 
-# Periodic: the flow leaving through this side comes back through the opposite one, which must be
-# periodic too.
+"""
+    Periodic()
+
+What leaves through this side comes back through the opposite one, which must be periodic too. It is
+also the condition of a scalar where the flow is periodic.
+"""
 struct Periodic <: BoundaryCondition end
 
-# Inflow: the velocity on the side, velocity(s, t) = (u, v), both components (the normal one may
-# point out of the domain: this is any Dirichlet condition on the velocity).
+"""
+    Inflow((s, t) -> (u, v))
+
+Both components of the velocity on the side. The normal one may point out of the domain: this is any
+Dirichlet condition on the velocity.
+"""
 struct Inflow{F} <: BoundaryCondition
     velocity::F
 end
 
-# Outflow: no normal derivative of either velocity component, ∂u/∂n = 0, and p = 0, which fixes
-# the pressure's otherwise free constant.
+"""
+    Outflow()
+
+No normal derivative of either velocity component, and p = 0, which fixes the pressure's otherwise
+free constant.
+"""
 struct Outflow <: BoundaryCondition end
 
 const SIDES = (:south, :east, :north, :west)
@@ -86,5 +116,13 @@ end
 # are every problem's default and the only conditions a discretization imposes unless it extends
 # supports_boundary_conditions (interface.jl).
 cavity_walls(pb) = (south = NoSlip(), east = NoSlip(), north = NoSlip(LidSpeed(pb)), west = NoSlip())
+
+"""
+    IncompressibleCFD.boundary_conditions(pb)
+
+The condition on each side of the domain, a `NamedTuple` `(; south, east, north, west)` of
+`BoundaryCondition`s, and in 3D of `back` and `front` too. By default the walls of a lid-driven
+cavity, at rest but for the north one, which slides at `lid_speed(pb, t)`.
+"""
 boundary_conditions(pb::Problem) = cavity_walls(pb)
 has_cavity_walls(pb) = (b = boundary_conditions(pb); c = cavity_walls(pb); all(s -> b[s] == c[s], SIDES))

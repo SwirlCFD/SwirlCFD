@@ -11,6 +11,12 @@
 const GridEnds3 = NamedTuple{(:west, :east, :south, :north, :back, :front), <:NTuple{6, GridEnd}}
 const CLOSED3 = (west = Closed(), east = Closed(), south = Closed(), north = Closed(), back = Closed(), front = Closed())
 
+"""
+    Grid3(Nx, Ny, Nz, Lx = 1.0, Ly = 1.0, Lz = 1.0; x, y, z)
+
+The staggered grid of `MAC2` in 3D: Nx × Ny × Nz cells, all even, spaced along each direction as a
+`Spacing` says.
+"""
 struct Grid3{E, X<:Axis, Y<:Axis, Z<:Axis}
     Nx::Int
     Ny::Int
@@ -53,7 +59,12 @@ cell_centres(g::Grid3) = (x = [cell_at(g.xaxis, i) for i in 2:g.Nx+1], y = [cell
 cell_faces(g::Grid3) = (x = [face_at(g.xaxis, i) for i in 1:g.Nx+1], y = [face_at(g.yaxis, j) for j in 1:g.Ny+1],
                         z = [face_at(g.zaxis, k) for k in 1:g.Nz+1])
 
-# The state of MAC2 in 3D, and its grid.
+"""
+    Fields3
+
+The state of `MAC2` in 3D: the velocity `U`, `V`, `W` on the faces with one ghost layer, the
+pressure `P` at the cells' centres without ghosts, and the `grid`, a `Grid3`.
+"""
 struct Fields3{G<:Grid3}
     U::Array{Float64, 3}
     V::Array{Float64, 3}

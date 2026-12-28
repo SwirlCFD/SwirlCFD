@@ -8,10 +8,25 @@ order_of(e, ns) = [log(e[k-1] / e[k]) / log(ns[k] / ns[k-1]) for k in 2:length(n
 # A NamedTuple named like scalars(pb), holding f(name) for each scalar (empty without scalars).
 per_scalar(f, pb) = (names = keys(scalars(pb)); NamedTuple{names}(map(f, names)))
 
-# Max velocity and pressure errors for each n and the observed orders, at the steady state or, with
-# tend, at that time (with steps dt if given; keep them small enough for the spatial error to dominate).
-# The same for each transported scalar of the problem, by name: ec.name and order_c.name, and for a
-# turbulence model's fields: et.k and order_t.k for k-ε (empty without a turbulence model).
+"""
+    mms_convergence(make, ns; pb = ManufacturedSolution(), ts = RK3CN(), tol = 1e-10,
+                    maxit = 400_000, tend = nothing, dt = nothing)
+
+The largest errors of the velocity and the pressure against the exact solution of `pb` on the
+discretizations `make(n)`, for each `n` in `ns`, and the observed orders between them, at the steady
+state or, with `tend`, at that time.
+
+Returns a `NamedTuple` of the errors `eu` and `ep` with their orders `order_u` and `order_p`, and by
+name those of each scalar, `ec` and `order_c`, and of a turbulence model's fields, `et` and
+`order_t`.
+
+# Examples
+
+```julia
+mms_convergence(n -> MAC2(n), (16, 32, 64)).order_u        # about 2
+mms_convergence(K -> DGSEM(K, 3), (4, 8, 16)).order_u      # about 4
+```
+"""
 function mms_convergence(make, ns; pb = ManufacturedSolution(), ts = RK3CN(), tol = 1e-10, maxit = 400_000,
                          tend = nothing, dt = nothing)
     errs = map(ns) do n
@@ -31,11 +46,17 @@ function mms_convergence(make, ns; pb = ManufacturedSolution(), ts = RK3CN(), to
               ec, order_c = map(e -> order_of(e, ns), ec), et, order_t = map(e -> order_of(e, ns), et))
 end
 
-# Temporal order of a time scheme with the transient manufactured solution, whose forcing varies in
-# time: steps dt = T/n against a reference with T/nref on the same discretization, so the spatial
-# error cancels. By default the largest step is the scheme's stable_dt on that discretization. The
-# errors are those of the first velocity component, of the pressure in ep (simulate's, at T; the
-# runs' pressures have the same mean, whatever the step) and of each transported scalar in ec.
+"""
+    mms_temporal_order(d, ts; pb = ManufacturedSolution(transient = true), T = 0.5, ns = nothing,
+                       nref = nothing)
+
+The order in time of the scheme `ts` on the discretization `d`: the solutions at `T` in n steps, for
+each n in `ns`, against a reference in `nref` steps on the same discretization, so that the error in
+space cancels. By default the largest step is the scheme's own default one.
+
+Returns the errors `e` of the first velocity component and `ep` of the pressure with their orders
+`order` and `order_p`, and by name those of each scalar, `ec` and `order_c`.
+"""
 function mms_temporal_order(d::Discretization, ts::TimeScheme; pb = ManufacturedSolution(transient = true),
                             T = 0.5, ns = nothing, nref = nothing)
     if ns === nothing

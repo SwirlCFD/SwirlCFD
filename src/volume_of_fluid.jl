@@ -22,10 +22,16 @@
 # (advect_interface!, timestepping.jl), so the flow's terms take the fluids' density, viscosity and
 # curvature halfway through the step, staggered in time as Popinet staggers them.
 
-# A volume fraction: fluid 1 fills the region where shape(x, y) > 0 at first. The surface tension is
-# σ (zero by default) and, with `fluids`, the fluids have their own densities and viscosities, the
-# density following the smoothed c unless smoothing = false. The sides bcs are Neumann() (by
-# default), which the interface meets at right angles, or Periodic where the flow is.
+"""
+    VolumeOfFluid(; shape, tension = 0.0, fluids = nothing, bcs, smoothing = true)
+
+A volume fraction, a `Scalar` c that tells two immiscible fluids apart with a sharp interface: the
+fraction of each cell that fluid 1 fills, which the flow carries without diffusion. Fluid 1 fills
+the region where `shape(x, y) > 0` at first. The surface tension is `tension`, and with `fluids`, a
+`TwoFluids`, the fluids have their own densities and viscosities, the density following c smoothed
+over the cells around each cell unless `smoothing = false`. The sides `bcs` are `Neumann()` by
+default, which the interface meets at right angles, or `Periodic()` where the flow is.
+"""
 VolumeOfFluid(; shape, tension::Real = 0.0, fluids::Union{Nothing, TwoFluids} = nothing,
               bcs::NamedTuple = map(_ -> Neumann(), SIDE_NAMES), smoothing::Bool = true) =
     Scalar(; diffusivity = 0.0, bcs, initial = FluidShape(shape), volume_tracking = VolumeTracking(; tension, fluids, smoothing))
@@ -66,16 +72,21 @@ function validate_volume_of_fluid(pb, sc)
     return nothing
 end
 
-# The collapse of a water column (Martin & Moyce 1952, the plane case with n² = 2): in the tank
-# [0, L] × [0, H], no-slip all round, a column of water of width a and height 2a stands against the
-# west wall in air, both at rest at first, and falls under gravity. Lengths are in units of a and
-# times in units of √(a/g), so g = 1: Martin & Moyce's front Z = z/a is then x at the front,
-# against T = n t √(g/a) = √2 t, and the column's residual height H = η/(2a) against τ = t. The
-# water (c = 1) and the air have the densities and viscosities ρ and μ and the surface tension σ
-# (SI units, by default water's and air's at 20 °C), in a column a metres wide (by default 2¼
-# inches), under the gravity g; the problem's are those over ρ_water and the units, its viscosity
-# water's μ/ρ. With level_set = true the water is the conservative level set ψ = 1 (level_set.jl)
-# rather than the volume fraction c = 1.
+"""
+    DamBreak(; length = 5.0, height = 2.5, a = 0.05715, g = 9.81, ρ = (998.2, 1.204),
+             μ = (1.002e-3, 1.81e-5), σ = 0.0728, level_set = false)
+
+The collapse of a water column (Martin & Moyce 1952, the plane case with n² = 2): in the tank
+[0, L] × [0, H], no-slip all round, a column of water of width a and height 2a stands against the
+west wall in air, both at rest at first, and falls under gravity. Lengths are in units of a and
+times in units of √(a/g), so g = 1: Martin & Moyce's front Z = z/a is then x at the front, against
+T = n t √(g/a) = √2 t, and the column's residual height H = η/(2a) against τ = t. The water (c = 1)
+and the air have the densities and viscosities ρ and μ and the surface tension σ
+(SI units, by default water's and air's at 20 °C), in a column a metres wide (by default 2¼ inches),
+under the gravity g; the problem's are those over `ρ_water` and the units, its viscosity water's
+μ/ρ. With `level_set = true` the water is the conservative level set ψ = 1 rather than the volume
+fraction c = 1.
+"""
 struct DamBreak{S<:NamedTuple} <: Problem
     L::Float64
     H::Float64

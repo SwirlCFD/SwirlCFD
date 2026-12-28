@@ -15,6 +15,22 @@ abstract type AbstractMAC <: Discretization end
 # On a problem in 3D (problems3.jl) MAC2 covers the box with Nx x Ny x Nz cells (mac2_3d.jl):
 # MAC2(N) is N³ cells there, MAC2(Nx, Ny, Nz) any count, spaced along z as z says; MAC2(Nx, Ny)
 # leaves Nz = 0, for problems in 2D only.
+"""
+    MAC2(N; kw...)
+    MAC2(Nx, Ny; scheme = Central(), scalar_scheme = scheme, psolver = :fft,
+         x = UniformSpacing(), y = UniformSpacing(), z = UniformSpacing())
+    MAC2(Nx, Ny, Nz; kw...)
+
+Second-order finite volumes on a staggered (MAC) grid of Nx × Ny cells, both even, over the
+problem's domain, or of Nx × Ny × Nz cells for a problem in 3D (N along every direction with
+`MAC2(N)`).
+
+- `scheme` convects the velocity: `Central()`, `Blend(γ)` or a `Limiter` such as `VanLeer()`.
+- `scalar_scheme` convects the scalars.
+- `psolver` is `:fft`, a direct solve of the pressure by fast transforms, or `:cg`, conjugate
+  gradients, for walls and inflows on uniform cells only.
+- `x`, `y` and `z` space the cells: a `Spacing` each.
+"""
 struct MAC2{S<:ConvectionScheme, T<:ConvectionScheme, X<:Spacing, Y<:Spacing, Z<:Spacing} <: AbstractMAC
     Nx::Int                     # cells along x
     Ny::Int                     # cells along y

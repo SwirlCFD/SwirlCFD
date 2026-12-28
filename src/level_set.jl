@@ -13,12 +13,16 @@
 # at each step's start and end, as they advect a volume fraction (advect_interface!,
 # timestepping.jl).
 
-# A conservative level set: fluid 1 fills the region where shape(x, y) > 0 at first, shape being
-# the signed distance from the interface, or close to it there (Disk is). The surface tension is σ
-# (zero by default) and, with `fluids`, the fluids have their own densities and viscosities. The
-# sides bcs are Neumann() (by default), which the interface meets at right angles, or Periodic
-# where the flow is. The profile's ε is `width` cells (1 by default: with 0.5 the currents around a
-# drop at rest do not settle, examples/static_drop).
+"""
+    ConservativeLevelSet(; shape, tension = 0.0, fluids = nothing, bcs, width = 1.0)
+
+A conservative level set (Olsson & Kreiss 2005), a `Scalar` ψ that tells two immiscible fluids
+apart: the volume fraction of fluid 1 smoothed across the interface into the profile
+½(1 + tanh(d/(2ε))), d being the signed distance from the interface and ε `width` cells. Fluid 1
+fills the region where `shape(x, y) > 0` at first, `shape` being that distance, or close to it near
+the interface. `tension`, `fluids` and `bcs` are as for `VolumeOfFluid`. With a `width` of 0.5 the
+currents around a drop at rest do not settle.
+"""
 ConservativeLevelSet(; shape, tension::Real = 0.0, fluids::Union{Nothing, TwoFluids} = nothing,
                      bcs::NamedTuple = map(_ -> Neumann(), SIDE_NAMES), width::Real = 1.0) =
     Scalar(; diffusivity = 0.0, bcs, initial = FluidShape(shape), volume_tracking = VolumeTracking(; tension, fluids, method = LevelSet(; width)))

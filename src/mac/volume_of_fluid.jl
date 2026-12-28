@@ -506,10 +506,15 @@ surface_tension!(F, ws, st, pb, ::Nothing) = nothing
 surface_tension!(F, ws, st, pb, vt::VolumeTracking) =
     vt.tension > 0 ? add_surface_tension!(F[1], F[2], ws.vof, st.grid, has_variable_density(pb) ? ws.dens : nothing) : nothing
 
-# The segments of the interface of the volume fraction C (cell array with ghosts) on the grid g with
-# the scalar sides bcs, one for each cell that it crosses, as ((x₁, y₁), (x₂, y₂)) in the domain's
-# coordinates; a level set's 0.5-contour with method = LevelSet (mac/level_set.jl); or of the
-# state's volume fraction `name`, by default the problem's.
+"""
+    interface_segments(state, pb, name)
+    interface_segments(C, grid, bcs, method = PLIC())
+
+The interface of a volume fraction or a conservative level set as segments `((x₁, y₁), (x₂, y₂))` in
+the domain's coordinates: the line of each cell that the interface crosses, or a level set's
+0.5-contour. `name` is the problem's volume fraction by default; `C` is a cell array with ghosts and
+`bcs` its scalar conditions.
+"""
 function interface_segments(C::AbstractMatrix, g::Grid, bcs, ::PLIC = PLIC())
     check_vof_grid(g)
     C = copy(C)
@@ -529,8 +534,14 @@ interface_segments(st::Fields, pb::Problem, name::Symbol = volume_fraction_name(
     interface_segments(st.C[name], st.grid, scalars(pb)[name].bcs, scalars(pb)[name].volume_tracking.method)
 volume_fraction_name(pb) = first(n for (n, s) in pairs(scalars(pb)) if s.volume_tracking !== nothing)
 
-# The interface's curvature at the cells inside, NaN where it does not cross them, as above (a level
-# set's in its band).
+"""
+    interface_curvature(state, pb, name)
+    interface_curvature(C, grid, bcs, method = PLIC())
+
+The curvature of the interface of a volume fraction or a conservative level set at the centres of
+the cells, without ghosts, `NaN` in the cells away from the interface. The arguments are
+`interface_segments`'s.
+"""
 function interface_curvature(C::AbstractMatrix, g::Grid, bcs, ::PLIC = PLIC())
     check_vof_grid(g)
     C = copy(C)
@@ -552,6 +563,15 @@ interface_curvature(st::Fields, pb::Problem, name::Symbol = volume_fraction_name
 # method = LevelSet, a conservative level set (mac/level_set.jl), shape being the signed distance.
 # Returns the grid, the scalar sides, the method and the volume fractions at t = 0 and at tend, cell
 # arrays with ghosts.
+"""
+    advect_fraction(shape, ψ; tend, steps, domain = (1.0, 1.0), N = 64, Nx = N, Ny = N,
+                    periodic = false, method = PLIC())
+
+Carry a volume fraction alone, without a flow solver, with the velocity u = ∂ψ/∂y, v = -∂ψ/∂x of the
+stream function `ψ(x, y, t)`, in `steps` steps to the time `tend`. Fluid 1 fills the region where
+`shape(x, y) > 0` at first. Returns `(; grid, bcs, method, initial, final)`, the volume fractions at
+the start and at the end as cell arrays with ghosts.
+"""
 function advect_fraction(shape, ψ; domain = (1.0, 1.0), N::Integer = 64, Nx::Integer = N, Ny::Integer = N,
                          tend::Real, steps::Integer, periodic::Bool = false, method::Union{PLIC, LevelSet} = PLIC())
     isfinite(tend) && tend > 0 && steps >= 1 ||

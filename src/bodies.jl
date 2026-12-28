@@ -5,10 +5,21 @@
 # surface's velocity: a body at rest or turning about a fixed axis, whose surface the fluid sticks
 # to. A discretization that supports them (MAC2, mac/bodies.jl) holds the flow at the surface by
 # forces near it, which body_force reports.
+"""
+    ImmersedBody
+
+A solid of any shape that the grid's lines need not follow, at rest or turning about a fixed axis,
+such as a `Cylinder`. `bodies(pb)` lists a problem's; MAC2 holds the flow at their surfaces by
+forces next to them, which `body_force` reports.
+"""
 abstract type ImmersedBody end
 
-# A circular cylinder (a disk in the plane) of the given centre and radius, its surface turning
-# counterclockwise at the angular velocity `rotation` about its centre (0 by default: at rest).
+"""
+    Cylinder(center, radius; rotation = 0.0)
+
+A circular cylinder (a disk in the plane) of the given centre and radius, its surface turning
+counterclockwise at the angular velocity `rotation` about its centre (0 by default: at rest).
+"""
 struct Cylinder <: ImmersedBody
     center::NTuple{2, Float64}
     radius::Float64
@@ -34,10 +45,20 @@ function closest_point(b::Cylinder, x, y)
 end
 surface_velocity(b::Cylinder, x, y, t) = (-b.rotation * (y - b.center[2]), b.rotation * (x - b.center[1]))
 
+"""
+    bodies(pb)
+
+The immersed bodies of a problem, a tuple of `ImmersedBody`s. None by default; `WithBodies` adds
+some to any problem.
+"""
 bodies(::Problem) = ()
 has_bodies(pb) = !isempty(bodies(pb))
 
-# The problem pb with the bodies it has and those given.
+"""
+    WithBodies(pb, bodies...)
+
+The problem `pb` with the immersed bodies it has and those given.
+"""
 struct WithBodies{P<:Problem, B<:Tuple} <: Problem
     pb::P
     bodies::B
@@ -57,14 +78,18 @@ forcing(w::WithBodies, x, y, t) = forcing(w.pb, x, y, t)
 initial_velocity(w::WithBodies, x, y) = initial_velocity(w.pb, x, y)
 exact_solution(w::WithBodies, x, y, t) = exact_solution(w.pb, x, y, t)
 
-# Schäfer & Turek's (1996) flow around a cylinder in a channel, as FEATFLOW's benchmark pages set it
-# up: the channel [0, 2.2] × [0, 0.41] between walls at rest, a cylinder of diameter D = 0.1 at
-# (0.2, 0.2), a little below the centreline, and a fluid of kinematic viscosity 10⁻³ (density 1)
-# entering through x = 0 with the parabola u = 4U y(0.41 - y)/0.41², v = 0, and leaving through an
-# outflow at x = 2.2. Re = ŪD/ν, Ū = 2U/3 being the mean inflow velocity. Case 1 (their 2D-1):
-# U = 0.3, Re = 20, a steady flow. Case 2 (2D-2): U = 1.5, Re = 100, vortices shed periodically.
-# Case 3 (2D-3): U = 1.5 sin(πt/8) over 0 ≤ t ≤ 8, Re rising to 100 at t = 4 and back to 0. The flow
-# starts at rest.
+"""
+    CylinderInChannel(; case = 1)
+
+Schäfer & Turek's (1996) flow around a cylinder in a channel, as FEATFLOW's benchmark pages set it
+up: the channel [0, 2.2] × [0, 0.41] between walls at rest, a cylinder of diameter D = 0.1 at
+(0.2, 0.2), a little below the centreline, and a fluid of kinematic viscosity 10⁻³ (density 1)
+entering through x = 0 with the parabola u = 4U y(0.41 - y)/0.41², v = 0, and leaving through an
+outflow at x = 2.2. Re = ŪD/ν, Ū = 2U/3 being the mean inflow velocity. Case 1 (their 2D-1):
+U = 0.3, Re = 20, a steady flow. Case 2 (2D-2): U = 1.5, Re = 100, vortices shed periodically. Case
+3 (2D-3): U = 1.5 sin(πt/8) over 0 ≤ t ≤ 8, Re rising to 100 at t = 4 and back to 0. The flow starts
+at rest.
+"""
 struct CylinderInChannel <: Problem
     case::Int
     U::Float64

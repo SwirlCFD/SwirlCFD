@@ -21,14 +21,27 @@
 abstract type AbstractKOmega <: TurbulenceModel end
 field_names(::AbstractKOmega) = (:k, :ω)
 
-# Wilcox's (2006) k-ω model as NASA's Turbulence Modeling Resource (TMR) gives it (Wilcox2006):
-#   ∂k/∂t + ∇·(u k) = P - β* k ω + ∇·[(ν + σk k/ω) ∇k],
-#   ∂ω/∂t + ∇·(u ω) = γ (ω/k) P - β ω² + (σd/ω) ∇k·∇ω + ∇·[(ν + σω k/ω) ∇ω],
-# with ν_t = k/ω̂, the stress limiter ω̂ = max(ω, Clim √(γ̇²/β*)), P = ν_t γ̇², and σd = σd0 where
-# ∇k·∇ω > 0, zero elsewhere. In two dimensions β = β0 (Wilcox's fβ is 1). The constants are
-# β* = 0.09, β0 = 0.0708, γ = 13/25, σk = 3/5, σω = 1/2, σd0 = 1/8 and Clim = 7/8. With
-# production_limiter, k's production is min(P, 20β* ω k), TMR's Wilcox2006-klim (ω's is not
-# limited), which TMR finds makes very little difference.
+"""
+    KOmega(; βstar = 0.09, β0 = 0.0708, γ = 13 / 25, σk = 0.6, σω = 0.5, σd0 = 0.125, Clim = 7 / 8,
+           production_limiter = false, wall_treatment = true, scheme = VanLeer(), bcs = nothing,
+           initial = nothing, sources = nothing, exact = nothing)
+
+Wilcox's (2006) k-ω model as NASA's Turbulence Modeling Resource (TMR) gives it (Wilcox2006):
+
+```
+∂k/∂t + ∇·(u k) = P - β* k ω + ∇·[(ν + σk k/ω) ∇k],
+∂ω/∂t + ∇·(u ω) = γ (ω/k) P - β ω² + (σd/ω) ∇k·∇ω + ∇·[(ν + σω k/ω) ∇ω],
+```
+
+with `ν_t` = k/ω̂, the stress limiter `ω̂ = max(ω, Clim √(γ̇²/β*))`, P = `ν_t` γ̇², and σd = σd0
+where ∇k·∇ω > 0, zero elsewhere. In two dimensions β = β0 (Wilcox's fβ is 1). The constants are
+`β* = 0.09`, β0 = 0.0708, γ = 13/25, σk = 3/5, σω = 1/2, σd0 = 1/8 and Clim = 7/8. With
+`production_limiter`, k's production is `min(P, 20β* ω k)`, TMR's Wilcox2006-klim
+(ω's is not limited), which TMR finds makes very little difference.
+
+`wall_treatment` sets ω in the cells next to a no-slip wall. `scheme`, `bcs`, `initial`, `sources`
+and `exact` are as for `KEpsilon`, for the fields k and ω.
+"""
 struct KOmega{S, B, I, Q, X} <: AbstractKOmega
     βstar::Float64
     β0::Float64
@@ -57,25 +70,43 @@ function KOmega(; βstar::Real = 0.09, β0::Real = 0.0708, γ::Real = 13 / 25, �
                   production_limiter, wall_treatment, scheme, bcs, initial, sources, exact)
 end
 
-# Menter's (1994) shear-stress transport (SST) model as TMR gives it (SST): Wilcox's (1988) k-ω
-# model near walls, blended into the k-ε model written for ω away from them,
-#   ∂k/∂t + ∇·(u k) = P_k - β* k ω + ∇·[(ν + σk ν_t) ∇k],
-#   ∂ω/∂t + ∇·(u ω) = (γ/ν_t) P - β ω² + ∇·[(ν + σω ν_t) ∇ω] + 2 (1 - F1) (σω2/ω) ∇k·∇ω,
-# with ν_t = a1 k/max(a1 ω, Ω F2), Ω the vorticity's magnitude, P = ν_t γ̇², and with
-# production_limiter (the default, as TMR recommends) P_k = min(P, 20β* ω k), else P. Each of σk,
-# σω, β and γ blends its value near walls (set 1) with its value away from them (set 2),
-# φ = F1 φ1 + (1 - F1) φ2, through
-#   F1 = tanh(arg1⁴),  arg1 = min(max(√k/(β* ω d), 500ν/(d² ω)), 4σω2 k/(CD d²)),
-#   CD = max(2σω2 ∇k·∇ω/ω, 10⁻²⁰),  F2 = tanh(arg2²),  arg2 = max(2√k/(β* ω d), 500ν/(d² ω)),
-# d being the distance to the nearest wall; away from every wall (d = ∞) both vanish. The constants
-# are σk1 = 0.85, σω1 = 0.5, β1 = 0.075, σk2 = 1, σω2 = 0.856, β2 = 0.0828, β* = 0.09, κ = 0.41 and
-# a1 = 0.31, and γi = βi/β* - σωi κ²/√β*.
-#
-# limiter = :strain limits ν_t by the strain rate γ̇ in place of Ω, a1 k/max(a1 ω, γ̇ F2), as Menter,
-# Kuntz & Langtry's (2003) SST does, whose other changes the model leaves out. The two agree in a
-# parallel shear flow. Where the vorticity passes through zero in a fluid still strained, as in the
-# core behind an inflow, the ν_t limited by Ω rises to a sharp peak about that line, and a flow
-# whose turbulence is weak for its shear may then never settle; γ̇ does not vanish there.
+"""
+    KOmegaSST(; σk1 = 0.85, σω1 = 0.5, β1 = 0.075, σk2 = 1.0, σω2 = 0.856, β2 = 0.0828, βstar = 0.09,
+              κ = 0.41, a1 = 0.31, production_limiter = true, limiter = :vorticity,
+              wall_treatment = true, scheme = VanLeer(), bcs = nothing, initial = nothing,
+              sources = nothing, exact = nothing)
+
+Menter's (1994) shear-stress transport (SST) model as TMR gives it (SST): Wilcox's (1988) k-ω model
+near walls, blended into the k-ε model written for ω away from them,
+
+```
+∂k/∂t + ∇·(u k) = P_k - β* k ω + ∇·[(ν + σk ν_t) ∇k],
+∂ω/∂t + ∇·(u ω) = (γ/ν_t) P - β ω² + ∇·[(ν + σω ν_t) ∇ω] + 2 (1 - F1) (σω2/ω) ∇k·∇ω,
+```
+
+with `ν_t` = a1 k/max(a1 ω, Ω F2), Ω the vorticity's magnitude, P = `ν_t` γ̇², and with
+`production_limiter` (the default, as TMR recommends) `P_k = min(P, 20β* ω k)`, else P. Each of σk,
+σω, β and γ blends its value near walls (set 1) with its value away from them (set 2), φ = F1
+φ1 + (1 - F1) φ2, through
+
+```
+F1 = tanh(arg1⁴),  arg1 = min(max(√k/(β* ω d), 500ν/(d² ω)), 4σω2 k/(CD d²)),
+CD = max(2σω2 ∇k·∇ω/ω, 10⁻²⁰),  F2 = tanh(arg2²),  arg2 = max(2√k/(β* ω d), 500ν/(d² ω)),
+```
+
+d being the distance to the nearest wall; away from every wall (d = ∞) both vanish. The constants
+are σk1 = 0.85, σω1 = 0.5, β1 = 0.075, σk2 = 1, σω2 = 0.856, β2 = 0.0828, `β* = 0.09`, κ = 0.41 and
+a1 = 0.31, and `γi = βi/β* - σωi κ²/√β*`.
+
+`limiter = :strain` limits `ν_t` by the strain rate γ̇ in place of Ω, a1 k/max(a1 ω, γ̇ F2), as
+Menter, Kuntz & Langtry's (2003) SST does, whose other changes the model leaves out. The two agree
+in a parallel shear flow. Where the vorticity passes through zero in a fluid still strained, as in
+the core behind an inflow, the `ν_t` limited by Ω rises to a sharp peak about that line, and a flow
+whose turbulence is weak for its shear may then never settle; γ̇ does not vanish there.
+
+`wall_treatment` sets ω in the cells next to a no-slip wall. `scheme`, `bcs`, `initial`, `sources`
+and `exact` are as for `KEpsilon`, for the fields k and ω.
+"""
 struct KOmegaSST{S, B, I, Q, X} <: AbstractKOmega
     βstar::Float64
     κ::Float64

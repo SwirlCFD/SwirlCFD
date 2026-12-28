@@ -1,8 +1,24 @@
+"""
+    ConvectionScheme
+
+How `MAC2` interpolates what the flow carries to the faces of the cells: `Central`, `Blend` or a
+`Limiter`.
+"""
 abstract type ConvectionScheme end
 
+"""
+    Central()
+
+Central differences: second order, and conserving kinetic energy, but oscillating where a layer is
+thinner than the cells resolve.
+"""
 struct Central <: ConvectionScheme end
 
-# γ = 0: central, γ = 1: first-order upwind (donor cell). Intermediate: Hirt-Cook blend.
+"""
+    Blend(γ)
+
+A fixed blend of central differences (γ = 0) and first-order upwind ones (γ = 1).
+"""
 struct Blend <: ConvectionScheme
     γ::Float64
     function Blend(γ)
@@ -65,11 +81,49 @@ end
 # sharp layers. Unlike central differencing it stays non-oscillatory at high
 # cell-Reynolds-number |u|h/ν, so the cavity can be driven to Re ≫ 100.
 
+"""
+    Limiter <: ConvectionScheme
+
+A flux-limited (TVD) scheme, second order where the solution is smooth and free of oscillations at
+sharp layers: `VanLeer`, `Koren`, `Minmod`, `Superbee` or `MC`.
+"""
 abstract type Limiter <: ConvectionScheme end
+
+"""
+    VanLeer()
+
+Van Leer's limiter, ψ(r) = (r + |r|)/(1 + |r|) for the ratio r of the slopes.
+"""
 struct VanLeer  <: Limiter end
+
+"""
+    Koren()
+
+Koren's limiter, ψ(r) = max(0, min(2r, (1 + 2r)/3, 2)) for the ratio r of the slopes.
+"""
 struct Koren    <: Limiter end
+
+"""
+    Minmod()
+
+The minmod limiter, ψ(r) = max(0, min(1, r)) for the ratio r of the slopes: the most diffusive of
+the five.
+"""
 struct Minmod   <: Limiter end
+
+"""
+    Superbee()
+
+The superbee limiter, ψ(r) = max(0, min(2r, 1), min(r, 2)) for the ratio r of the slopes: the least
+diffusive of the five.
+"""
 struct Superbee <: Limiter end
+
+"""
+    MC()
+
+The monotonized central limiter, ψ(r) = max(0, min(2r, (1 + r)/2, 2)) for the ratio r of the slopes.
+"""
 struct MC       <: Limiter end   # monotonized central
 
 # ψ(r): slope limiter of the upwind-to-local gradient ratio r. Each gives ψ(r)=0

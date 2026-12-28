@@ -101,8 +101,11 @@ function capillary_force!(Fu, Fv, C, ph, g::Grid, bcs, ch::CahnHilliard, t, dens
 end
 capillary_force!(Fu, Fv, C, ph, g::Grid, bcs, ::Nothing, t, dens, U, V) = nothing
 
-# The chemical potential of the phase field `name` at the cells (without ghosts), from the state's φ,
-# whose ghosts must be up to date, as simulate leaves them.
+"""
+    chemical_potential(state, pb, name)
+
+The chemical potential of the phase field `name` at the centres of the cells, without ghosts.
+"""
 function chemical_potential(st::Fields, pb::Problem, name::Symbol)
     s = scalars(pb)[name]
     s.cahn_hilliard === nothing && throw(ArgumentError("scalar $name is not a phase field"))

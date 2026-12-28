@@ -6,6 +6,13 @@
 # filter width is the cube root of the cell's volume, Δ = (ΔxΔyΔz)^(1/3). The dynamic model takes its
 # coefficient from the resolved field around each cell (mac/stress3.jl). Their bounds on ν are not
 # known, (0, Inf), so the explicit time schemes need dt; RK3CN's default step is convective.
+"""
+    LESModel <: ViscosityModel
+
+An eddy viscosity of large-eddy simulation, for problems in 3D on `MAC2`: `Smagorinsky`, `WALE`,
+`Vreman` or `DynamicSmagorinsky`. `WithViscosity(pb, model)` gives a problem one. The explicit time
+schemes need `dt` with it.
+"""
 abstract type LESModel <: ViscosityModel end
 
 filter_width(h) = cbrt(h[1] * h[2] * h[3])
@@ -24,12 +31,16 @@ function check_constant(name, c)
     return Float64(c)
 end
 
-# Smagorinsky's model: ν_t = (C_s Δ)² |S|, |S| = √(2 S:S), C_s = 0.18 by default, the value for
-# isotropic turbulence of Ducros, Nicoud & Poinsot (1998) and of Bouffanais, Deville & Leriche
-# (2007), who took it for the lid-driven cube at Re = 12 000 (Vreman (2004) gives 0.17). Near a wall
-# it does not vanish, and too much eddy viscosity there can relaminarize a wall-bounded flow;
-# `damping`, a function f(x, y, z) between 0 and 1, then multiplies C_s Δ at each cell's centre (a
-# van Driest damping, say, which needs the distance to the walls in wall units).
+"""
+    Smagorinsky(; constant = 0.18, damping = nothing)
+
+Smagorinsky's model: `ν_t` = (`C_s` Δ)² |S|, |S| = √(2 S:S), `C_s` = 0.18 by default, the value for
+isotropic turbulence of Ducros, Nicoud & Poinsot (1998) and of Bouffanais, Deville & Leriche (2007),
+who took it for the lid-driven cube at Re = 12 000 (Vreman (2004) gives 0.17). Near a wall it does
+not vanish, and too much eddy viscosity there can relaminarize a wall-bounded flow; `damping`, a
+function f(x, y, z) between 0 and 1, then multiplies `C_s` Δ at each cell's centre
+(a van Driest damping, say, which needs the distance to the walls in wall units).
+"""
 struct Smagorinsky{F} <: LESModel
     constant::Float64
     damping::F
@@ -39,12 +50,20 @@ damping_factor(::Nothing, x) = 1.0
 damping_factor(f, x) = f(x...)
 eddy_viscosity(m::Smagorinsky, G, h, x) = (m.constant * damping_factor(m.damping, x) * filter_width(h))^2 * sqrt(2 * strain_squared(G))
 
-# The wall-adapting local eddy viscosity (WALE) of Ducros, Nicoud & Poinsot (1998):
-#   ν_t = (C_w Δ)² (S^d:S^d)^(3/2) / ((S:S)^(5/2) + (S^d:S^d)^(5/4)),
-# S^d = (g² + g²ᵀ)/2 - tr(g²) I/3 being the traceless symmetric part of the square g² = G G of the
-# velocity gradient. It vanishes in a pure shear, and near a wall ν_t grows as the cube of the
-# distance to it, without damping. By their estimate C_w² ≈ 10.6 C_s², so C_w = 0.586 by default,
-# from C_s = 0.18.
+"""
+    WALE(; constant = sqrt(10.6) * 0.18)
+
+The wall-adapting local eddy viscosity (WALE) of Ducros, Nicoud & Poinsot (1998):
+
+```
+ν_t = (C_w Δ)² (S^d:S^d)^(3/2) / ((S:S)^(5/2) + (S^d:S^d)^(5/4)),
+```
+
+S^d = (g² + g²ᵀ)/2 - tr(g²) I/3 being the traceless symmetric part of the square g² = G G of the
+velocity gradient. It vanishes in a pure shear, and near a wall `ν_t` grows as the cube of the
+distance to it, without damping. By their estimate `C_w²` ≈ 10.6 `C_s²`, so `C_w` = 0.586 by
+default, from `C_s` = 0.18.
+"""
 struct WALE <: LESModel
     constant::Float64
 end
@@ -60,10 +79,20 @@ function eddy_viscosity(m::WALE, G, h, x)
     return den > 0 ? (m.constant * filter_width(h))^2 * SdSd^1.5 / den : 0.0
 end
 
-# Vreman's model (Vreman 2004): ν_t = c √(B_β / (α_ij α_ij)), α_ij = ∂u_j/∂x_i, β_ij = Δ_m² α_mi α_mj
-# with Δ_m the cell's width along direction m, and B_β = β11β22 - β12² + β11β33 - β13² + β22β33 - β23²;
-# zero where the gradient is. c ≈ 2.5 C_s², and Vreman takes c = 0.07, from C_s = 0.17, for a mixing
-# layer and a channel flow alike. It vanishes in a pure shear and at a wall, without damping.
+"""
+    Vreman(; constant = 0.07)
+
+Vreman's (2004) model:
+
+```
+ν_t = c √(B_β / (α_ij α_ij)),  α_ij = ∂u_j/∂x_i,  β_ij = Δ_m² α_mi α_mj,
+B_β = β11β22 - β12² + β11β33 - β13² + β22β33 - β23²,
+```
+
+`Δ_m` being the cell's width along direction m; zero where the gradient is. c ≈ 2.5 `C_s²`, and
+Vreman takes c = 0.07, from `C_s` = 0.17, for a mixing layer and a channel flow alike. It vanishes
+in a pure shear and at a wall, without damping.
+"""
 struct Vreman <: LESModel
     constant::Float64
 end
@@ -81,14 +110,22 @@ function eddy_viscosity(m::Vreman, G, h, x)
     return B > 0 ? m.constant * sqrt(B / aa) : 0.0
 end
 
-# The dynamic Smagorinsky model: ν_t = C Δ² |S| with the coefficient C = C_s² taken from the resolved
-# field, as Bouffanais, Deville & Leriche (2007) write it, from the grid's filter and a test filter
-# twice as wide, Δ̂ = 2Δ:
-#   C = (M:L^d) / (M:M),  L = \hat{u u} - û û,  M = 2 \hat{Δ²|S|S} - 2Δ̂² |Ŝ| Ŝ,
-# the hat being the test filter (mac/stress3.jl) and L^d the traceless part of L. Locally C can be
-# negative or large, so it is clipped to [0, max_coefficient], 0.18² by default as theirs is.
-# `average` names the directions in which the flow is homogeneous, (:x, :z) in a channel along x,
-# say; then M:L^d and M:M are first averaged over them, which steadies C.
+"""
+    DynamicSmagorinsky(; average = (), max_coefficient = 0.18^2)
+
+The dynamic Smagorinsky model: `ν_t` = C Δ² |S| with the coefficient C = `C_s²` taken from the
+resolved field, as Bouffanais, Deville & Leriche (2007) write it, from the grid's filter and a test
+filter twice as wide, Δ̂ = 2Δ:
+
+```
+C = (M:L^d) / (M:M),  L = hat(u u) - û û,  M = 2 hat(Δ²|S|S) - 2Δ̂² |Ŝ| Ŝ,
+```
+
+the hat being the test filter and L^d the traceless part of L. Locally C can be negative or large,
+so it is clipped to `[0, max_coefficient]`, 0.18² by default as theirs is. `average` names the
+directions in which the flow is homogeneous, (:x, :z) in a channel along x, say; then M:L^d and M:M
+are first averaged over them, which steadies C.
+"""
 struct DynamicSmagorinsky <: LESModel
     averaged::NTuple{3, Bool}
     max_coefficient::Float64
