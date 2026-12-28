@@ -43,6 +43,8 @@ the release notes.
   changelog (`docs/make.jl`), and published by the Docs workflow from master and for each release.
 - Every exported name has a docstring, and so do the functions that a problem of one's own extends.
 - The tests run Aqua.jl's checks of the package and look for exported names without a docstring.
+- The package has a licence, MIT. It does not cover the reference data that the examples compare
+  with.
 
 ### Changed
 
