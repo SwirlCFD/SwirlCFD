@@ -141,6 +141,28 @@ end
     @test simulate(pb, MAC2(8), RK3(); maxit = 1, dt = 1e-3).iters == 1
 end
 
+# The channel's flow is parallel to its walls, so its default step follows the cells' widths along
+# it, up to half its height, however fine the cells across.
+@testset "the turbulent channel's default step" begin
+    channel(L) = TurbulentChannel(Re_τ = 1000.0, L = L, model = LaunderSharmaKEpsilon())
+    dt(pb, d, ts = RK3CN()) = ICFD.stable_dt(d, pb, ts)
+    U, fine = ICFD.velocity_scale(channel(1.0)), ClusteredSpacing(2.5)
+    @test ICFD.is_parallel(channel(1.0)) && !ICFD.is_parallel(LidDrivenCavity()) && !ICFD.is_parallel(TurbulentBackwardStep())
+    for (scheme, safety) in ((Central(), 1.5), (VanLeer(), 0.8))                  # as on square cells of 1/4
+        @test dt(channel(1.0), MAC2(4, 64; y = fine, scheme)) ≈ safety * sqrt(3) * 0.25 / 2U
+        @test dt(channel(1.0), MAC2(4, 64; y = fine, scheme)) == dt(channel(1.0), MAC2(4, 16; scheme))
+    end
+    @test dt(channel(4.0), MAC2(4, 64; y = fine)) == dt(channel(64.0), MAC2(4, 64; y = fine)) ≈ 1.5 * sqrt(3) / 2U
+    # a passive scalar leaves the flow parallel; what may push it across does not
+    sides = scalar_sides(Dirichlet(0.0), Periodic(), Dirichlet(1.0), Periodic())
+    with(; kw...) = WithScalars(channel(1.0), (; T = Scalar(; diffusivity = 1e-3, bcs = sides, kw...)))
+    d = MAC2(4, 64; y = fine)
+    @test ICFD.is_parallel(with()) && dt(with(), d) == dt(channel(1.0), d)
+    pushed = with(buoyancy = Buoyancy(expansion = 1.0, gravity = (0.0, -1.0)))
+    block = WithSolids(PoiseuilleFlow(periodic = false), SolidBlock((0.5, 1.0), (0.25, 0.5)))
+    @test !ICFD.is_parallel(pushed) && dt(pushed, d) < dt(channel(1.0), d) / 50 && !ICFD.is_parallel(block)
+end
+
 # The turbulence's sources need short substeps while it builds up, however long the cells: on longer
 # ones it died away at L = 16, k falling below 1e-3 by t = 40, and the flow went laminar.
 @testset "the turbulence survives in a long channel" begin

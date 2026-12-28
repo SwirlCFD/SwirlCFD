@@ -258,6 +258,7 @@ channel_bulk(Re_τ) = log(Re_τ) / 0.41 + 5.2 - 1 / 0.41
 velocity_scale(pb::TurbulentChannel) = channel_bulk(pb.Re_τ)
 boundary_conditions(::TurbulentChannel) = (south = NoSlip(), east = Periodic(), north = NoSlip(), west = Periodic())
 has_cavity_walls(::TurbulentChannel) = false
+is_parallel(::TurbulentChannel) = true
 lid_speed(::TurbulentChannel, t) = 0.0
 has_forcing(::TurbulentChannel) = true
 forcing(::TurbulentChannel, x, y, t) = (1.0, 0.0)

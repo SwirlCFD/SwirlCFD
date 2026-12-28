@@ -223,6 +223,10 @@ for f in (:domain, :viscosity, :velocity_scale, :boundary_conditions, :has_forci
           :has_exact_solution, :ramp_time, :has_cavity_walls, :solids, :bodies, :wall_distance)
     @eval $f(w::WithScalars) = $f(w.pb)
 end
+# Passive scalars leave a parallel flow parallel; one with a buoyancy, a phase field or a volume
+# fraction may push it across.
+is_parallel(w::WithScalars) = is_parallel(w.pb) &&
+    all(map(s -> s.buoyancy === nothing && s.cahn_hilliard === nothing && s.volume_tracking === nothing, values(w.scalars)))
 # The wrapped problem's density and viscosity, or those of a phase field's TwoFluids among sc.
 density_model(w::WithScalars) = either_model(density_model(w.pb), phase_density(w.scalars))
 viscosity_model(w::WithScalars) = either_model(viscosity_model(w.pb), phase_viscosity(w.scalars))

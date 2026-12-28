@@ -13,6 +13,10 @@ initial_velocity(::Problem, x, y) = (0.0, 0.0)
 has_exact_solution(::Problem) = false
 exact_solution(::Problem, x, y, t) = nothing
 check_exact(pb) = has_exact_solution(pb) || error("$(nameof(typeof(pb))) has no exact solution")
+# Whether the flow is parallel to x at all times, v = 0, as in a channel uniform along x: MAC2's
+# default step then follows the cells' widths along x only, not those across the flow. A wrapper is
+# not parallel unless it says so, since what it adds may push the flow across.
+is_parallel(::Problem) = false
 ramp_time(::Problem) = 0.0                      # a steady run does not stop before this time
 
 # Lid-driven cavity [0, Lx] x [0, Ly], the unit square by default: the lid moves at ulid, ramped up
