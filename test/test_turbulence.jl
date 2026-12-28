@@ -141,6 +141,16 @@ end
     @test simulate(pb, MAC2(8), RK3(); maxit = 1, dt = 1e-3).iters == 1
 end
 
+# The turbulence's sources need short substeps while it builds up, however long the cells: on longer
+# ones it died away at L = 16, k falling below 1e-3 by t = 40, and the flow went laminar.
+@testset "the turbulence survives in a long channel" begin
+    run1(L) = simulate(TurbulentChannel(Re_τ = 587.0, L = L, model = LaunderSharmaKEpsilon()),
+                       MAC2(4, 256; y = ClusteredSpacing(2.5)), RK3CN(); dt = 0.05, tend = 40.0)
+    short, long = run1(4.0), run1(16.0)
+    @test maximum(long.state.T.k) ≈ maximum(short.state.T.k) rtol = 0.02            # 1.542 and 1.541
+    @test maximum(long.state.T.k) > 1
+end
+
 # The momentum's viscosity is ν + ν_t at the cells, the mean of four cells at a node, and the wall's
 # from the log law at a wall node, whose shear stress wall_shear_stress gives.
 @testset "MAC2's viscosity and wall stress with the k-ε model" begin

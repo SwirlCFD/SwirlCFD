@@ -369,7 +369,7 @@ function wall_resolved_rate(U, V, g::Grid, Ds::Tuple)
         for A in Ds
             D = max(D, A[i, j], A[i-1, j], A[i+1, j])
         end
-        λ = max(λ, u / dx + v / dy + 2D / dx^2)
+        λ = max(λ, u / convective_width(dx, g) + v / convective_width(dy, g) + 2D / dx^2)
     end
     return λ
 end
