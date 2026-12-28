@@ -81,6 +81,15 @@ the release notes.
 
 ### Fixed
 
+- The velocity's TVD limiters keep their accuracy next to an inflow and a free-slip wall, where they
+  fell back to upwind for want of a value beyond the side. They now continue the normal velocity
+  there by continuity, from the velocity along the side, and take the side's own velocity on its
+  faces. With van Leer's limiter on 96 × 128 cells the pressure error of Kovasznay's flow away from
+  the corners falls from 3.15e-2 to 5.05e-4, and a free-slip box repeats the periodic Taylor–Green
+  vortex's quarter to rounding. Runs between no-slip walls and periodic sides are unchanged bit for
+  bit, but where a west or east wall sliding along itself meets a wall at the south or north: the
+  velocity's ghosts in those corners, which the limiters and a variable viscosity's shear rate
+  read, now take that wall's speed, as those of the south and north walls did.
 - Launder and Sharma's turbulence no longer dies away in a long channel on few cells along it. The
   turbulence models' substeps grew with the cells' length, too long for the turbulence to build up,
   and the flow went laminar (Re_τ = 587, 4 × 256 cells, 16 long). They now count no cell as wider

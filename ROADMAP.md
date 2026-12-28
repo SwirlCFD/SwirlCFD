@@ -985,9 +985,6 @@ suite, and 3D and large-eddy simulation, are [done](#done). The phase is release
 
 ## Any time
 
-- TVD limiters next to an inflow and a free-slip wall: they fall back to upwind there. A closure
-  from the boundary data (the inflow's values, the free-slip wall's mirror image) would keep them
-  at second order, as the scalars' ghost cells do for theirs.
 - TVD limiters that follow a stretched grid's spacing: they take their ratios of differences along
   the indices, and clip where the widths jump (see the notes on step 10).
 - Newton–Krylov steady solver and linear stability analysis: faster steady states, and the Hopf
@@ -1026,9 +1023,9 @@ Where two walls meet, the slip vanishes at the corner. Where an inflow with a cu
 another side it does not, and the jump it leaves makes the pressure first order within a few cells
 of that corner ([examples/exact_solutions/](examples/exact_solutions/)). So measure pressure orders
 away from such corners, as the example does, and expect the same at the backward-facing step's
-inlet. The TVD limiters fall back to upwind next to every closed side, for want of a value beyond
-it. Next to an inflow that makes the pressure first order there too, so the cases with an inflow
-use central convection where they can.
+inlet. The TVD limiters have no value beyond a closed side, and at first fell back to upwind there,
+which made the pressure first order next to an inflow, away from the corners too. They now continue
+the normal velocity beyond the side by continuity, from the velocity along it.
 
 **Scalars** (step 6). Their convective term is ∇·(uc) − c∇·u. Every projection leaves ∇·u at
 rounding error, so this is the conservative form, but the second term keeps a uniform scalar

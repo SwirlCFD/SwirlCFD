@@ -39,13 +39,51 @@ end
     end
 end
 
-@testset "facelim: central when smooth, upwind at walls and extrema" begin
+@testset "facelim: central when smooth, upwind at extrema, the side's value on a side" begin
     s = VanLeer()
     @test IncompressibleCFD.facelim(s, 0.0, 1.0, 2.0, 3.0,  1.0) ≈ 1.5    # constant gradient -> central
     @test IncompressibleCFD.facelim(s, 3.0, 2.0, 1.0, 0.0, -1.0) ≈ 1.5    # same, flow reversed
-    @test IncompressibleCFD.facelim(s, NaN, 1.0, 3.0, NaN,  1.0) == 1.0   # far-upwind across wall -> upwind
+    for vel in (1.0, -1.0)                                                # no far neighbour: on a closed side
+        @test IncompressibleCFD.facelim(s, NaN, 1.0, 3.0, 4.0, vel) == IncompressibleCFD.facelim(s, 0.0, 1.0, 3.0, NaN, vel) == 2.0
+    end
     @test IncompressibleCFD.facelim(s, 0.0, 2.0, 1.0, 5.0,  1.0) == 2.0   # local maximum -> upwind (ψ=0)
     @test IncompressibleCFD.facelim(s, 5.0, 5.0, 5.0, 5.0,  1.0) == 5.0   # flat -> upwind value
+end
+
+# Beyond a closed side the limiters read the normal velocity that continuity continues from the
+# side's: a linear solenoidal field through inflows continues linearly, on stretched cells too. A
+# free-slip wall gives the mirror image, -u, and a no-slip one u itself, where they go upwind.
+@testset "the limiters' far neighbours beyond closed sides" begin
+    E, y = IncompressibleCFD, ClusteredSpacing(1.5)
+    q(x, y) = (0.3 + 0.8x - 0.5y, 0.2 + 0.7x - 0.8y)
+    beyond(U, V, g) = (n = g.Nx; m = g.Ny;
+        ([E.limited_u(U, V, g, i, j) for i in (0, n + 2), j in 2:m+1], [E.limited_v(U, V, g, i, j) for i in 2:n+1, j in (0, m + 2)]))
+    function filled(g, bcs)
+        U = [q(E.face_at(g.xaxis, i), E.cell_at(g.yaxis, j))[1] for i in 1:g.Nx+1, j in 1:g.Ny+2]
+        V = [q(E.cell_at(g.xaxis, i), E.face_at(g.yaxis, j))[2] for i in 1:g.Nx+2, j in 1:g.Ny+1]
+        E.apply_bc!(U, V, g, bcs, 0.0)
+        return U, V
+    end
+    for sp in ((;), (x = ClusteredSpacing(2.0; toward = :west), y))
+        g = Grid(6, 8, 1.5, 1.0; sp...)
+        ax, ay = g.xaxis, g.yaxis
+        through = (south = Inflow((x, t) -> q(x, 0.0)), east = Inflow((y, t) -> q(1.5, y)),
+                   north = Inflow((x, t) -> q(x, 1.0)), west = Inflow((y, t) -> q(0.0, y)))
+        fu, fv = beyond(filled(g, through)..., g)
+        for (k, x) in enumerate((-E.width(ax, 2), 1.5 + E.width(ax, g.Nx + 1)))
+            @test fu[k, :] ≈ [q(x, E.cell_at(ay, j))[1] for j in 2:g.Ny+1]
+        end
+        for (k, y) in enumerate((-E.width(ay, 2), 1.0 + E.width(ay, g.Ny + 1)))
+            @test fv[:, k] ≈ [q(E.cell_at(ax, i), y)[2] for i in 2:g.Nx+1]
+        end
+        U, V = filled(g, (south = NoSlip(), east = NoSlip(), north = NoSlip(0.7), west = NoSlip()))
+        fu, fv = beyond(U, V, g)
+        @test fu ≈ U[[2, g.Nx], 2:g.Ny+1] && fv ≈ V[2:g.Nx+1, [2, g.Ny]]
+    end
+    s = simulate(TaylorGreenVortex(), MAC2(8), RK3CN(); tend = 0.1)       # solenoidal, between free-slip walls
+    U, V, g = s.state.U, s.state.V, s.state.grid
+    fu, fv = beyond(U, V, g)
+    @test fu ≈ -U[[2, 8], 2:9] && fv ≈ -V[2:9, [2, 8]]
 end
 
 @testset "limiters leave uniform flow untouched" begin
