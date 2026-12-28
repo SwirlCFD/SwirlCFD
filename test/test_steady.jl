@@ -14,9 +14,9 @@ end
     A = [4.0 1 0 2; -1 3 1 0; 0 2 5 1; 1 0 -2 6]
     b = [1.0, -2, 3, 0.5]
     z = zeros(4)
-    E.gmres!(z, (w, v) -> E.mul!(w, A, v), b, zeros(4, 5), 1e-13)
+    @test E.gmres!(z, (w, v) -> E.mul!(w, A, v), b, zeros(4, 5), 1e-13)
     @test A * z ≈ b
-    E.gmres!(z, (w, v) -> E.mul!(w, A, v), b, zeros(4, 3), 1e-13)             # two vectors only: the least residual there
+    @test !E.gmres!(z, (w, v) -> E.mul!(w, A, v), b, zeros(4, 3), 1e-13)      # two vectors only: the least residual there
     K = [b A * b]
     @test z ≈ K * ((A * K) \ b)
     E.gmres!(z, (w, v) -> E.mul!(w, A, v), zeros(4), zeros(4, 5), 1e-13)
@@ -150,8 +150,9 @@ end
 
 @testset "what they refuse" begin
     pb, d = LidDrivenCavity(Re = 100.0), MAC2(16)
-    s = steady_state(pb, d; maxit = 1)
+    s = @test_logs (:warn, r"residual is .* after 1 iterations") steady_state(pb, d; maxit = 1)
     @test s.iters == 1 && s.residual > 1e-9
+    @test_logs (:warn, r"ran out of its 5 vectors") steady_state(pb, d; maxit = 2, krylov = 5)
     @test_throws "same discretization" steady_state(pb, MAC2(8); from = s.state)
     @test_throws "nev" leading_modes(pb, d, s.state; nev = 0)
     @test_throws "interval" leading_modes(pb, d, s.state; interval = 0.0)
