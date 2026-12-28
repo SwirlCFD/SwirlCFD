@@ -23,7 +23,6 @@ sides(south, east, north, west) = (; south, east, north, west)
 const FREE = sides(FreeSlip(), FreeSlip(), FreeSlip(), FreeSlip())
 const PERIODIC = sides(Periodic(), Periodic(), Periodic(), Periodic())
 sliding(a) = NoSlip((s, t) -> a * (1 + s^2) * sin(1 + t))       # varies along the wall and in time
-waving(a) = NoSlip((s, t) -> a * (1 + sinpi(2s) / 2) * sin(1 + t))   # periodic along the wall
 inflow(a) = Inflow((s, t) -> (a * (1 + s) * cos(t), a * (2 - s^2) * sin(1 + t)))
 exact(pb, side) = IncompressibleCFD.exact_inflow(pb, side)
 grid_for(bcs, Nx, Ny, Lx, Ly) = Grid(Nx, Ny, Lx, Ly, IncompressibleCFD.grid_ends(bcs))
@@ -32,7 +31,7 @@ random_state(Nx, Ny, rng) = (randn(rng, Nx + 1, Ny + 2), randn(rng, Nx + 2, Ny +
 # Every kind of side, in different places and combinations.
 const MIXED = (
     sides(sliding(1.0), sliding(-2.0), sliding(3.0), sliding(0.5)), FREE, PERIODIC,
-    sides(waving(1.0), Periodic(), FreeSlip(), Periodic()),
+    sides(sliding(1.0), Periodic(), FreeSlip(), Periodic()),
     sides(inflow(0.7), Periodic(), Outflow(), Periodic()),
     sides(Periodic(), Outflow(), Periodic(), inflow(-0.4)),
     sides(sliding(1.0), Outflow(), FreeSlip(), inflow(0.7)),
@@ -306,11 +305,22 @@ end
 
 # Exchanging x and y maps U and V on the Nx x Ny grid of Lx x Ly to Vᵀ and Uᵀ on the Ny x Nx grid of
 # Ly x Lx, and each side's condition to the opposite direction's (transposed): under every
-# condition the operators must commute with the exchange.
+# condition the operators must commute with the exchange. A side that meets periodic ones takes its
+# condition's data at L sin²(πs/L), periodic along its length L: otherwise the corners would have two
+# values, and which of them the ghosts hold depends on the order of the sides.
+periodic_along(bc, L) = bc
+periodic_along(bc::NoSlip, L) = NoSlip((s, t) -> bc.wall_velocity(L * sinpi(s / L)^2, t))
+periodic_along(bc::Inflow, L) = Inflow((s, t) -> bc.velocity(L * sinpi(s / L)^2, t))
+function consistent(b, Lx, Ly)
+    x, y = b.west isa Periodic, b.south isa Periodic
+    return sides(x ? periodic_along(b.south, Lx) : b.south, y ? periodic_along(b.east, Ly) : b.east,
+                 x ? periodic_along(b.north, Lx) : b.north, y ? periodic_along(b.west, Ly) : b.west)
+end
 @testset "under every condition MAC2's operators commute with exchanging x and y" begin
     T = permutedims
     same(A, B) = isapprox(A, B; rtol = 1e-12)
-    for bcs in MIXED, (Nx, Ny, Lx, Ly) in ((12, 8, 1.0, 1.0), (10, 6, 2.0, 0.7))
+    for mixed in MIXED, (Nx, Ny, Lx, Ly) in ((12, 8, 1.0, 1.0), (10, 6, 2.0, 0.7))
+        bcs = consistent(mixed, Lx, Ly)
         bt = transposed(bcs)
         g, gt = grid_for(bcs, Nx, Ny, Lx, Ly), grid_for(bt, Ny, Nx, Ly, Lx)
         rng = MersenneTwister(Nx * Ny)
@@ -318,10 +328,8 @@ end
         IncompressibleCFD.apply_bc!(U, V, g, bcs, 0.4)
         Ut, Vt = T(V), T(U)
         IncompressibleCFD.apply_bc!(Ut, Vt, gt, bt, 0.4)
-        # the corners' ghosts too, but where a periodic side meets a speed that is not periodic
-        inner(A) = count(bc -> bc isa Periodic, values(bcs)) == 2 ? A[2:end, 2:end-1] : A
-        @test inner(Ut) ≈ inner(T(V)) rtol = 1e-14
-        @test inner(T(Vt)) ≈ inner(U) rtol = 1e-14
+        @test Ut ≈ T(V) rtol = 1e-14                                       # the corners' ghosts too
+        @test T(Vt) ≈ U rtol = 1e-14
         iu, iv, iut, ivt = (IncompressibleCFD.u_unknowns(g), 2:Ny+1), (2:Nx+1, IncompressibleCFD.v_unknowns(g)),
                            (IncompressibleCFD.u_unknowns(gt), 2:Nx+1), (2:Ny+1, IncompressibleCFD.v_unknowns(gt))
         for s in (Central(), Blend(0.5), VanLeer(), Koren(), Minmod(), Superbee(), MC())
