@@ -986,7 +986,9 @@ merge, and each phase is released as a new minor version once all its steps have
     about the steady state, so its eigenvalues are those that a run shows.
   - **Verification.** The rates of the Stokes modes, of Rayleigh–Bénard convection either side of
     its onset as this package's runs measure them, and the eigenvalues of the operator linearized
-    about an unstable manufactured flow, formed as a matrix.
+    about an unstable manufactured flow, formed as a matrix. The cavity's Hopf point on 256² cells,
+    computed directly ([examples/cavity_hopf/](examples/cavity_hopf/)): Re_c = 8225.5 against 8228.3
+    from step 21's runs.
 
 ## DGSEM phase (before Phase 4)
 
