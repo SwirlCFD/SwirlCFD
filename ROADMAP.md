@@ -1039,8 +1039,9 @@ taken at the (sub)step's start, like the velocity's, with their sides' data at t
 over the scalars go through `map` (`each_scalar` in [src/timestepping.jl](src/timestepping.jl)):
 a `for` loop over `zip` of their NamedTuples allocated once there were two of them. A scalar's
 default step adds its own limits to the velocity's. With central convection, Euler and AB2 need
-the scalar to diffuse, dt ≤ 2κ/U² and κ/U²; a TVD limiter's upwind bias keeps it stable without,
-so with one they drop that limit, and the velocity's own step, which keeps it with ν, binds.
+the scalar to diffuse, dt ≤ 2κ/U² and dt³ ≤ κh²/(2U⁴); a TVD limiter's upwind bias keeps it stable
+without, so with one they drop that limit. Euler's then relies on the velocity's own step, which
+keeps it with ν; AB2's joint limit of convection and diffusion holds by itself.
 
 **Buoyancy** (step 7). The force at a face is the mean of the scalar in the two cells either side,
 which is exact for a linear scalar: a stratified fluid at rest stays at rest, its buoyancy a

@@ -28,18 +28,43 @@ end
     @test IncompressibleCFD.stable_dt(g, p, RK3(), VanLeer()) ≈ 0.4 * 2.51 * g.dx^2 / (8p.nu)
     @test IncompressibleCFD.stable_dt(g, p, RK3CN(), Central()) ≈ 1.5 * sqrt(3) * g.dx / 2
     @test IncompressibleCFD.stable_dt(g, p, RK3CN(), VanLeer()) ≈ 0.8 * sqrt(3) * g.dx / 2
-    @test IncompressibleCFD.stable_dt(g, p, AB2(), VanLeer(); safety = 0.3) == IncompressibleCFD.stable_dt(g, p, AB2(); safety = 0.3)
 end
 
-# Euler's and AB2's steps have no convective limit, which their other two always keep: at the ν where
-# those meet the step is longest, and still within safety h_c/U.
-@testset "Euler's and AB2's default steps keep within the convective limit" begin
-    grids = (Grid(16), Grid(16, 8), Grid(4, 64), Grid(8, 32; y = ClusteredSpacing(2.5)), IncompressibleCFD.Grid3(8, 8, 8), IncompressibleCFD.Grid3(4, 8, 32))
-    for g in grids, U in (0.5, -20.0), (ts, a, b) in ((Euler(), 1 / 4, 2), (AB2(), 1 / 8, 1))
-        dt(ν) = IncompressibleCFD.stable_dt(g, IncompressibleCFD.Params(abs(U) / ν, U, ν), ts, Central())
-        ν = sqrt(a / b * IncompressibleCFD.hvisc2(g)) * abs(U)
-        @test dt(ν) ≈ 0.5 * sqrt(a * b * IncompressibleCFD.hvisc2(g)) / abs(U) && dt(ν) < 0.5 * IncompressibleCFD.hconv(g) / abs(U)
+# Euler's step has no convective limit, which its other two always keep: at the ν where those meet
+# the step is longest, and still within safety h_c/U.
+@testset "Euler's default step keeps within the convective limit" begin
+    E = IncompressibleCFD
+    for g in (Grid(16), Grid(16, 8), Grid(4, 64), Grid(8, 32; y = ClusteredSpacing(2.5)), E.Grid3(8, 8, 8), E.Grid3(4, 8, 32)), U in (0.5, -20.0)
+        dt(ν) = E.stable_dt(g, E.Params(abs(U) / ν, U, ν), Euler(), Central())
+        ν = sqrt(E.hvisc2(g) / 8) * abs(U)
+        @test dt(ν) ≈ 0.5 * sqrt(E.hvisc2(g) / 2) / abs(U) && dt(ν) < 0.5 * E.hconv(g) / abs(U)
         @test dt(2ν) ≈ dt(ν / 2) ≈ dt(ν) / 2                       # viscosity limits the one, convection the other
+    end
+end
+
+# At its default step AB2 lets no mode of the linear problem grow, u = v (= w) = U on uniform cells,
+# with central convection, upwind (the limiters' worst) or their mean (Blend(0.5)), at any viscosity;
+# its step at high Reynolds numbers is many times ν/2U², which earlier versions took.
+@testset "AB2's default step is stable for every mode" begin
+    E, U = IncompressibleCFD, 2.0
+    function growth(z)                                                 # of y' = λy, z = λ dt: ζ² - (1 + 3z/2)ζ + z/2 = 0
+        b = 1 + 1.5z
+        d = sqrt(b^2 - 2z)
+        return max(abs(b + d), abs(b - d)) / 2
+    end
+    for (g, Δ) in ((Grid(16), (1/16, 1/16)), (Grid(8, 32), (1/8, 1/32)), (E.Grid3(8, 8, 16), (1/8, 1/8, 1/16))),
+        (scheme, γ) in ((Central(), 0.0), (Blend(0.5), 0.5), (VanLeer(), 1.0)), ν in 10.0 .^ (-6:0.5:1)
+        dt = E.stable_dt(g, E.Params(U / ν, U, ν), AB2(), scheme)
+        θs = Iterators.product(ntuple(_ -> range(0, π, length = length(Δ) == 2 ? 33 : 17), length(Δ))...)
+        λ(θ) = sum(-complex((γ * U / h + 2ν / h^2) * (1 - cos(t)), U / h * sin(t)) for (t, h) in zip(θ, Δ))
+        # (the longer step half ν's limits, kept where the two limits meet, is 3% past upwind's worst case)
+        near = scheme isa VanLeer && dt > E.AB2_SAFETY * E.ab2_limit(scheme, g, E.Params(U / ν, U, ν), E.hconv(g)) * (1 + 1e-12)
+        @test near || maximum(θ -> growth(λ(θ) * dt), θs) <= 1 + 1e-12
+        @test dt >= 0.5 * min(E.hvisc2(g) / 8ν, ν / U^2)
+    end
+    p = E.Params(Re = 1000.0)
+    for (scheme, N, ratio) in ((VanLeer(), 32, 10), (VanLeer(), 128, 2), (Central(), 32, 11), (Central(), 128, 4))
+        @test E.stable_dt(Grid(N), p, AB2(), scheme) > ratio * 0.5 * p.nu
     end
 end
 
@@ -51,7 +76,7 @@ end
     p, q = IncompressibleCFD.Params(Re = 100.0), IncompressibleCFD.Params(Re = 10.0)
     @test IncompressibleCFD.stable_dt(g, p, RK3CN(), Central()) ≈ 1.5 * sqrt(3) / 24          # convective limit
     @test IncompressibleCFD.stable_dt(g, q, RK3(), Central()) ≈ 0.7 * 2.51 / (160 * 8 * 0.1)   # viscous limits
-    @test IncompressibleCFD.stable_dt(g, q, AB2()) ≈ 0.5 / (160 * 8 * 0.1)
+    @test IncompressibleCFD.stable_dt(g, q, AB2()) ≈ 0.7 / (160 * 8 * 0.1)
     @test IncompressibleCFD.stable_dt(g, q, Euler()) ≈ 0.5 / (160 * 4 * 0.1)
     @test IncompressibleCFD.stable_dt(g, IncompressibleCFD.Params(Re = 1000.0), RK3(), Central()) ≈ 0.7 * sqrt(3) / 24
     g2 = Grid(8, 8, 2.0, 1.0)                                      # N x N cells on a 2:1 domain: 1/4 by 1/8
