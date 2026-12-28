@@ -451,12 +451,12 @@ merge, and each phase is released as a new minor version once all its steps have
   - **Validation.** [examples/turbulent_backward_step/](examples/turbulent_backward_step/).
     Driver & Seegmiller's step with the standard k-ε model and wall functions on three grids, each
     halving the cells of the one before, to 528 × 120: the boundary layer 4H ahead of the step is
-    the experiment's (Re_θ within 1.4% of 5000, C_f within 5%, inside its uncertainty of 7%, and
-    the velocity within 0.042 of the measured), and the reattachment falls 22%, 16% and 13.5%
+    the experiment's (Re_θ within 1.1% of 5000, C_f within 5%, inside its uncertainty of 7%, and
+    the velocity within 0.043 of the measured), and the reattachment falls 22%, 16% and 13.5%
     short of the measured 6.26, as the model's is known to. It moves with the height of the cells
     either side of the step's top, as far for those alone as for the whole of a level's
     refinement, and far less with the cells along x or the others along y. From x/H = 4 on, the
-    shear layer's peak shear stress is 7% to 31% above the measured, and past the reattachment the
+    shear layer's peak shear stress is 7% to 30% above the measured, and past the reattachment the
     skin friction recovers faster than the measured. In
     [examples/backward_facing_step/](examples/backward_facing_step/), Erturk's laminar
     configuration at Re = 800 on N = 16 to 64 cells across: extrapolated, the lower eddy's
