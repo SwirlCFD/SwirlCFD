@@ -23,6 +23,7 @@ sides(south, east, north, west) = (; south, east, north, west)
 const FREE = sides(FreeSlip(), FreeSlip(), FreeSlip(), FreeSlip())
 const PERIODIC = sides(Periodic(), Periodic(), Periodic(), Periodic())
 sliding(a) = NoSlip((s, t) -> a * (1 + s^2) * sin(1 + t))       # varies along the wall and in time
+waving(a) = NoSlip((s, t) -> a * (1 + sinpi(2s) / 2) * sin(1 + t))   # periodic along the wall
 inflow(a) = Inflow((s, t) -> (a * (1 + s) * cos(t), a * (2 - s^2) * sin(1 + t)))
 exact(pb, side) = IncompressibleCFD.exact_inflow(pb, side)
 grid_for(bcs, Nx, Ny, Lx, Ly) = Grid(Nx, Ny, Lx, Ly, IncompressibleCFD.grid_ends(bcs))
@@ -31,7 +32,7 @@ random_state(Nx, Ny, rng) = (randn(rng, Nx + 1, Ny + 2), randn(rng, Nx + 2, Ny +
 # Every kind of side, in different places and combinations.
 const MIXED = (
     sides(sliding(1.0), sliding(-2.0), sliding(3.0), sliding(0.5)), FREE, PERIODIC,
-    sides(sliding(1.0), Periodic(), FreeSlip(), Periodic()),
+    sides(waving(1.0), Periodic(), FreeSlip(), Periodic()),
     sides(inflow(0.7), Periodic(), Outflow(), Periodic()),
     sides(Periodic(), Outflow(), Periodic(), inflow(-0.4)),
     sides(sliding(1.0), Outflow(), FreeSlip(), inflow(0.7)),
@@ -317,9 +318,10 @@ end
         IncompressibleCFD.apply_bc!(U, V, g, bcs, 0.4)
         Ut, Vt = T(V), T(U)
         IncompressibleCFD.apply_bc!(Ut, Vt, gt, bt, 0.4)
-        corners(A) = A[[1, end], [1, end]]
-        @test Ut[2:end-1, :] == T(V)[2:end-1, :] && Ut[:, 2:end-1] == T(V)[:, 2:end-1]   # all but the corners
-        @test Vt[2:end-1, :] == T(U)[2:end-1, :] && Vt[:, 2:end-1] == T(U)[:, 2:end-1]
+        # the corners' ghosts too, but where a periodic side meets a speed that is not periodic
+        inner(A) = count(bc -> bc isa Periodic, values(bcs)) == 2 ? A[2:end, 2:end-1] : A
+        @test inner(Ut) ≈ inner(T(V)) rtol = 1e-14
+        @test inner(T(Vt)) ≈ inner(U) rtol = 1e-14
         iu, iv, iut, ivt = (IncompressibleCFD.u_unknowns(g), 2:Ny+1), (2:Nx+1, IncompressibleCFD.v_unknowns(g)),
                            (IncompressibleCFD.u_unknowns(gt), 2:Nx+1), (2:Ny+1, IncompressibleCFD.v_unknowns(gt))
         for s in (Central(), Blend(0.5), VanLeer(), Koren(), Minmod(), Superbee(), MC())

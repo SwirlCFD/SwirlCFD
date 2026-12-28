@@ -38,7 +38,7 @@ v_unknowns(g::Grid) = unknown_faces(g.ends.south, g.ends.north, g.Ny)   # the j 
 # on the side, half of it beyond, balances mass as the cell inside it does, and the fluxes' divergence
 # form conserves kinetic energy there as everywhere else. With the mirror image it did not, and at
 # Re = 800 a checkerboard grew at the outflow. Across a wrapped end, a period away; across a closed
-# end, NaN, which the limiters read as absent.
+# end, NaN: only the limiters read a face there, by limited_u and limited_v.
 Base.@propagate_inbounds function convected_u(U, g::Grid, i, j)
     n, lo, hi = g.Nx, g.ends.west, g.ends.east
     i < 1 && return lo isa Open ? U[1, j] + (1 - i) * (U[1, j] - U[2, j]) : lo isa Wrapped ? U[i+n, j] : NaN
@@ -51,6 +51,27 @@ Base.@propagate_inbounds function convected_v(V, g::Grid, i, j)
     j > n + 1 && return hi isa Open ? V[i, n+1] + (j - n - 1) * (V[i, n+1] - V[i, n]) : hi isa Wrapped ? V[i, j-n] : NaN
     return V[i, j]
 end
+
+# The same as the limiters' far neighbours, which beyond a closed end follow from the side's velocity:
+# continuity gives the normal velocity's slope there, ∂u/∂x = -∂v/∂y, v on the side being the mean of
+# its ghost and the point next to it, and the face a cell beyond lies on the parabola with that slope
+# through the side's face and the one inside. Beyond a free-slip wall that is the mirror image, -u,
+# and beyond a no-slip one, where the slope is zero, u itself, at which the limiters go upwind.
+Base.@propagate_inbounds function limited_u(U, V, g::Grid, i, j)
+    n = g.Nx
+    i < 1 && g.ends.west isa Closed && return U[2, j] + 2 * width(g.xaxis, 2) * side_slope(V, 1, 2, j, g.yaxis)
+    i > n + 1 && g.ends.east isa Closed && return U[n, j] - 2 * width(g.xaxis, n + 1) * side_slope(V, n + 1, n + 2, j, g.yaxis)
+    return convected_u(U, g, i, j)
+end
+Base.@propagate_inbounds function limited_v(U, V, g::Grid, i, j)
+    n = g.Ny
+    j < 1 && g.ends.south isa Closed && return V[i, 2] + 2 * width(g.yaxis, 2) * side_slope(U', 1, 2, i, g.xaxis)
+    j > n + 1 && g.ends.north isa Closed && return V[i, n] - 2 * width(g.yaxis, n + 1) * side_slope(U', n + 1, n + 2, i, g.xaxis)
+    return convected_v(V, g, i, j)
+end
+# The slope along the side, over cell j, of the tangential velocity A between its rows a and b.
+Base.@propagate_inbounds side_slope(A, a, b, j, axis) =
+    ((A[a, j] + A[b, j]) - (A[a, j-1] + A[b, j-1])) / (2 * width(axis, j))
 
 # The ends of the solver layer's lines (solvers.jl). The normal velocity and the pressure end as the
 # grid does, the pressure being 0 on an outflow; the tangential velocity as its condition says.
@@ -67,8 +88,9 @@ tangential_end(::Periodic) = :periodic
 # The x sides go first: a south or north condition then sets U's ghosts beyond the west and east
 # faces, from these faces' values. V's ghosts beyond the west and east sides in the south and north
 # rows (the four corners of V) continue the row as the side's condition does; the shear rate at the
-# domain's corners reads them (stress.jl). Beyond a closed side the west and east conditions set
-# them before an inflow on the south or north side sets the row's faces, so they are set again.
+# domain's corners reads them (stress.jl), and so do the limiters' far neighbours (limited_u). Beyond
+# a closed side the west and east conditions set them before a wall or an inflow on the south or north
+# side sets the row's faces, so they are set again.
 # Solid blocks (solids.jl) go first, so that the sides' ghosts see the zeros on their faces. The
 # sides then set every face along them, an inflow's inside a block too, so afterwards the blocks'
 # faces are zeroed again and their ghosts on the closed sides take their images (close_solids!).
@@ -79,8 +101,8 @@ function apply_bc!(U::AbstractMatrix, V::AbstractMatrix, g::Grid, bcs::NamedTupl
     apply_east!(U, V, g, bcs.east, t)
     apply_south!(U, V, g, bcs.south, t)
     apply_north!(U, V, g, bcs.north, t)
-    bcs.south isa Inflow && v_corners!(V, g, bcs, 1, t)
-    bcs.north isa Inflow && v_corners!(V, g, bcs, g.Ny + 1, t)
+    g.ends.south isa Closed && v_corners!(V, g, bcs, 1, t)
+    g.ends.north isa Closed && v_corners!(V, g, bcs, g.Ny + 1, t)
     close_solids!(U, V, g.solids)
     return nothing
 end

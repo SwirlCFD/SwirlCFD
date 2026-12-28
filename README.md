@@ -915,9 +915,8 @@ The seven flows with exact solutions in [examples/exact_solutions/](examples/exa
 converge at second order in velocity. They converge at second order in pressure too, except within
 a few cells of the corners where an inflow meets another side. There the ghost cells leave an
 O(h²) jump in the velocity, which makes the pressure first order. The example's README explains
-this, and why TVD limiters lose an order next to an inflow. With the cavity's walls, the
-generalized kernels repeat the earlier arithmetic, so every result above is unchanged bit for
-bit.
+this, and gives the results with a TVD limiter. With the cavity's walls, the generalized kernels
+repeat the earlier arithmetic, so every result above is unchanged bit for bit.
 
 **Boundary conditions (DGSEM).** The same manufactured flows, at p = 3 with RK3-CN in steps of
 2.5e-4, from K = 4 to 16 elements a side:
@@ -953,8 +952,8 @@ every kind of side (errors at N = 128, orders from N = 64):
 | Couette, periodic across | Neumann and Dirichlet walls | 3.32e-4 | 2.00 | 2.30e-4 | 2.21 |
 
 The limiters stay second order up to every side, because their far neighbours there are the
-ghost cells, which carry the side's condition; the velocity's limiters fall back to upwind next to
-a closed side, for want of such a value. With a source varying in time, the time schemes keep their
+ghost cells, which carry the side's condition; the velocity's find theirs beyond a closed side by
+continuity, from the side's velocity. With a source varying in time, the time schemes keep their
 orders on the scalar (N = 16): Euler 1.05, AB2 2.00, RK3 3.11, RK3-CN 2.00. A front between 0 and
 1 carried around the cavity without diffusion stays within [0, 1] to 6e-14 with every limiter and
 with upwinding (N = 64, t = 1), where central differences overshoot to −0.41 and 1.8. The tests
