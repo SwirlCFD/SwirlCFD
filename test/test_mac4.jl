@@ -27,6 +27,19 @@ end
     end
 end
 
+# The loops over whole lines that the kernels take give apply_at's outputs, to the bit, along x and y,
+# from the coarsest grid on, where the closures of both walls all but meet.
+@testset "MAC4's operators over lines are the pointwise ones" begin
+    E, rng = IncompressibleCFD, Random.MersenneTwister(4)
+    for N in (8, 9, 20), (op, nin, nout) in zip(E.mac4_ops(), (N + 1, N + 2, N + 1, N, N + 1, N + 2, N + 2), (N - 1, N, N, N - 1, N, N - 1, N - 1))
+        A, B, x, y = randn(rng, nin, 5), randn(rng, 7, nin), zeros(nout), zeros(5, nout)
+        E.along_x((k, v) -> x[k] = v, op, A, 2nin + 1, nout, nin)                # column 3
+        foreach(k -> E.along_y((i, v) -> y[i, k] = v, op, B, 2, 5, k, nout, nin), 1:nout)      # rows 2 to 6
+        @test x == [E.apply_at(op, m -> A[m, 3], k, nout, nin) for k in 1:nout]
+        @test y == [E.apply_at(op, m -> B[i+1, m], k, nout, nin) for i in 1:5, k in 1:nout]
+    end
+end
+
 # A velocity with u = 0 on x = 0, 1 and v = 0 on y = 0, 1, with nonzero tangential wall values,
 # and a pressure, all of low degree: D, G and the Laplacian must be exact on them.
 @testset "MAC4 2D operators are exact for low-degree fields" begin
