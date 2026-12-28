@@ -5,34 +5,34 @@ struct Unfinished <: Discretization end           # implements none of the inter
 struct Wrapped <: Discretization
     m::MAC2
 end
-IncompressibleCFD.workspace(d::Wrapped, pb, ts) = IncompressibleCFD.workspace(d.m, pb, ts)
-IncompressibleCFD.initial_state(d::Wrapped, pb) = IncompressibleCFD.initial_state(d.m, pb)
-IncompressibleCFD.apply_bc!(d::Wrapped, st, pb, t) = IncompressibleCFD.apply_bc!(d.m, st, pb, t)
-IncompressibleCFD.convection!(C, d::Wrapped, ws, st, pb, t) = IncompressibleCFD.convection!(C, d.m, ws, st, pb, t)
-IncompressibleCFD.laplacian!(L, d::Wrapped, ws, st, pb, t) = IncompressibleCFD.laplacian!(L, d.m, ws, st, pb, t)
-IncompressibleCFD.add_forcing!(F, d::Wrapped, ws, pb, t) = IncompressibleCFD.add_forcing!(F, d.m, ws, pb, t)
-IncompressibleCFD.add_pressure_gradient!(d::Wrapped, st, c) = IncompressibleCFD.add_pressure_gradient!(d.m, st, c)
-IncompressibleCFD.project!(d::Wrapped, ws, st, dt, pb, t) = IncompressibleCFD.project!(d.m, ws, st, dt, pb, t)
-IncompressibleCFD.update_pressure!(d::Wrapped, ws, st, nu_cn) = IncompressibleCFD.update_pressure!(d.m, ws, st, nu_cn)
-IncompressibleCFD.implicit_viscous!(d::Wrapped, ws, st, c, pb, t) = IncompressibleCFD.implicit_viscous!(d.m, ws, st, c, pb, t)
-IncompressibleCFD.stable_dt(d::Wrapped, pb, ts) = IncompressibleCFD.stable_dt(d.m, pb, ts)
-IncompressibleCFD.centerlines(d::Wrapped, st) = IncompressibleCFD.centerlines(d.m, st)
-IncompressibleCFD.max_divergence(d::Wrapped, ws, st) = IncompressibleCFD.max_divergence(d.m, ws, st)
-IncompressibleCFD.velocity_error(d::Wrapped, st, pb, t) = IncompressibleCFD.velocity_error(d.m, st, pb, t)
-IncompressibleCFD.pressure_error(d::Wrapped, st, pb, t) = IncompressibleCFD.pressure_error(d.m, st, pb, t)
+SwirlCFD.workspace(d::Wrapped, pb, ts) = SwirlCFD.workspace(d.m, pb, ts)
+SwirlCFD.initial_state(d::Wrapped, pb) = SwirlCFD.initial_state(d.m, pb)
+SwirlCFD.apply_bc!(d::Wrapped, st, pb, t) = SwirlCFD.apply_bc!(d.m, st, pb, t)
+SwirlCFD.convection!(C, d::Wrapped, ws, st, pb, t) = SwirlCFD.convection!(C, d.m, ws, st, pb, t)
+SwirlCFD.laplacian!(L, d::Wrapped, ws, st, pb, t) = SwirlCFD.laplacian!(L, d.m, ws, st, pb, t)
+SwirlCFD.add_forcing!(F, d::Wrapped, ws, pb, t) = SwirlCFD.add_forcing!(F, d.m, ws, pb, t)
+SwirlCFD.add_pressure_gradient!(d::Wrapped, st, c) = SwirlCFD.add_pressure_gradient!(d.m, st, c)
+SwirlCFD.project!(d::Wrapped, ws, st, dt, pb, t) = SwirlCFD.project!(d.m, ws, st, dt, pb, t)
+SwirlCFD.update_pressure!(d::Wrapped, ws, st, nu_cn) = SwirlCFD.update_pressure!(d.m, ws, st, nu_cn)
+SwirlCFD.implicit_viscous!(d::Wrapped, ws, st, c, pb, t) = SwirlCFD.implicit_viscous!(d.m, ws, st, c, pb, t)
+SwirlCFD.stable_dt(d::Wrapped, pb, ts) = SwirlCFD.stable_dt(d.m, pb, ts)
+SwirlCFD.centerlines(d::Wrapped, st) = SwirlCFD.centerlines(d.m, st)
+SwirlCFD.max_divergence(d::Wrapped, ws, st) = SwirlCFD.max_divergence(d.m, ws, st)
+SwirlCFD.velocity_error(d::Wrapped, st, pb, t) = SwirlCFD.velocity_error(d.m, st, pb, t)
+SwirlCFD.pressure_error(d::Wrapped, st, pb, t) = SwirlCFD.pressure_error(d.m, st, pb, t)
 
 # A state whose velocity accessor returns copies, which the time schemes could not update.
 struct CopyingState
     U::Matrix{Float64}; V::Matrix{Float64}; P::Matrix{Float64}
 end
-IncompressibleCFD.velocity(s::CopyingState) = (copy(s.U), copy(s.V))
+SwirlCFD.velocity(s::CopyingState) = (copy(s.U), copy(s.V))
 struct Copying <: Discretization end
-IncompressibleCFD.initial_state(::Copying, pb) = CopyingState(zeros(2, 2), zeros(2, 2), zeros(2, 2))
+SwirlCFD.initial_state(::Copying, pb) = CopyingState(zeros(2, 2), zeros(2, 2), zeros(2, 2))
 
 # A time scheme asking for implicit viscosity without providing its own step.
 struct HalfImplicit <: TimeScheme end
-IncompressibleCFD.uses_implicit_viscous(::HalfImplicit) = true
-IncompressibleCFD.ab_coeffs(::HalfImplicit, it) = (1.0, 0.0)
+SwirlCFD.uses_implicit_viscous(::HalfImplicit) = true
+SwirlCFD.ab_coeffs(::HalfImplicit, it) = (1.0, 0.0)
 
 errmsg(f) = try
     f()
@@ -49,7 +49,7 @@ end
 end
 
 @testset "a transient run ends exactly at tend" begin
-    dt0 = IncompressibleCFD.stable_dt(Grid(16), IncompressibleCFD.Params(Re = 100.0), AB2())     # 0.0189
+    dt0 = SwirlCFD.stable_dt(Grid(16), SwirlCFD.Params(Re = 100.0), AB2())     # 0.0189
     s = solve_cavity(N = 16, Re = 100.0, tend = 20.24dt0)
     @test s.t ≈ 20.24dt0 && s.iters == 21 && s.dt <= dt0
     s = solve_cavity(N = 16, Re = 100.0, tend = dt0 / 10)                   # shorter than one step
@@ -95,7 +95,7 @@ end
 end
 
 @testset "a second discretization written as the README describes" begin
-    @test isempty(Test.detect_ambiguities(IncompressibleCFD, Main))
+    @test isempty(Test.detect_ambiguities(SwirlCFD, Main))
     a = simulate(LidDrivenCavity(Re = 100.0), MAC2(16), RK3CN(); tol = 1e-6)
     b = simulate(LidDrivenCavity(Re = 100.0), Wrapped(MAC2(16)), RK3CN(); tol = 1e-6)
     @test a.state.U == b.state.U && a.iters == b.iters
@@ -106,8 +106,8 @@ end
     @test occursin("does not implement `initial_state`", errmsg(() -> simulate(LidDrivenCavity(), Unfinished())))
     @test occursin("not copies", errmsg(() -> simulate(LidDrivenCavity(), Copying())))
     @test occursin("define advance!", errmsg(() -> simulate(LidDrivenCavity(), MAC2(8), HalfImplicit(); dt = 1e-3, maxit = 1)))
-    d = MAC2(8); st = IncompressibleCFD.initial_state(d, LidDrivenCavity())
-    @test occursin("has no exact solution", errmsg(() -> IncompressibleCFD.velocity_error(d, st, LidDrivenCavity(), 0.0)))
+    d = MAC2(8); st = SwirlCFD.initial_state(d, LidDrivenCavity())
+    @test occursin("has no exact solution", errmsg(() -> SwirlCFD.velocity_error(d, st, LidDrivenCavity(), 0.0)))
     # MAC2 and the DGSEM handle rectangles; the others refuse them instead of computing on the unit
     # square.
     @test occursin("MAC4 does not support the domain 2.0 × 1.0", errmsg(() -> simulate(ManufacturedSolution(Lx = 2.0), MAC4(8))))
@@ -115,27 +115,27 @@ end
     @test occursin("MAC4 does not support the domain 2.0 × 2.0", errmsg(() -> simulate(LidDrivenCavity(Lx = 2.0, Ly = 2.0), MAC4(8))))
     # MAC4 refuses them in its own methods too, when they are called directly
     rect = LidDrivenCavity(Lx = 0.5)
-    @test occursin("MAC4 does not support the domain 0.5 × 1.0", errmsg(() -> IncompressibleCFD.initial_state(MAC4(8), rect)))
-    @test occursin("MAC4 does not support", errmsg(() -> IncompressibleCFD.workspace(MAC4(8), rect, RK3())))
-    @test occursin("MAC4 does not support", errmsg(() -> IncompressibleCFD.stable_dt(MAC4(8), rect, RK3())))
+    @test occursin("MAC4 does not support the domain 0.5 × 1.0", errmsg(() -> SwirlCFD.initial_state(MAC4(8), rect)))
+    @test occursin("MAC4 does not support", errmsg(() -> SwirlCFD.workspace(MAC4(8), rect, RK3())))
+    @test occursin("MAC4 does not support", errmsg(() -> SwirlCFD.stable_dt(MAC4(8), rect, RK3())))
 end
 
 @testset "the manufactured forcing balances Navier–Stokes for the exact solution" begin
     for generic in (false, true), (Lx, Ly) in ((1.0, 1.0), (2.0, 0.6))
         pb = ManufacturedSolution(Re = 37.0, A = 1.3, P0 = 0.7, transient = true, generic = generic, Lx = Lx, Ly = Ly)
-        ν, e = IncompressibleCFD.viscosity(pb), 1e-3 * min(Lx, Ly)      # differencing step
+        ν, e = SwirlCFD.viscosity(pb), 1e-3 * min(Lx, Ly)      # differencing step
         for (ξ, η, t) in ((0.31, 0.77, 0.4), (0.9, 0.12, 1.7), (0.05, 0.5, 2.9))
             x, y = ξ * Lx, η * Ly
-            q(a, b, c) = IncompressibleCFD.exact_solution(pb, x + a, y + b, t + c)            # (u, v, p)
+            q(a, b, c) = SwirlCFD.exact_solution(pb, x + a, y + b, t + c)            # (u, v, p)
             D(a, b, c) = (.-q(2a, 2b, 2c) .+ 8 .* q(a, b, c) .- 8 .* q(-a, -b, -c) .+ q(-2a, -2b, -2c)) ./ 12e
             D2(a, b) = (.-q(2a, 2b, 0) .+ 16 .* q(a, b, 0) .- 30 .* q(0, 0, 0) .+ 16 .* q(-a, -b, 0) .- q(-2a, -2b, 0)) ./ 12e^2
             (u, v, _), qt, qx, qy, lap = q(0, 0, 0), D(0, 0, e), D(e, 0, 0), D(0, e, 0), D2(e, 0) .+ D2(0, e)
-            f = IncompressibleCFD.forcing(pb, x, y, t)
+            f = SwirlCFD.forcing(pb, x, y, t)
             @test abs(qt[1] + u * qx[1] + v * qy[1] + qx[3] - ν * lap[1] - f[1]) < 1e-6
             @test abs(qt[2] + u * qx[2] + v * qy[2] + qy[3] - ν * lap[2] - f[2]) < 1e-6
             @test abs(qx[1] + qy[2]) < 1e-8
         end
-        @test all(maximum(abs, IncompressibleCFD.exact_solution(pb, x, y, 0.3)[1:2]) < 1e-14
+        @test all(maximum(abs, SwirlCFD.exact_solution(pb, x, y, 0.3)[1:2]) < 1e-14
                   for (x, y) in ((0.0, 0.4Ly), (Lx, 0.7Ly), (0.2Lx, 0.0), (0.6Lx, Ly)))
     end
     # the old positional forms
@@ -167,7 +167,7 @@ end
 
 # A figure a README links must be in the repository: a script's own output in results/ is not.
 @testset "the READMEs' figures are in the repository" begin
-    root = pkgdir(IncompressibleCFD)
+    root = pkgdir(SwirlCFD)
     readmes = [joinpath(root, "README.md"); filter(isfile, joinpath.(readdir(joinpath(root, "examples"); join = true), "README.md"))]
     images = [(file, m[1]) for file in readmes for m in eachmatch(r"!\[[^\]]*\]\((?!https?:)([^)\s]+)\)", read(file, String))]
     @test length(images) >= 5

@@ -218,7 +218,7 @@ function Scalar(; diffusivity::Real, bcs::NamedTuple, source = nothing, initial 
 end
 
 """
-    IncompressibleCFD.scalars(pb)
+    SwirlCFD.scalars(pb)
 
 The transported scalars of the problem, a `NamedTuple` of `Scalar`s whose names name the state's
 fields. None by default; `WithScalars` adds some to any problem.

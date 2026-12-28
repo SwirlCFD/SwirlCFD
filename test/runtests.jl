@@ -1,5 +1,5 @@
 using Test
-using IncompressibleCFD
+using SwirlCFD
 
 # Every folder in examples/ is an example with a README.md and a CI check, test.jl. Each check runs
 # in a module of its own, so the examples' helper functions cannot collide, and inside a test set
@@ -23,12 +23,12 @@ walls(ulid = 0.0) = (south = NoSlip(), east = NoSlip(), north = NoSlip(ulid), we
 # Julia compile this for f's and the arguments' types: Julia 1.10 would otherwise call f
 # dynamically, which boxes a result such as a Float64 (16 bytes).
 function allocs(f::F, args::Vararg{Any,N}) where {F,N}
-    IncompressibleCFD.threading(false)
+    SwirlCFD.threading(false)
     try
         f(args...)
         return @allocated f(args...)
     finally
-        IncompressibleCFD.threading(true)
+        SwirlCFD.threading(true)
     end
 end
 
@@ -131,7 +131,7 @@ end
 
 # Each file and each example's check in a test set of its own, whose time the summary shows with
 # those of its test sets.
-@testset verbose = true "IncompressibleCFD" begin
+@testset verbose = true "SwirlCFD" begin
     @test sort(first.(FILES)) == sort(filter(f -> startswith(f, "test_") && endswith(f, ".jl"), readdir(@__DIR__)))
     last_run = findlast(f -> runs(first(f)), FILES)
     for (k, (file, _)) in enumerate(FILES)

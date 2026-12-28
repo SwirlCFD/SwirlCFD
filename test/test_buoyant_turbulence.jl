@@ -13,9 +13,9 @@
         @test_throws ArgumentError Scalar(diffusivity = 0.1, bcs = sides, turbulent_prandtl = σ)
     end
     pb = DifferentiallyHeatedCavity()
-    @test !ICFD.variable_diffusion(pb) && ICFD.variable_diffusion(WithViscosity(pb, KOmegaSST()))
-    @test !ICFD.variable_diffusion(WithViscosity(LidDrivenCavity(), KEpsilon()))       # no scalar
-    @test !ICFD.variable_diffusion(WithViscosity(pb, PowerLaw(consistency = 0.01, index = 1.5)))   # no turbulence
+    @test !SCFD.variable_diffusion(pb) && SCFD.variable_diffusion(WithViscosity(pb, KOmegaSST()))
+    @test !SCFD.variable_diffusion(WithViscosity(LidDrivenCavity(), KEpsilon()))       # no scalar
+    @test !SCFD.variable_diffusion(WithViscosity(pb, PowerLaw(consistency = 0.01, index = 1.5)))   # no turbulence
 end
 
 @testset "MAC2's turbulent diffusion of a scalar" begin
@@ -25,19 +25,19 @@ end
     C = [sin(1.3i) + cos(0.7j) for i in 1:10, j in 1:8]
     S, L = zeros(10, 8), zeros(10, 8)
     κ, σ = 0.02, 0.8
-    @test ICFD.turbulent_diffusion!(S, C, fill(0.1, 10, 8), κ, σ, g) ≈ κ + 0.1 / σ
-    ICFD.scalar_laplacian!(L, C, g)
+    @test SCFD.turbulent_diffusion!(S, C, fill(0.1, 10, 8), κ, σ, g) ≈ κ + 0.1 / σ
+    SCFD.scalar_laplacian!(L, C, g)
     @test S[2:9, 2:7] ≈ (κ + 0.1 / σ) .* L[2:9, 2:7] rtol = 1e-13
     νt = [0.01 * i + 0.02 * j for i in 1:10, j in 1:8]
-    ICFD.turbulent_diffusion!(S, C, νt, κ, σ, g)
+    SCFD.turbulent_diffusion!(S, C, νt, κ, σ, g)
     ax, ay = g.xaxis, g.yaxis
     D(a, b) = κ + (a + b) / 2σ
     i, j = 4, 3
     flux(c1, c2, h, Dface) = Dface * (c2 - c1) / h
-    sx = (flux(C[i, j], C[i+1, j], ICFD.gap(ax, i), D(νt[i, j], νt[i+1, j])) -
-          flux(C[i-1, j], C[i, j], ICFD.gap(ax, i - 1), D(νt[i-1, j], νt[i, j]))) / ICFD.width(ax, i)
-    sy = (flux(C[i, j], C[i, j+1], ICFD.gap(ay, j), D(νt[i, j], νt[i, j+1])) -
-          flux(C[i, j-1], C[i, j], ICFD.gap(ay, j - 1), D(νt[i, j-1], νt[i, j]))) / ICFD.width(ay, j)
+    sx = (flux(C[i, j], C[i+1, j], SCFD.gap(ax, i), D(νt[i, j], νt[i+1, j])) -
+          flux(C[i-1, j], C[i, j], SCFD.gap(ax, i - 1), D(νt[i-1, j], νt[i, j]))) / SCFD.width(ax, i)
+    sy = (flux(C[i, j], C[i, j+1], SCFD.gap(ay, j), D(νt[i, j], νt[i, j+1])) -
+          flux(C[i, j-1], C[i, j], SCFD.gap(ay, j - 1), D(νt[i, j-1], νt[i, j]))) / SCFD.width(ay, j)
     @test S[i, j] ≈ sx + sy rtol = 1e-13
 end
 
@@ -45,17 +45,17 @@ end
     # A linearly stratified scalar: B = -b·∇c/σ_t, b the force per unit of c; C3 = tanh(|u_b|/|u_⊥|)
     # is 1 for a flow along b (either way), 0 across it, tanh(1) at 45°, and 0 at rest.
     g = Grid(6, 6, 1.0, 1.0)
-    xs, ys = [ICFD.cell_at(g.xaxis, i) for i in 1:8], [ICFD.cell_at(g.yaxis, j) for j in 1:8]
+    xs, ys = [SCFD.cell_at(g.xaxis, i) for i in 1:8], [SCFD.cell_at(g.yaxis, j) for j in 1:8]
     C = [0.3 + 2 * x - 3 * y for x in xs, y in ys]                    # ∇c = (2, -3)
     s = Scalar(diffusivity = 0.0, bcs = (south = Neumann(), east = Neumann(), north = Neumann(), west = Neumann()),
                buoyancy = Buoyancy(expansion = 2.0, gravity = (0.6, -0.8)), turbulent_prandtl = 0.8)
     passive = Scalar(diffusivity = 0.1, bcs = s.bcs)
     B, B3 = zeros(8, 8), zeros(8, 8)
-    b = ICFD.buoyancy_vector(s.buoyancy)                              # (-1.2, 1.6)
+    b = SCFD.buoyancy_vector(s.buoyancy)                              # (-1.2, 1.6)
     expected = -(2b[1] - 3b[2]) / 0.8
     for (u, v, c3) in ((0.6, -0.8, 1.0), (0.8, 0.6, 0.0), (0.2, 1.4, tanh(1.0)), (0.0, 0.0, 0.0))
         U, V = fill(u, 7, 8), fill(v, 8, 7)                           # b is along (-0.6, 0.8)
-        ICFD.buoyancy_production!(B, B3, (; c = C, d = C), (; c = s, d = passive), U, V, g)
+        SCFD.buoyancy_production!(B, B3, (; c = C, d = C), (; c = s, d = passive), U, V, g)
         @test B[2:7, 2:7] ≈ fill(expected, 6, 6) rtol = 1e-12
         @test B3[2:7, 2:7] ≈ fill(c3 * expected, 6, 6) atol = 1e-12
     end
@@ -63,22 +63,22 @@ end
     # Split by sign: a positive term adds to the field's rate, a negative one destroys it at the term
     # over the field. Here G = ν_t B = 0.3, and ε's term C1 ε (ν_t/k) X = 1.44 · 4 · 0.2 · (-1) is a
     # destruction at the rate 1.44 · 0.2.
-    rk, bk, rε, bε = ICFD.add_buoyancy(1.0, 2.0, 0.1, 3.0, -1.0, 0.5, 4.0, 1.44)
+    rk, bk, rε, bε = SCFD.add_buoyancy(1.0, 2.0, 0.1, 3.0, -1.0, 0.5, 4.0, 1.44)
     @test (rk, bk, rε) == (1.0 + 0.1 * 3.0, 0.0, 2.0) && bε ≈ 1.44 * 0.1 * 1.0 / 0.5
-    rk, bk, rε, bε = ICFD.add_buoyancy(1.0, 2.0, 0.1, -3.0, 1.0, 0.5, 4.0, 1.44)
+    rk, bk, rε, bε = SCFD.add_buoyancy(1.0, 2.0, 0.1, -3.0, 1.0, 0.5, 4.0, 1.44)
     @test rk == 1.0 && bk ≈ 0.1 * 3.0 / 0.5 && rε ≈ 2.0 + 1.44 * 4.0 * 0.1 / 0.5 && bε == 0
 end
 
 @testset "a MAC2 step with a buoyant scalar in a turbulent flow allocates nothing" begin
     function measure_step(st, tw, ws, d, pb, ts)
-        ICFD.advance!(st, tw, ws, d, pb, ts, 1, 0.0, 1e-3)
-        ICFD.advance_turbulence!(d, ws, st, pb, 1e-3, 1e-3)
-        return (@allocated ICFD.advance!(st, tw, ws, d, pb, ts, 2, 1e-3, 1e-3)) +
-               (@allocated ICFD.advance_turbulence!(d, ws, st, pb, 2e-3, 1e-3))
+        SCFD.advance!(st, tw, ws, d, pb, ts, 1, 0.0, 1e-3)
+        SCFD.advance_turbulence!(d, ws, st, pb, 1e-3, 1e-3)
+        return (@allocated SCFD.advance!(st, tw, ws, d, pb, ts, 2, 1e-3, 1e-3)) +
+               (@allocated SCFD.advance_turbulence!(d, ws, st, pb, 2e-3, 1e-3))
     end
     function step_allocs(pb, d, ts)
-        st, ws = ICFD.initial_state(d, pb), ICFD.workspace(d, pb, ts)
-        return measure_step(st, ICFD.TimeWorkspace(ICFD.velocity(st), ICFD.scalar_fields(st)), ws, d, pb, ts)
+        st, ws = SCFD.initial_state(d, pb), SCFD.workspace(d, pb, ts)
+        return measure_step(st, SCFD.TimeWorkspace(SCFD.velocity(st), SCFD.scalar_fields(st)), ws, d, pb, ts)
     end
     cavity = DifferentiallyHeatedCavity(Ra = 1e6, H = 4.0, ends = :conducting)
     for model in (KEpsilon(), LaunderSharmaKEpsilon(), KOmegaSST(), SpalartAllmaras())
@@ -97,9 +97,9 @@ end
     b = Buoyancy(expansion = 2.0, gravity = (0.6, -0.8), reference = 0.3)
     for model in (KEpsilon(), LaunderSharmaKEpsilon(), ChienKEpsilon(), KOmega(), KOmegaSST(), SpalartAllmaras())
         pb = manufactured_turbulence(; model, buoyancy = b)
-        c = ICFD.scalars(pb).c
-        @test c.buoyancy === b && c.turbulent_prandtl == 0.9 && c.diffusivity == 0.01 && ICFD.has_buoyancy(pb)
-        @test ICFD.boundary_conditions(pb).west isa Periodic && ICFD.wall_distance(pb) == ICFD.wall_distance(pb.pb)
+        c = SCFD.scalars(pb).c
+        @test c.buoyancy === b && c.turbulent_prandtl == 0.9 && c.diffusivity == 0.01 && SCFD.has_buoyancy(pb)
+        @test SCFD.boundary_conditions(pb).west isa Periodic && SCFD.wall_distance(pb) == SCFD.wall_distance(pb.pb)
         r = mms_convergence(n -> MAC2(n), (16, 32, 64); pb, tend = 0.5)
         @test all(>(1.95), r.order_u) && all(>(1.85), r.order_p) && all(>(1.95), r.order_c.c)
         @test all(o -> all(>(1.85), o), r.order_t)

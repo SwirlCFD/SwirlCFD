@@ -3,17 +3,17 @@
 # convergence to coupled manufactured solutions in space and time; then the same for the DGSEM,
 # with its wall_gradient. Uses the helpers of test_scalars.jl and test_boundary_conditions.jl.
 
-const ICFD = IncompressibleCFD
+const SCFD = SwirlCFD
 
 # A discretization that transports scalars but does not let them push the flow.
-struct PassiveOnly <: ICFD.Discretization end
-ICFD.supports_scalars(::PassiveOnly, pb) = true
+struct PassiveOnly <: SCFD.Discretization end
+SCFD.supports_scalars(::PassiveOnly, pb) = true
 
 @testset "buoyancy is declared per scalar and checked" begin
     b = Buoyancy()
     @test (b.expansion, b.gravity, b.reference) == (1.0, (0.0, -1.0), 0.0)
-    @test ICFD.buoyancy_vector(b) == (0.0, 1.0)                           # f = c ĵ
-    @test ICFD.buoyancy_vector(Buoyancy(expansion = 2, gravity = (3, -4))) == (-6.0, 8.0)
+    @test SCFD.buoyancy_vector(b) == (0.0, 1.0)                           # f = c ĵ
+    @test SCFD.buoyancy_vector(Buoyancy(expansion = 2, gravity = (3, -4))) == (-6.0, 8.0)
     @test_throws ArgumentError Buoyancy(expansion = NaN)
     @test_throws ArgumentError Buoyancy(gravity = (0.0, -Inf))
     @test_throws ArgumentError Buoyancy(gravity = (0.0, -1.0, 0.0))
@@ -22,45 +22,45 @@ ICFD.supports_scalars(::PassiveOnly, pb) = true
     pb = LidDrivenCavity()
     passive = WithScalars(pb, (; T = insulated(0.1)))
     active = WithScalars(pb, (; T = insulated(0.1; buoyancy = Buoyancy()), Y = insulated(0.0)))
-    @test !ICFD.has_buoyancy(pb) && !ICFD.has_buoyancy(passive) && ICFD.has_buoyancy(active)
-    @test @inferred(ICFD.has_buoyancy(active))
+    @test !SCFD.has_buoyancy(pb) && !SCFD.has_buoyancy(passive) && SCFD.has_buoyancy(active)
+    @test @inferred(SCFD.has_buoyancy(active))
 
     # MAC2 and the DGSEM apply it; MAC4 refuses the scalars first, and a discretization that
     # transports scalars without applying buoyancy says which method it lacks.
-    @test ICFD.supports_buoyancy(MAC2(8), active) && ICFD.supports_buoyancy(DGSEM(2, 3), active)
-    @test !ICFD.supports_buoyancy(MAC4(8), active)
+    @test SCFD.supports_buoyancy(MAC2(8), active) && SCFD.supports_buoyancy(DGSEM(2, 3), active)
+    @test !SCFD.supports_buoyancy(MAC4(8), active)
     @test_throws "does not transport scalars" simulate(active, MAC4(8), RK3CN(); tend = 0.01)
-    @test ICFD.check_scalars(PassiveOnly(), passive) === nothing
-    @test_throws "supports_buoyancy" ICFD.check_scalars(PassiveOnly(), active)
-    @test_throws "add_buoyancy!" ICFD.add_buoyancy!((), PassiveOnly(), nothing, nothing, active, 0.0)
+    @test SCFD.check_scalars(PassiveOnly(), passive) === nothing
+    @test_throws "supports_buoyancy" SCFD.check_scalars(PassiveOnly(), active)
+    @test_throws "add_buoyancy!" SCFD.add_buoyancy!((), PassiveOnly(), nothing, nothing, active, 0.0)
 end
 
 @testset "the buoyant problems" begin
     pb = DifferentiallyHeatedCavity(Ra = 1e5, Pr = 0.71, H = 8)
-    T = ICFD.scalars(pb).T
-    @test ICFD.domain(pb) == (1.0, 8.0) && ICFD.has_cavity_walls(pb) && ICFD.lid_speed(pb, 1.0) == 0.0
-    @test ICFD.viscosity(pb) == sqrt(0.71 / 1e5) && T.diffusivity == 1 / sqrt(1e5 * 0.71)
+    T = SCFD.scalars(pb).T
+    @test SCFD.domain(pb) == (1.0, 8.0) && SCFD.has_cavity_walls(pb) && SCFD.lid_speed(pb, 1.0) == 0.0
+    @test SCFD.viscosity(pb) == sqrt(0.71 / 1e5) && T.diffusivity == 1 / sqrt(1e5 * 0.71)
     @test T.bcs.west.value(0.3, 1.0) == 0.5 && T.bcs.east.value(0.3, 1.0) == -0.5
     @test T.bcs.south isa Neumann && T.bcs.north isa Neumann && T.buoyancy == Buoyancy()
     # the velocity scale grows with the height: the layers on the walls accelerate over it
-    @test ICFD.velocity_scale(pb) ≈ 1.4 && ICFD.velocity_scale(DifferentiallyHeatedCavity()) == 0.35
+    @test SCFD.velocity_scale(pb) ≈ 1.4 && SCFD.velocity_scale(DifferentiallyHeatedCavity()) == 0.35
     @test_throws ArgumentError DifferentiallyHeatedCavity(Ra = -1.0)
     @test_throws ArgumentError DifferentiallyHeatedCavity(H = Inf)
     # conducting ends: the floor and the ceiling fall linearly from the hot wall to the cold one
-    T = ICFD.scalars(DifferentiallyHeatedCavity(H = 4.0, ends = :conducting)).T
+    T = SCFD.scalars(DifferentiallyHeatedCavity(H = 4.0, ends = :conducting)).T
     @test T.bcs.south isa Dirichlet && T.bcs.north isa Dirichlet && T.bcs.west.value(0.3, 1.0) == 0.5
     @test T.bcs.south.value(0.0, 0.0) == 0.5 && T.bcs.north.value(1.0, 2.0) == -0.5 && T.bcs.south.value(0.25, 0.0) == 0.25
-    @test ICFD.scalars(DifferentiallyHeatedCavity(ends = :insulated)).T.bcs.north isa Neumann
+    @test SCFD.scalars(DifferentiallyHeatedCavity(ends = :insulated)).T.bcs.north isa Neumann
     @test_throws ArgumentError DifferentiallyHeatedCavity(ends = :adiabatic)
 
     rb = RayleighBenard(Ra = 2000, L = 2.0, periodic = true, perturbation = 0.1)
-    T = ICFD.scalars(rb).T
-    @test ICFD.domain(rb) == (2.0, 1.0) && ICFD.boundary_conditions(rb).east isa Periodic && T.bcs.west isa Periodic
+    T = SCFD.scalars(rb).T
+    @test SCFD.domain(rb) == (2.0, 1.0) && SCFD.boundary_conditions(rb).east isa Periodic && T.bcs.west isa Periodic
     @test T.bcs.south.value(0.0, 0.0) == 0.5 && T.bcs.north.value(0.0, 0.0) == -0.5
     @test T.initial(0.5, 0.25) ≈ 0.25 + 0.1 * cos(π / 2) * sin(π / 4)
     box = RayleighBenard(Ra = 2000, perturbation = 0.1)
-    @test ICFD.has_cavity_walls(box) && ICFD.scalars(box).T.bcs.east isa Neumann
-    @test ICFD.scalars(box).T.initial(0.0, 0.5) ≈ 0.1                      # warmest at the west wall
+    @test SCFD.has_cavity_walls(box) && SCFD.scalars(box).T.bcs.east isa Neumann
+    @test SCFD.scalars(box).T.initial(0.0, 0.5) ≈ 0.1                      # warmest at the west wall
     @test_throws ArgumentError RayleighBenard(Pr = 0.0)
     @test_throws ArgumentError RayleighBenard(perturbation = NaN)
 end
@@ -70,8 +70,8 @@ end
 @testset "MAC2's buoyancy at the faces is exact for a linear scalar" begin
     Lx, Ly, Nx, Ny = 1.5, 1.0, 6, 4
     b = Buoyancy(expansion = 2.0, gravity = (0.6, -0.8), reference = 0.3)
-    bx, by = ICFD.buoyancy_vector(b)
-    ends(kind) = kind === :periodic ? ICFD.Wrapped() : kind === :open ? ICFD.Open() : ICFD.Closed()
+    bx, by = SCFD.buoyancy_vector(b)
+    ends(kind) = kind === :periodic ? SCFD.Wrapped() : kind === :open ? SCFD.Open() : SCFD.Closed()
     # (kinds of the west/east, south/north sides; the scalar's linear field, constant along the
     # periodic directions)
     for (we, sn) in (((:closed, :closed), (:closed, :closed)), ((:closed, :open), (:closed, :closed)),
@@ -86,18 +86,18 @@ end
             kinds = scalar_sides(kind(sn[1], dkind), kind(we[2], nkind), kind(sn[2], nkind), kind(we[1], dkind))
             bcs = linear_bcs(kinds, 0.2, gx, gy, Lx, Ly)
             C = fill_cells!(zeros(Nx + 2, Ny + 2), g, c)
-            ICFD.scalar_bc!(C, g, bcs, 0.0)
+            SCFD.scalar_bc!(C, g, bcs, 0.0)
             Fu, Fv = zeros(Nx + 1, Ny + 2), zeros(Nx + 2, Ny + 1)
-            ICFD.add_buoyancy!(Fu, Fv, C, g, b)
-            @test maximum(abs(Fu[i, j] - bx * (c(ICFD.uface(g, i, j)...) - 0.3)) for j in 2:Ny+1, i in ICFD.u_unknowns(g)) < 1e-14
-            @test maximum(abs(Fv[i, j] - by * (c(ICFD.vface(g, i, j)...) - 0.3)) for j in ICFD.v_unknowns(g), i in 2:Nx+1) < 1e-14
+            SCFD.add_buoyancy!(Fu, Fv, C, g, b)
+            @test maximum(abs(Fu[i, j] - bx * (c(SCFD.uface(g, i, j)...) - 0.3)) for j in 2:Ny+1, i in SCFD.u_unknowns(g)) < 1e-14
+            @test maximum(abs(Fv[i, j] - by * (c(SCFD.vface(g, i, j)...) - 0.3)) for j in SCFD.v_unknowns(g), i in 2:Nx+1) < 1e-14
             # and nothing elsewhere: the known faces keep what they had
-            known_u = setdiff(1:Nx+1, ICFD.u_unknowns(g))
+            known_u = setdiff(1:Nx+1, SCFD.u_unknowns(g))
             @test all(iszero, Fu[known_u, :]) && all(iszero, Fu[:, [1, Ny + 2]])
         end
     end
     F = (ones(3, 4), ones(4, 3))
-    @test ICFD.add_buoyancy!(F[1], F[2], zeros(4, 4), Grid(2, 2), nothing) === nothing && F == (ones(3, 4), ones(4, 3))
+    @test SCFD.add_buoyancy!(F[1], F[2], zeros(4, 4), Grid(2, 2), nothing) === nothing && F == (ones(3, 4), ones(4, 3))
 end
 
 @testset "wall_gradient is the discretization's own wall gradient" begin
@@ -105,9 +105,9 @@ end
     g = Grid(Nx, Ny, Lx, Ly)
     pb = WithScalars(LidDrivenCavity(Lx = Lx, Ly = Ly), (; c = Scalar(diffusivity = 0.1,
                      bcs = linear_bcs(scalar_sides(:dirichlet, :neumann, :dirichlet, :dirichlet), 0.2, 0.7, -1.3, Lx, Ly))))
-    st = ICFD.initial_state(MAC2(Nx, Ny), pb)
+    st = SCFD.initial_state(MAC2(Nx, Ny), pb)
     fill_cells!(st.C.c, st.grid, (x, y) -> 0.2 + 0.7x - 1.3y)
-    ICFD.scalar_bc!(st.C.c, st.grid, ICFD.scalars(pb).c.bcs, 0.0)
+    SCFD.scalar_bc!(st.C.c, st.grid, SCFD.scalars(pb).c.bcs, 0.0)
     # exact for a linear scalar: the outward derivatives are -gy, gx, gy and -gx
     for (side, q, n) in ((:south, 1.3, Nx), (:east, 0.7, Ny), (:north, -1.3, Nx), (:west, -0.7, Ny))
         w = wall_gradient(st, :c, side)
@@ -135,10 +135,10 @@ end
 
 @testset "a MAC2 step with buoyancy allocates nothing" begin
     function step_allocs(pb, d, ts)
-        st, ws = ICFD.initial_state(d, pb), ICFD.workspace(d, pb, ts)
-        tw = ICFD.TimeWorkspace(ICFD.velocity(st), ICFD.scalar_fields(st))
-        ICFD.advance!(st, tw, ws, d, pb, ts, 1, 0.0, 1e-3)
-        return @allocated ICFD.advance!(st, tw, ws, d, pb, ts, 2, 1e-3, 1e-3)
+        st, ws = SCFD.initial_state(d, pb), SCFD.workspace(d, pb, ts)
+        tw = SCFD.TimeWorkspace(SCFD.velocity(st), SCFD.scalar_fields(st))
+        SCFD.advance!(st, tw, ws, d, pb, ts, 1, 0.0, 1e-3)
+        return @allocated SCFD.advance!(st, tw, ws, d, pb, ts, 2, 1e-3, 1e-3)
     end
     ms = ManufacturedSolution(transient = true)
     for pb in (DifferentiallyHeatedCavity(Ra = 1e4), RayleighBenard(L = 2.0, periodic = true), manufactured_buoyancy(ms)),
@@ -181,17 +181,17 @@ end
 # Where its scalars are, at the velocity nodes: no averaging, so the force is exact for any scalar.
 @testset "the DGSEM's buoyancy is exact at its nodes" begin
     b = Buoyancy(expansion = 2.0, gravity = (0.6, -0.8), reference = 0.3)
-    bx, by = ICFD.buoyancy_vector(b)
+    bx, by = SCFD.buoyancy_vector(b)
     pb = WithScalars(LidDrivenCavity(Lx = 1.5), (; T = insulated(0.1; buoyancy = b), Y = insulated(0.1)))
     d = DGSEM(3, 2, 3)
-    st, ws = ICFD.initial_state(d, pb), ICFD.workspace(d, pb, RK3CN())
+    st, ws = SCFD.initial_state(d, pb), SCFD.workspace(d, pb, RK3CN())
     rng = MersenneTwister(4)
     st.C.T .= randn(rng, size(st.C.T))
     st.C.Y .= randn(rng, size(st.C.Y))
     F = (ones(size(st.U)), ones(size(st.V)))
-    ICFD.add_buoyancy!(F, d, ws, st, pb, 0.0)
+    SCFD.add_buoyancy!(F, d, ws, st, pb, 0.0)
     @test F[1] == 1 .+ bx .* (st.C.T .- 0.3) && F[2] == 1 .+ by .* (st.C.T .- 0.3)    # Y, passive, adds nothing
-    @test allocs(ICFD.add_buoyancy!, F, d, ws, st, pb, 0.0) == 0
+    @test allocs(SCFD.add_buoyancy!, F, d, ws, st, pb, 0.0) == 0
 end
 
 # The flux through each wall that the scalar's Laplacian takes: exact for a linear scalar on each
@@ -205,7 +205,7 @@ end
             pb, d, st, ws = dg_scalar_setup(walled(kinds), linear_bcs(kinds, 0.2, gx, gy, Lx, Ly), Kx, Ky, p, Lx, Ly,
                                             MersenneTwister(1))
             st.C.c .= at_nodes(st, (x, y) -> 0.2 + gx * x + gy * y)
-            ICFD.apply_scalar_bc!(d, ws, st, pb, 0.0)
+            SCFD.apply_scalar_bc!(d, ws, st, pb, 0.0)
             for (side, q, n) in ((:south, -gy, st.mesh.x.N), (:east, gx, st.mesh.y.N), (:north, gy, st.mesh.x.N),
                                  (:west, -gx, st.mesh.y.N))
                 w = wall_gradient(st, :c, side)
@@ -216,7 +216,7 @@ end
             pb, d, st, ws = dg_scalar_setup(walled(kinds), varying_bcs(kinds), Kx, Ky, p, Lx, Ly, MersenneTwister(k))
             st.C.c .= randn(MersenneTwister(k), size(st.C.c))
             L = map(similar, st.C)
-            ICFD.scalar_laplacian!(L, d, ws, st, pb, 0.3)            # leaves the side data at 0.3
+            SCFD.scalar_laplacian!(L, d, ws, st, pb, 0.3)            # leaves the side data at 0.3
             m, total = st.mesh, 0.0
             for side in (:south, :east, :north, :west)
                 if kinds[side] === :periodic
@@ -243,8 +243,8 @@ end
         st = simulate(pb, DGSEM(4, 2, 3), ts; tend = 2.0).state
         m = st.mesh
         @test maximum(abs, st.U) < 1e-13 && maximum(abs, st.V) < 1e-13
-        @test maximum(abs(st.C.T[I, J] - (0.5 - ICFD.nodexy(m, I, J)[2])) for I in axes(st.C.T, 1), J in axes(st.C.T, 2)) < 1e-13
-        p(I, J) = (y = ICFD.pressure_nodexy(m, I, J)[2]; y / 2 - y^2 / 2)              # ∂p/∂y = θ, up to a constant
+        @test maximum(abs(st.C.T[I, J] - (0.5 - SCFD.nodexy(m, I, J)[2])) for I in axes(st.C.T, 1), J in axes(st.C.T, 2)) < 1e-13
+        p(I, J) = (y = SCFD.pressure_nodexy(m, I, J)[2]; y / 2 - y^2 / 2)              # ∂p/∂y = θ, up to a constant
         @test maximum(abs((st.P[I, J] - st.P[1, 1]) - (p(I, J) - p(1, 1))) for I in axes(st.P, 1), J in axes(st.P, 2)) < 1e-12
     end
 end
@@ -252,10 +252,10 @@ end
 # Every problem under RK3CN and the other schemes on the last, as in test_boundary_conditions.jl.
 @testset "a DGSEM step with buoyancy allocates nothing" begin
     function step_allocs(pb, d, ts)
-        st, ws = ICFD.initial_state(d, pb), ICFD.workspace(d, pb, ts)
-        tw = ICFD.TimeWorkspace(ICFD.velocity(st), ICFD.scalar_fields(st))
-        ICFD.advance!(st, tw, ws, d, pb, ts, 1, 0.0, 1e-3)
-        return @allocated ICFD.advance!(st, tw, ws, d, pb, ts, 2, 1e-3, 1e-3)
+        st, ws = SCFD.initial_state(d, pb), SCFD.workspace(d, pb, ts)
+        tw = SCFD.TimeWorkspace(SCFD.velocity(st), SCFD.scalar_fields(st))
+        SCFD.advance!(st, tw, ws, d, pb, ts, 1, 0.0, 1e-3)
+        return @allocated SCFD.advance!(st, tw, ws, d, pb, ts, 2, 1e-3, 1e-3)
     end
     coupled = manufactured_buoyancy(ManufacturedSolution(transient = true))
     for (pb, d) in ((DifferentiallyHeatedCavity(Ra = 1e4), DGSEM(3, 3)), (RayleighBenard(), DGSEM(4, 2, 3)),

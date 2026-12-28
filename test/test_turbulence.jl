@@ -12,10 +12,10 @@
     @test m.wall_functions && m.scheme isa VanLeer
     @test m.ylam ≈ log(m.E * m.ylam) / m.κ rtol = 1e-14                # where the log law meets u⁺ = y⁺
     @test 11.5 < m.ylam < 11.6
-    @test ICFD.eddy_viscosity(m, 2.0, 0.5) ≈ 0.09 * 4 / 0.5
+    @test SCFD.eddy_viscosity(m, 2.0, 0.5) ≈ 0.09 * 4 / 0.5
     # at a point it is zero where ε is not positive, as on a side that holds ε at zero
-    @test ICFD.point_viscosity(m, 2.0, 0.5, 1e-3, 0.0) == ICFD.eddy_viscosity(m, 2.0, 0.5)
-    @test ICFD.point_viscosity(m, 2.0, 0.0, 1e-3, 0.0) == 0 && ICFD.point_viscosity(m, 2.0, -1e-9, 1e-3, 0.0) == 0
+    @test SCFD.point_viscosity(m, 2.0, 0.5, 1e-3, 0.0) == SCFD.eddy_viscosity(m, 2.0, 0.5)
+    @test SCFD.point_viscosity(m, 2.0, 0.0, 1e-3, 0.0) == 0 && SCFD.point_viscosity(m, 2.0, -1e-9, 1e-3, 0.0) == 0
     for kw in ((Cμ = 0.0,), (C2 = -1.0,), (σε = Inf,), (κ = NaN,), (E = 1.0,))
         @test_throws ArgumentError KEpsilon(; kw...)
     end
@@ -30,17 +30,17 @@
     for k in (0.5, 1.0, 3.0)                                           # y* = 19 to 47
         us = m.Cμ^0.25 * sqrt(k)
         up = us * log(m.E * us * yp / ν) / m.κ
-        @test ICFD.wall_viscosity(m, ν, k, yp) * up / yp ≈ us^2 rtol = 1e-12
-        @test ICFD.wall_production(m, us^2, k, yp) ≈ ICFD.wall_dissipation(m, k, yp) rtol = 1e-12
+        @test SCFD.wall_viscosity(m, ν, k, yp) * up / yp ≈ us^2 rtol = 1e-12
+        @test SCFD.wall_production(m, us^2, k, yp) ≈ SCFD.wall_dissipation(m, k, yp) rtol = 1e-12
     end
     klam = (m.ylam * ν / (yp * m.Cμ^0.25))^2                           # y* = y_lam
-    @test ICFD.wall_viscosity(m, ν, 0.999klam, yp) == ν                 # viscous below,
-    @test ICFD.wall_viscosity(m, ν, 1.001klam, yp) ≈ ν rtol = 1e-3      # and continuous
-    @test ICFD.wall_viscosity(m, ν, 0.0, yp) == ν && ICFD.wall_dissipation(m, 0.0, yp) == 0
+    @test SCFD.wall_viscosity(m, ν, 0.999klam, yp) == ν                 # viscous below,
+    @test SCFD.wall_viscosity(m, ν, 1.001klam, yp) ≈ ν rtol = 1e-3      # and continuous
+    @test SCFD.wall_viscosity(m, ν, 0.0, yp) == ν && SCFD.wall_dissipation(m, 0.0, yp) == 0
 end
 
 @testset "the conditions of k and ε" begin
-    bcs = ICFD.turbulence_bcs(KEpsilon(), ICFD.boundary_conditions(TurbulentChannel()))
+    bcs = SCFD.turbulence_bcs(KEpsilon(), SCFD.boundary_conditions(TurbulentChannel()))
     @test bcs.k === bcs.ε
     @test bcs.k.south isa Neumann && bcs.k.north isa Neumann && bcs.k.east isa Periodic && bcs.k.west isa Periodic
     run1(pb, d = MAC2(4, 8)) = errmsg(() -> simulate(pb, d, RK3CN(); maxit = 1))
@@ -56,27 +56,27 @@ end
     # The ghosts: each side's, and at the corners the linear extrapolation, so that from Dirichlet
     # sides of a linear field every ghost is exact; across a periodic side, a period away.
     f(x, y) = 1 + 2x - 3y
-    g = ICFD.grid(MAC2(6, 4), LidDrivenCavity())
-    exact = [f(ICFD.cell_at(g.xaxis, i), ICFD.cell_at(g.yaxis, j)) for i in 1:g.Nx+2, j in 1:g.Ny+2]
+    g = SCFD.grid(MAC2(6, 4), LidDrivenCavity())
+    exact = [f(SCFD.cell_at(g.xaxis, i), SCFD.cell_at(g.yaxis, j)) for i in 1:g.Nx+2, j in 1:g.Ny+2]
     C = copy(exact)
     C[1, :] .= NaN; C[end, :] .= NaN; C[:, 1] .= NaN; C[:, end] .= NaN
     sides = (south = Dirichlet((s, t) -> f(s, 0.0)), east = Dirichlet((s, t) -> f(1.0, s)),
              north = Dirichlet((s, t) -> f(s, 1.0)), west = Dirichlet((s, t) -> f(0.0, s)))
-    ICFD.turbulence_bc!(C, g, sides, 0.0)
+    SCFD.turbulence_bc!(C, g, sides, 0.0)
     @test C ≈ exact rtol = 1e-14
     periodic = (south = Neumann(), east = Periodic(), north = Neumann(), west = Periodic())
-    ICFD.turbulence_bc!(C, g, periodic, 0.0)
+    SCFD.turbulence_bc!(C, g, periodic, 0.0)
     Nx, Ny = g.Nx, g.Ny
     @test C[1, 1] == C[Nx+1, 1] && C[Nx+2, 1] == C[2, 1] && C[1, Ny+2] == C[Nx+1, Ny+2] && C[Nx+2, Ny+2] == C[2, Ny+2]
-    @test allocs(ICFD.turbulence_bc!, C, g, sides, 0.0) == 0
+    @test allocs(SCFD.turbulence_bc!, C, g, sides, 0.0) == 0
 end
 
 # The unit square at Re = 100 from a uniform inflow to an outflow between walls, k and ε entering
 # with ν_t = 10ν.
 struct TurbulentInflow <: Problem end
-ICFD.viscosity(::TurbulentInflow) = 0.01
-ICFD.velocity_scale(::TurbulentInflow) = 1.0
-ICFD.boundary_conditions(::TurbulentInflow) =
+SCFD.viscosity(::TurbulentInflow) = 0.01
+SCFD.velocity_scale(::TurbulentInflow) = 1.0
+SCFD.boundary_conditions(::TurbulentInflow) =
     (south = NoSlip(), east = Outflow(), north = NoSlip(), west = Inflow((y, t) -> (1.0, 0.0)))
 function turbulent_inflow()
     k = 1.5 * 0.05^2
@@ -88,44 +88,44 @@ end
 # inflow's; the ghosts' ν_t does not follow them, its mean with the cell's being the inflow's.
 @testset "an inflow's eddy viscosity is its own, whatever the flow's ε" begin
     pb, d = turbulent_inflow(), MAC2(8)
-    st, ws = ICFD.initial_state(d, pb), ICFD.workspace(d, pb, RK3CN())
-    m, tf, g, (; k, ε) = ICFD.viscosity_model(pb), ws.turb, st.grid, st.T
+    st, ws = SCFD.initial_state(d, pb), SCFD.workspace(d, pb, RK3CN())
+    m, tf, g, (; k, ε) = SCFD.viscosity_model(pb), ws.turb, st.grid, st.T
     ε_in = tf.bε.west.value(0.5, 0.0)
     for r in (0.5, 1.9, 2 - 1e-9, 2.0, 5.0)                             # the flow's ε over the inflow's
         k .= tf.bk.west.value(0.5, 0.0)
         ε .= r * ε_in
-        ICFD.turbulence_bc!(k, g, tf.bk, 0.0)
-        ICFD.turbulence_bc!(ε, g, tf.bε, 0.0)
-        ICFD.cell_viscosity!(tf, k, ε, m, 0.01, g, ICFD.boundary_conditions(pb), 0.0)
+        SCFD.turbulence_bc!(k, g, tf.bk, 0.0)
+        SCFD.turbulence_bc!(ε, g, tf.bε, 0.0)
+        SCFD.cell_viscosity!(tf, k, ε, m, 0.01, g, SCFD.boundary_conditions(pb), 0.0)
         @test all(j -> (tf.νt[1, j] + tf.νt[2, j]) / 2 ≈ 0.1, 2:9)
         @test tf.νt[2:9, 1] == tf.νt[2:9, 2] && tf.νt[10, 2:9] == tf.νt[9, 2:9]     # no flux: the cell's
         @test maximum(abs, tf.νt) < 0.31
     end
     s = simulate(pb, MAC2(32), RK3CN(); tol = 1e-6, maxit = 200)
     @test s.residual < 1e-6
-    @test maximum(ICFD.eddy_viscosity(s.state, pb)) < 0.11
+    @test maximum(SCFD.eddy_viscosity(s.state, pb)) < 0.11
 end
 
 @testset "a problem carries its turbulence model" begin
     pb = TurbulentChannel(Re_τ = 2000, L = 3)
-    @test ICFD.has_turbulence(pb) && ICFD.has_variable_viscosity(pb) && ICFD.viscosity_model(pb) isa KEpsilon
-    @test (@inferred ICFD.has_turbulence(pb)) && !(@inferred ICFD.has_turbulence(LidDrivenCavity()))
-    @test ICFD.domain(pb) == (3.0, 2.0) && ICFD.viscosity(pb) == 1 / 2000 && ICFD.forcing(pb, 0.3, 0.7, 1.0) == (1.0, 0.0)
-    Ub = ICFD.velocity_scale(pb)
+    @test SCFD.has_turbulence(pb) && SCFD.has_variable_viscosity(pb) && SCFD.viscosity_model(pb) isa KEpsilon
+    @test (@inferred SCFD.has_turbulence(pb)) && !(@inferred SCFD.has_turbulence(LidDrivenCavity()))
+    @test SCFD.domain(pb) == (3.0, 2.0) && SCFD.viscosity(pb) == 1 / 2000 && SCFD.forcing(pb, 0.3, 0.7, 1.0) == (1.0, 0.0)
+    Ub = SCFD.velocity_scale(pb)
     @test Ub ≈ log(2000) / 0.41 + 5.2 - 1 / 0.41
     # it starts from the 1/7 power law at the bulk velocity U_b, symmetric about the centreline
     h = 2 / 200_000
-    @test sum(ICFD.initial_velocity(pb, 0.0, (j - 0.5) * h)[1] for j in 1:200_000) * h / 2 ≈ Ub rtol = 1e-5
-    @test ICFD.initial_velocity(pb, 0.0, 0.4) == ICFD.initial_velocity(pb, 0.0, 1.6)
+    @test sum(SCFD.initial_velocity(pb, 0.0, (j - 0.5) * h)[1] for j in 1:200_000) * h / 2 ≈ Ub rtol = 1e-5
+    @test SCFD.initial_velocity(pb, 0.0, 0.4) == SCFD.initial_velocity(pb, 0.0, 1.6)
     @test_throws ArgumentError TurbulentChannel(Re_τ = 0)
     @test_throws ArgumentError TurbulentChannel(L = Inf)
     # the default fields at t = 0: an intensity of 5% of U and a length of 7% of the smaller side
-    fk, fε = ICFD.initial_turbulence(KEpsilon(), pb)
+    fk, fε = SCFD.initial_turbulence(KEpsilon(), pb)
     @test fk(0.1, 0.2) ≈ 1.5 * (0.05Ub)^2 && fε(0.1, 0.2) ≈ 0.09^0.75 * fk(0.0, 0.0)^1.5 / (0.07 * 2)
-    fk, fε = ICFD.initial_turbulence(KEpsilon(initial = (k = 2.0, ε = (x, y) -> x + y)), pb)
+    fk, fε = SCFD.initial_turbulence(KEpsilon(initial = (k = 2.0, ε = (x, y) -> x + y)), pb)
     @test fk(0.1, 0.2) == 2 && fε(0.1, 0.2) ≈ 0.3
     # any problem takes one through WithViscosity, but not with a variable density
-    @test ICFD.has_turbulence(WithViscosity(LidDrivenCavity(), KEpsilon()))
+    @test SCFD.has_turbulence(WithViscosity(LidDrivenCavity(), KEpsilon()))
     dense = WithDensity(pb, PrescribedDensity((x, y, t) -> 1 + 0.1y; bounds = (1, 1.2)))
     @test occursin("constant density", errmsg(() -> simulate(dense, MAC2(4, 8), RK3CN(); maxit = 1)))
 end
@@ -145,9 +145,9 @@ end
 # it, up to half its height, however fine the cells across.
 @testset "the turbulent channel's default step" begin
     channel(L) = TurbulentChannel(Re_τ = 1000.0, L = L, model = LaunderSharmaKEpsilon())
-    dt(pb, d, ts = RK3CN()) = ICFD.stable_dt(d, pb, ts)
-    U, fine = ICFD.velocity_scale(channel(1.0)), ClusteredSpacing(2.5)
-    @test ICFD.is_parallel(channel(1.0)) && !ICFD.is_parallel(LidDrivenCavity()) && !ICFD.is_parallel(TurbulentBackwardStep())
+    dt(pb, d, ts = RK3CN()) = SCFD.stable_dt(d, pb, ts)
+    U, fine = SCFD.velocity_scale(channel(1.0)), ClusteredSpacing(2.5)
+    @test SCFD.is_parallel(channel(1.0)) && !SCFD.is_parallel(LidDrivenCavity()) && !SCFD.is_parallel(TurbulentBackwardStep())
     for (scheme, safety) in ((Central(), 1.5), (VanLeer(), 0.8))                  # as on square cells of 1/4
         @test dt(channel(1.0), MAC2(4, 64; y = fine, scheme)) ≈ safety * sqrt(3) * 0.25 / 2U
         @test dt(channel(1.0), MAC2(4, 64; y = fine, scheme)) == dt(channel(1.0), MAC2(4, 16; scheme))
@@ -157,10 +157,10 @@ end
     sides = scalar_sides(Dirichlet(0.0), Periodic(), Dirichlet(1.0), Periodic())
     with(; kw...) = WithScalars(channel(1.0), (; T = Scalar(; diffusivity = 1e-3, bcs = sides, kw...)))
     d = MAC2(4, 64; y = fine)
-    @test ICFD.is_parallel(with()) && dt(with(), d) == dt(channel(1.0), d)
+    @test SCFD.is_parallel(with()) && dt(with(), d) == dt(channel(1.0), d)
     pushed = with(buoyancy = Buoyancy(expansion = 1.0, gravity = (0.0, -1.0)))
     block = WithSolids(PoiseuilleFlow(periodic = false), SolidBlock((0.5, 1.0), (0.25, 0.5)))
-    @test !ICFD.is_parallel(pushed) && dt(pushed, d) < dt(channel(1.0), d) / 50 && !ICFD.is_parallel(block)
+    @test !SCFD.is_parallel(pushed) && dt(pushed, d) < dt(channel(1.0), d) / 50 && !SCFD.is_parallel(block)
 end
 
 # The turbulence's sources need short substeps while it builds up, however long the cells: on longer
@@ -177,33 +177,33 @@ end
 # from the log law at a wall node, whose shear stress wall_shear_stress gives.
 @testset "MAC2's viscosity and wall stress with the k-ε model" begin
     pb = TurbulentChannel(Re_τ = 500)
-    m, ν = ICFD.viscosity_model(pb), 1 / 500
+    m, ν = SCFD.viscosity_model(pb), 1 / 500
     d = MAC2(6, 8)
-    st, ws = ICFD.initial_state(d, pb), ICFD.workspace(d, pb, RK3CN())
+    st, ws = SCFD.initial_state(d, pb), SCFD.workspace(d, pb, RK3CN())
     g = st.grid
     k, ε = st.T.k, st.T.ε
     for j in 1:g.Ny+2, i in 1:g.Nx+2                                     # varying both ways
         k[i, j] = 1 + 0.1i + 0.05j^2
         ε[i, j] = 2 + 0.2j + 0.03i^2
     end
-    ICFD.apply_bc!(d, st, pb, 0.0)
+    SCFD.apply_bc!(d, st, pb, 0.0)
     S = (zero(st.U), zero(st.V))
-    νmax = ICFD.stress_divergence!(S, d, ws, st, pb, 0.0)
+    νmax = SCFD.stress_divergence!(S, d, ws, st, pb, 0.0)
     νc, νn = ws.visc.νc, ws.visc.νn
     @test all(νc[i, j] ≈ ν + 0.09k[i, j]^2 / ε[i, j] for i in 2:g.Nx+1, j in 2:g.Ny+1)
     @test νc[1, :] == νc[g.Nx+1, :] && νc[g.Nx+2, :] == νc[2, :]            # the ghosts: a period away, and
     @test νc[:, 1] ≈ νc[:, 2] && νc[:, g.Ny+2] ≈ νc[:, g.Ny+1]              # the cell's across a wall without flux
     @test all(νn[i, j] ≈ (νc[i, j] + νc[i+1, j] + νc[i, j+1] + νc[i+1, j+1]) / 4 for i in 1:g.Nx+1, j in 2:g.Ny)
-    yp = ICFD.width(g.yaxis, 2) / 2
-    @test all(νn[i, 1] == ICFD.wall_viscosity(m, ν, (k[i, 2] + k[i+1, 2]) / 2, yp) > 2ν for i in 1:g.Nx+1)   # y* ≈ 40
-    @test all(νn[i, g.Ny+1] == ICFD.wall_viscosity(m, ν, (k[i, g.Ny+1] + k[i+1, g.Ny+1]) / 2, yp) for i in 1:g.Nx+1)
+    yp = SCFD.width(g.yaxis, 2) / 2
+    @test all(νn[i, 1] == SCFD.wall_viscosity(m, ν, (k[i, 2] + k[i+1, 2]) / 2, yp) > 2ν for i in 1:g.Nx+1)   # y* ≈ 40
+    @test all(νn[i, g.Ny+1] == SCFD.wall_viscosity(m, ν, (k[i, g.Ny+1] + k[i+1, g.Ny+1]) / 2, yp) for i in 1:g.Nx+1)
     @test νmax == max(maximum(νc), maximum(νn))
-    @test ICFD.eddy_viscosity(st, pb) ≈ [0.09k[i, j]^2 / ε[i, j] for i in 2:g.Nx+1, j in 2:g.Ny+1]
+    @test SCFD.eddy_viscosity(st, pb) ≈ [0.09k[i, j]^2 / ε[i, j] for i in 2:g.Nx+1, j in 2:g.Ny+1]
     # u_p at y_p next to the wall at rest: ν_w u_p/y_p along each wall, its ends left out
     @test wall_shear_stress(st, pb, :south) ≈ [νn[i, 1] * st.U[i, 2] / yp for i in 2:g.Nx]
     @test wall_shear_stress(st, pb, :north) ≈ [νn[i, g.Ny+1] * st.U[i, g.Ny+1] / yp for i in 2:g.Nx]
     @test_throws ArgumentError wall_shear_stress(st, pb, :top)
-    @test allocs(ICFD.stress_divergence!, S, d, ws, st, pb, 0.0) == 0
+    @test allocs(SCFD.stress_divergence!, S, d, ws, st, pb, 0.0) == 0
 end
 
 # A cavity has cells next to two walls, which take the larger production and ε of the two: here
@@ -247,8 +247,8 @@ end
 # the pressure, k and ε, which take their exact values on the sides.
 @testset "MAC2 is second order with the k-ε model" begin
     pb = manufactured_turbulence()
-    m = ICFD.viscosity_model(pb)
-    @test !m.wall_functions && m.bcs.k.south isa Dirichlet && ICFD.has_exact_solution(pb)
+    m = SCFD.viscosity_model(pb)
+    @test !m.wall_functions && m.bcs.k.south isa Dirichlet && SCFD.has_exact_solution(pb)
     @test m.exact.k(0.3, 0.6, 0.0) > 0 && m.exact.ε(0.3, 0.6, 0.0) > 0
     r = mms_convergence(n -> MAC2(n), (16, 32, 64); pb, tend = 0.5)
     @test all(>(1.9), r.order_u) && all(>(1.95), r.order_p)                # 2.08, 1.97 and 2.04, 2.00 observed
@@ -261,7 +261,7 @@ end
 
 @testset "the low-Reynolds-number k-ε models" begin
     ls, ch = LaunderSharmaKEpsilon(), ChienKEpsilon()
-    @test ls isa ICFD.AbstractKEpsilon && ch isa ICFD.AbstractKEpsilon && !(ls isa KEpsilon)
+    @test ls isa SCFD.AbstractKEpsilon && ch isa SCFD.AbstractKEpsilon && !(ls isa KEpsilon)
     @test (ls.Cμ, ls.C1, ls.C2, ls.σk, ls.σε) == (0.09, 1.44, 1.92, 1.0, 1.3) && ls.scheme isa VanLeer
     @test (ch.Cμ, ch.C1, ch.C2, ch.σk, ch.σε) == (0.09, 1.35, 1.8, 1.0, 1.3) && ch.scheme isa VanLeer
     @test ChienKEpsilon(C2 = 1.9).C2 == 1.9 && LaunderSharmaKEpsilon(scheme = Central()).scheme isa Central
@@ -274,27 +274,27 @@ end
     end
     # ν_t = Cμ fμ k²/ε̃, Launder and Sharma's fμ from Re_t = k²/(ν ε̃) and Chien's from y⁺; zero where k is
     ν, k, ε = 1e-3, 0.02, 0.5                                          # Re_t = 0.8
-    @test ICFD.eddy_viscosity(ls, k, ε, ν, 0.0) ≈ 0.09 * exp(-3.4 / 1.016^2) * k^2 / ε rtol = 1e-14
-    @test ICFD.eddy_viscosity(ch, k, ε, ν, 10.0) ≈ 0.09 * (1 - exp(-0.115)) * k^2 / ε rtol = 1e-14
-    @test ICFD.eddy_viscosity(ls, 0.0, ε, ν, 0.0) == 0 && ICFD.eddy_viscosity(ch, -1e-9, ε, ν, 10.0) == 0
+    @test SCFD.eddy_viscosity(ls, k, ε, ν, 0.0) ≈ 0.09 * exp(-3.4 / 1.016^2) * k^2 / ε rtol = 1e-14
+    @test SCFD.eddy_viscosity(ch, k, ε, ν, 10.0) ≈ 0.09 * (1 - exp(-0.115)) * k^2 / ε rtol = 1e-14
+    @test SCFD.eddy_viscosity(ls, 0.0, ε, ν, 0.0) == 0 && SCFD.eddy_viscosity(ch, -1e-9, ε, ν, 10.0) == 0
     # far from the walls, where Re_t and y⁺ are large, both take the standard model's ν_t
-    @test ICFD.eddy_viscosity(ls, 1.0, 1.0, 1e-6, 0.0) ≈ 0.09 rtol = 1e-7      # Re_t = 10⁶
-    @test ICFD.eddy_viscosity(ch, 1.0, 1.0, 1e-6, 1e4) == 0.09
-    @test ICFD.damping_2(ls.damping, 0.0) ≈ 0.7 && ICFD.damping_2(ls.damping, 10.0) == 1
-    @test ch.C2 * ICFD.damping_2(ch.damping, 0.0) ≈ 1.4 && ICFD.damping_2(ch.damping, 60.0) == 1
-    @test ICFD.uses_wall_distance(ch) && !ICFD.uses_wall_distance(ls) && !ICFD.uses_wall_distance(KEpsilon())
+    @test SCFD.eddy_viscosity(ls, 1.0, 1.0, 1e-6, 0.0) ≈ 0.09 rtol = 1e-7      # Re_t = 10⁶
+    @test SCFD.eddy_viscosity(ch, 1.0, 1.0, 1e-6, 1e4) == 0.09
+    @test SCFD.damping_2(ls.damping, 0.0) ≈ 0.7 && SCFD.damping_2(ls.damping, 10.0) == 1
+    @test ch.C2 * SCFD.damping_2(ch.damping, 0.0) ≈ 1.4 && SCFD.damping_2(ch.damping, 60.0) == 1
+    @test SCFD.uses_wall_distance(ch) && !SCFD.uses_wall_distance(ls) && !SCFD.uses_wall_distance(KEpsilon())
 end
 
 @testset "the conditions of a low-Reynolds-number model" begin
     run1(pb, d) = errmsg(() -> simulate(pb, d, RK3CN(); maxit = 1))
     for m in (LaunderSharmaKEpsilon(), ChienKEpsilon())
         # k and ε̃ vanish on a no-slip wall, moving or not, and have no flux through the other sides
-        bcs = ICFD.turbulence_bcs(m, (south = NoSlip(), east = Outflow(), north = FreeSlip(), west = NoSlip(1.0)))
+        bcs = SCFD.turbulence_bcs(m, (south = NoSlip(), east = Outflow(), north = FreeSlip(), west = NoSlip(1.0)))
         @test bcs.k === bcs.ε
         @test bcs.k.south isa Dirichlet && bcs.k.west isa Dirichlet
         @test bcs.k.south.value(0.3, 1.0) == 0 && bcs.k.west.value(0.3, 1.0) == 0
         @test bcs.k.east isa Neumann && bcs.k.north isa Neumann
-        @test ICFD.turbulence_bcs(m, ICFD.boundary_conditions(TurbulentChannel())).k.east isa Periodic
+        @test SCFD.turbulence_bcs(m, SCFD.boundary_conditions(TurbulentChannel())).k.east isa Periodic
         @test occursin("an inflow needs the values of k and ε", run1(WithViscosity(PoiseuilleFlow(periodic = false), m), MAC2(8, 4)))
     end
     # Chien's u_τ takes the three cells nearest a wall
@@ -307,18 +307,18 @@ end
 # y² there, on a stretched grid too.
 @testset "a low-Reynolds-number model's ghosts at a wall" begin
     pb = TurbulentChannel(model = LaunderSharmaKEpsilon())
-    flow = ICFD.boundary_conditions(pb)
-    bcs = ICFD.turbulence_bcs(pb.model, flow).k
+    flow = SCFD.boundary_conditions(pb)
+    bcs = SCFD.turbulence_bcs(pb.model, flow).k
     f(x, y) = (1 + 0.3cospi(2x)) * y * (2 - y)
     for d in (MAC2(4, 8), MAC2(4, 8; y = ClusteredSpacing(2.0)))
-        g = ICFD.grid(d, pb)
-        exact = [f(ICFD.cell_at(g.xaxis, i), ICFD.cell_at(g.yaxis, j)) for i in 1:g.Nx+2, j in 1:g.Ny+2]
+        g = SCFD.grid(d, pb)
+        exact = [f(SCFD.cell_at(g.xaxis, i), SCFD.cell_at(g.yaxis, j)) for i in 1:g.Nx+2, j in 1:g.Ny+2]
         C = copy(exact)
         C[:, 1] .= NaN; C[:, end] .= NaN; C[1, :] .= NaN; C[end, :] .= NaN
-        ICFD.model_bc!(C, g, bcs, flow, 0.0, pb.model)
+        SCFD.model_bc!(C, g, bcs, flow, 0.0, pb.model)
         @test C[2:end-1, :] ≈ exact[2:end-1, :] rtol = 1e-12
         @test C[1, 2:end-1] == C[end-1, 2:end-1]                         # periodic along x
-        @test allocs(ICFD.model_bc!, C, g, bcs, flow, 0.0, pb.model) == 0
+        @test allocs(SCFD.model_bc!, C, g, bcs, flow, 0.0, pb.model) == 0
     end
 end
 
@@ -329,27 +329,27 @@ end
 # across periodic sides.
 @testset "a low-Reynolds-number model's implicit diffusion across y" begin
     m, ν, σ, h, t = ChienKEpsilon(), 1e-3, 1.3, 0.05, 0.7
-    chan = ICFD.boundary_conditions(TurbulentChannel())
+    chan = SCFD.boundary_conditions(TurbulentChannel())
     open = (south = FreeSlip(), east = Periodic(), north = Outflow(), west = Periodic())
     given = (south = Dirichlet((s, t) -> 0.2 + s * t), east = Periodic(), north = Neumann((s, t) -> 0.7 - s), west = Periodic())
     periodic = (south = Periodic(), east = Periodic(), north = Periodic(), west = Periodic())
     clustered = MAC2(6, 10; y = ClusteredSpacing(2.0))
-    for (flow, bcs, pb, d) in ((chan, ICFD.turbulence_bcs(m, chan).k, TurbulentChannel(), clustered),
+    for (flow, bcs, pb, d) in ((chan, SCFD.turbulence_bcs(m, chan).k, TurbulentChannel(), clustered),
                                (chan, given, TurbulentChannel(), clustered), (open, given, TurbulentChannel(), clustered),
                                (periodic, periodic, WithViscosity(TaylorGreenVortex(periodic = true), m), MAC2(6, 10)))
-        g = ICFD.grid(d, pb)
+        g = SCFD.grid(d, pb)
         Nx, Ny = g.Nx, g.Ny
-        ex = ICFD.model_fields(g, m, flow)
+        ex = SCFD.model_fields(g, m, flow)
         νt = [0.01 * (1 + sin(i + 2j)^2) for i in 1:Nx+2, j in 1:Ny+2]
         a = [1 + 0.5cos(3i + j)^2 for i in 1:Nx+2, j in 1:Ny+2]
         b = [1 + sin(i * j) for i in 1:Nx+2, j in 1:Ny+2]
         c = copy(b)
-        ICFD.implicit_y!(c, a, νt, ν, σ, g, bcs, flow, h, t, ex)
-        ICFD.model_bc!(c, g, bcs, flow, t, m)
-        ly(i, j) = ICFD.face_diffusion(c, νt, ν, σ, g, i, j) - ICFD.x_diffusion(c, νt, ν, σ, g, i, j)
+        SCFD.implicit_y!(c, a, νt, ν, σ, g, bcs, flow, h, t, ex)
+        SCFD.model_bc!(c, g, bcs, flow, t, m)
+        ly(i, j) = SCFD.face_diffusion(c, νt, ν, σ, g, i, j) - SCFD.x_diffusion(c, νt, ν, σ, g, i, j)
         @test maximum(abs(a[i, j] * c[i, j] - h * ly(i, j) - b[i, j]) for i in 2:Nx+1, j in 2:Ny+1) < 1e-12
         bcs === given || @test all(>(0), c[2:Nx+1, 2:Ny+1])               # from b ≥ 0 and zero or no sides
-        @test allocs(ICFD.implicit_y!, copy(b), a, νt, ν, σ, g, bcs, flow, h, t, ex) == 0
+        @test allocs(SCFD.implicit_y!, copy(b), a, νt, ν, σ, g, bcs, flow, h, t, ex) == 0
     end
 end
 
@@ -358,28 +358,28 @@ end
 # to the nearest no-slip wall.
 @testset "Chien's y⁺" begin
     pb = TurbulentChannel(Re_τ = 400, model = ChienKEpsilon())
-    flow = ICFD.boundary_conditions(pb)
+    flow = SCFD.boundary_conditions(pb)
     for d in (MAC2(4, 10), MAC2(4, 10; y = ClusteredSpacing(2.0)))
-        st = ICFD.initial_state(d, pb)
+        st = SCFD.initial_state(d, pb)
         g = st.grid
         for j in axes(st.U, 2), i in axes(st.U, 1)
-            y = ICFD.cell_at(g.yaxis, j)
+            y = SCFD.cell_at(g.yaxis, j)
             st.U[i, j] = 400 * y * (2 - y) / 2
         end
-        ex = ICFD.model_fields(g, pb.model, flow)
-        ICFD.yplus!(ex, st.U, st.V, g, 1 / 400, flow)
+        ex = SCFD.model_fields(g, pb.model, flow)
+        SCFD.yplus!(ex, st.U, st.V, g, 1 / 400, flow)
         @test ex.uτ[1, 2:g.Nx+1] ≈ ones(g.Nx) rtol = 1e-12
         @test ex.uτ[2, 2:g.Nx+1] ≈ ones(g.Nx) rtol = 1e-12
-        y = [ICFD.cell_at(g.yaxis, j) for j in 2:g.Ny+1]
+        y = [SCFD.cell_at(g.yaxis, j) for j in 2:g.Ny+1]
         @test ex.d[2:g.Nx+1, 2:g.Ny+1] ≈ repeat(min.(y, 2 .- y)', g.Nx) rtol = 1e-14
         @test ex.yp[2:g.Nx+1, 2:g.Ny+1] ≈ 400 .* ex.d[2:g.Nx+1, 2:g.Ny+1] rtol = 1e-12
-        @test ICFD.eddy_viscosity(st, pb) ≈ [ICFD.eddy_viscosity(pb.model, st.T.k[i, j], st.T.ε[i, j], 1 / 400, ex.yp[i, j])
+        @test SCFD.eddy_viscosity(st, pb) ≈ [SCFD.eddy_viscosity(pb.model, st.T.k[i, j], st.T.ε[i, j], 1 / 400, ex.yp[i, j])
                                               for i in 2:g.Nx+1, j in 2:g.Ny+1]
     end
     # in a cavity, the distance to the nearest of its four walls
-    g = ICFD.grid(MAC2(6, 8), LidDrivenCavity())
-    ex = ICFD.model_fields(g, ChienKEpsilon(), ICFD.boundary_conditions(LidDrivenCavity()))
-    @test all(ex.d[i, j] ≈ minimum((x, 1 - x, y, 1 - y)) for i in 2:7, j in 2:9 for (x, y) in (ICFD.centre(g, i, j),))
+    g = SCFD.grid(MAC2(6, 8), LidDrivenCavity())
+    ex = SCFD.model_fields(g, ChienKEpsilon(), SCFD.boundary_conditions(LidDrivenCavity()))
+    @test all(ex.d[i, j] ≈ minimum((x, 1 - x, y, 1 - y)) for i in 2:7, j in 2:9 for (x, y) in (SCFD.centre(g, i, j),))
 end
 
 # A cavity at Re = 100 has walls on all four sides, along x as well, where the diffusion stays
@@ -392,9 +392,9 @@ end
         pb = WithViscosity(LidDrivenCavity(Re = 100), m)
         s = simulate(pb, MAC2(16), RK3CN(); tol = 0.0, maxit = 200)
         k, ε = s.state.T.k[2:end-1, 2:end-1], s.state.T.ε[2:end-1, 2:end-1]
-        k0 = ICFD.initial_turbulence(m, pb)[1](0.5, 0.5)
+        k0 = SCFD.initial_turbulence(m, pb)[1](0.5, 0.5)
         @test all(>(0), k) && all(>(0), ε) && maximum(k) < 1e-7 * k0                # 8.4e-9 and 4.4e-9 k0 observed
-        @test maximum(ICFD.eddy_viscosity(s.state, pb)) < 1e-9 * ICFD.viscosity(pb)
+        @test maximum(SCFD.eddy_viscosity(s.state, pb)) < 1e-9 * SCFD.viscosity(pb)
         @test maximum(abs, s.state.U .- laminar.state.U) < 1e-7                         # 6.0e-9 and 2.1e-8
     end
 end
@@ -405,8 +405,8 @@ end
 @testset "MAC2 is second order with the low-Reynolds-number models" begin
     for model in (LaunderSharmaKEpsilon(), ChienKEpsilon())
         pb = manufactured_turbulence(; model)
-        m = ICFD.viscosity_model(pb)
-        @test m.damping === model.damping && m.bcs === nothing && ICFD.has_exact_solution(pb)
+        m = SCFD.viscosity_model(pb)
+        @test m.damping === model.damping && m.bcs === nothing && SCFD.has_exact_solution(pb)
         @test m.exact.k(0.3, 0.0, 0.0) == 0 && abs(m.exact.ε(0.3, 1.0, 0.0)) < 1e-12 && m.exact.k(0.3, 0.5, 0.0) > 0
         for grid in (n -> MAC2(n), n -> MAC2(n; y = ClusteredSpacing(1.5)))
             r = mms_convergence(grid, (16, 32, 64); pb, tend = 0.5)
@@ -420,12 +420,12 @@ end
 
 @testset "a MAC2 step with a k-ε model allocates nothing" begin
     function step_allocs(pb, d, ts)
-        st, ws = ICFD.initial_state(d, pb), ICFD.workspace(d, pb, ts)
-        tw = ICFD.TimeWorkspace(ICFD.velocity(st), ICFD.scalar_fields(st))
-        ICFD.advance!(st, tw, ws, d, pb, ts, 1, 0.0, 1e-3)
-        ICFD.advance_turbulence!(d, ws, st, pb, 1e-3, 1e-3)
-        return (@allocated ICFD.advance!(st, tw, ws, d, pb, ts, 2, 1e-3, 1e-3)) +
-               (@allocated ICFD.advance_turbulence!(d, ws, st, pb, 2e-3, 1e-3))
+        st, ws = SCFD.initial_state(d, pb), SCFD.workspace(d, pb, ts)
+        tw = SCFD.TimeWorkspace(SCFD.velocity(st), SCFD.scalar_fields(st))
+        SCFD.advance!(st, tw, ws, d, pb, ts, 1, 0.0, 1e-3)
+        SCFD.advance_turbulence!(d, ws, st, pb, 1e-3, 1e-3)
+        return (@allocated SCFD.advance!(st, tw, ws, d, pb, ts, 2, 1e-3, 1e-3)) +
+               (@allocated SCFD.advance_turbulence!(d, ws, st, pb, 2e-3, 1e-3))
     end
     for (pb, d) in ((TurbulentChannel(), MAC2(4, 8)), (manufactured_turbulence(), MAC2(8)),
                     (WithViscosity(LidDrivenCavity(Re = 1e4), KEpsilon()), MAC2(8)),

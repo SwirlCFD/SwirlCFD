@@ -25,12 +25,12 @@ equation is then
 ```
 
 ρ being relative to a reference density, and p and ν divided by it. For the default step of `Euler`,
-`AB2` and `RK3`, extend `IncompressibleCFD.density_bounds(model)` to give `(ρmin, ρmax)`.
+`AB2` and `RK3`, extend `SwirlCFD.density_bounds(model)` to give `(ρmin, ρmax)`.
 """
 abstract type DensityModel end
 
 """
-    IncompressibleCFD.density_model(pb)
+    SwirlCFD.density_model(pb)
 
 The `DensityModel` of the fluid, or `nothing` for the density 1, the default. `WithDensity` gives
 any problem one.

@@ -25,28 +25,28 @@ end
 
 @testset "a phase field's fluids" begin
     pb = RisingBubble(case = 2)
-    @test ICFD.has_variable_density(pb) && ICFD.has_variable_viscosity(pb)
-    ρ, μ = ICFD.density_model(pb), ICFD.viscosity_model(pb)
-    @test ρ isa ICFD.PhaseDensity{:φ} && μ isa ICFD.PhaseViscosity{:φ}
-    @test ICFD.density_bounds(pb) == (1.0, 1000.0) && ICFD.viscosity_bounds(pb) == (0.1, 10.0)
+    @test SCFD.has_variable_density(pb) && SCFD.has_variable_viscosity(pb)
+    ρ, μ = SCFD.density_model(pb), SCFD.viscosity_model(pb)
+    @test ρ isa SCFD.PhaseDensity{:φ} && μ isa SCFD.PhaseViscosity{:φ}
+    @test SCFD.density_bounds(pb) == (1.0, 1000.0) && SCFD.viscosity_bounds(pb) == (0.1, 10.0)
     # linear in φ, the fluid around (φ = 1) and the bubble (φ = -1), clamped beyond
     @test ρ(0.0, 0.0, 0.0, (; φ = 1.0)) == 1000 && ρ(0.0, 0.0, 0.0, (; φ = -1.0)) == 1
     @test ρ(0.0, 0.0, 0.0, (; φ = 0.0)) == 500.5 && ρ(0.0, 0.0, 0.0, (; φ = -1.05)) == 1
-    @test ICFD.kinematic_bounds(ρ, μ) == (0.01, 0.1)
+    @test SCFD.kinematic_bounds(ρ, μ) == (0.01, 0.1)
     # the Rayleigh–Taylor instability: densities 1 ± A, the kinematic viscosity 1/Re in both, the
     # heavier fluid above the interface y = 2 + a₀ cos(2πx)
     rt = RayleighTaylor(atwood = 0.5, reynolds = 100, amplitude = 0.1, width = 0.01)
-    @test ICFD.density_bounds(rt) == (0.5, 1.5) && ICFD.kinematic_bounds(ICFD.density_model(rt), ICFD.viscosity_model(rt)) == (0.01, 0.01)
+    @test SCFD.density_bounds(rt) == (0.5, 1.5) && SCFD.kinematic_bounds(SCFD.density_model(rt), SCFD.viscosity_model(rt)) == (0.01, 0.01)
     φ0 = rt.scalars.φ.initial
     @test φ0(0.0, 2.2) > 0.99 && φ0(0.0, 2.0) < -0.99 && φ0(0.5, 2.0) > 0.99 && φ0(0.5, 1.8) < -0.99
-    @test abs(φ0(0.25, 2.0)) < 1e-12 && ICFD.domain(rt) == (1.0, 4.0) && ICFD.forcing(rt, 0.3, 1.0, 0.0) == (0.0, -1.0)
+    @test abs(φ0(0.25, 2.0)) < 1e-12 && SCFD.domain(rt) == (1.0, 4.0) && SCFD.forcing(rt, 0.3, 1.0, 0.0) == (0.0, -1.0)
     # a phase field without TwoFluids leaves the density and viscosity alone
-    @test !ICFD.has_variable_density(StaticDrop()) && !ICFD.has_variable_viscosity(StaticDrop())
+    @test !SCFD.has_variable_density(StaticDrop()) && !SCFD.has_variable_viscosity(StaticDrop())
     ψ = PhaseField(mobility = 1e-3, width = 0.1, tension = 1.0, fluids = TwoFluids(densities = (2, 1), viscosities = (1, 1)))
-    @test ICFD.density_model(WithScalars(LidDrivenCavity(), (; φ = ψ))) isa ICFD.PhaseDensity
+    @test SCFD.density_model(WithScalars(LidDrivenCavity(), (; φ = ψ))) isa SCFD.PhaseDensity
     # the capillary limit √3/ω, ω = √(σk³/(ρ₁ + ρ₂)) at k = π/h, binds RK3CN for the bubble
     k = π * 64
-    @test ICFD.stable_dt(MAC2(64, 128), pb, RK3CN()) ≈ sqrt(3) / sqrt(1.96 * k^3 / 1001)
+    @test SCFD.stable_dt(MAC2(64, 128), pb, RK3CN()) ≈ sqrt(3) / sqrt(1.96 * k^3 / 1001)
 end
 
 @testset "the first projection settles by conjugate gradients" begin
@@ -80,10 +80,10 @@ end
 
 @testset "a MAC2 step with two fluids allocates nothing" begin
     function step_allocs(pb, d, ts)
-        st, ws = ICFD.initial_state(d, pb), ICFD.workspace(d, pb, ts)
-        tw = ICFD.TimeWorkspace(ICFD.velocity(st), ICFD.scalar_fields(st), ICFD.pressure(st))
-        ICFD.advance!(st, tw, ws, d, pb, ts, 1, 0.0, 1e-4)
-        return @allocated ICFD.advance!(st, tw, ws, d, pb, ts, 2, 1e-4, 1e-4)
+        st, ws = SCFD.initial_state(d, pb), SCFD.workspace(d, pb, ts)
+        tw = SCFD.TimeWorkspace(SCFD.velocity(st), SCFD.scalar_fields(st), SCFD.pressure(st))
+        SCFD.advance!(st, tw, ws, d, pb, ts, 1, 0.0, 1e-4)
+        return @allocated SCFD.advance!(st, tw, ws, d, pb, ts, 2, 1e-4, 1e-4)
     end
     fluids = TwoFluids(densities = (10.0, 1.0), viscosities = (0.5, 0.05))
     for periodic in (false, true), ts in (RK3CN(), AB2(), RK3(), Euler())

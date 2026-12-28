@@ -13,33 +13,33 @@
         @test_throws ArgumentError SolidBlock(x, y)
     end
     pb = PoiseuilleFlow(periodic = false)
-    @test solids(pb) == () && !ICFD.has_solids(pb)
+    @test solids(pb) == () && !SCFD.has_solids(pb)
     w = WithSolids(pb, b)
-    @test solids(w) == (b,) && ICFD.has_solids(w)
+    @test solids(w) == (b,) && SCFD.has_solids(w)
     c = SolidBlock((1.5, 2.0), (0.0, 0.5))
     @test solids(WithSolids(w, c)) == (b, c)
     @test_throws ArgumentError WithSolids(pb)
-    @test ICFD.domain(w) == ICFD.domain(pb) && ICFD.viscosity(w) == ICFD.viscosity(pb) &&
-          ICFD.boundary_conditions(w) == ICFD.boundary_conditions(pb) && ICFD.has_initial_velocity(w)
+    @test SCFD.domain(w) == SCFD.domain(pb) && SCFD.viscosity(w) == SCFD.viscosity(pb) &&
+          SCFD.boundary_conditions(w) == SCFD.boundary_conditions(pb) && SCFD.has_initial_velocity(w)
     # the other features' wrappers keep the blocks
     @test solids(WithViscosity(w, KEpsilon())) == (b,) && solids(WithScalars(w, (; T = Scalar(diffusivity = 0.1, bcs = INSULATED)))) == (b,)
     # the laminar step's inlet channel stands on one, which its type carries
-    @test solids(BackwardFacingStep()) == () && ICFD.domain(BackwardFacingStep()) == (30.0, 1.0)
+    @test solids(BackwardFacingStep()) == () && SCFD.domain(BackwardFacingStep()) == (30.0, 1.0)
     @test (@inferred solids(BackwardFacingStep(inlet = 5.0, L = 20.0))) == (SolidBlock((0.0, 5.0), (0.0, 0.5)),)
-    @test ICFD.domain(BackwardFacingStep(inlet = 5.0, L = 20.0)) == (25.0, 1.0)
+    @test SCFD.domain(BackwardFacingStep(inlet = 5.0, L = 20.0)) == (25.0, 1.0)
     @test_throws ArgumentError BackwardFacingStep(inlet = -1.0)
     @test BackwardFacingStep(400, 15) === BackwardFacingStep(Re = 400.0, L = 15.0)     # the positional form as before
     # and the turbulent step on another
     ts = TurbulentBackwardStep(upstream = 20.0, downstream = 30.0)
-    @test solids(ts) == (SolidBlock((0.0, 20.0), (0.0, 1.0)),) && ICFD.domain(ts) == (50.0, 9.0)
-    @test ICFD.viscosity(ts) == 1 / 34_300 && ICFD.has_turbulence(ts)
+    @test solids(ts) == (SolidBlock((0.0, 20.0), (0.0, 1.0)),) && SCFD.domain(ts) == (50.0, 9.0)
+    @test SCFD.viscosity(ts) == 1 / 34_300 && SCFD.has_turbulence(ts)
     k, ε = 1.5 * 0.01^2, 0.09 * (1.5 * 0.01^2)^2 / (10 / 34_300)
-    m = ICFD.viscosity_model(ts)
+    m = SCFD.viscosity_model(ts)
     @test m.bcs.k.west.value(5.0, 0.0) ≈ k && m.bcs.ε.west.value(5.0, 0.0) ≈ ε && m.bcs.k.south isa Neumann
     @test m.initial == (k = k, ε = ε)
     own = (south = Neumann(), east = Neumann(), north = Neumann(), west = Dirichlet(1e-3))
-    @test ICFD.viscosity_model(TurbulentBackwardStep(model = KEpsilon(bcs = (k = own, ε = own)))).bcs.k === own
-    inflow = ICFD.boundary_conditions(ts).west.velocity
+    @test SCFD.viscosity_model(TurbulentBackwardStep(model = KEpsilon(bcs = (k = own, ε = own)))).bcs.k === own
+    inflow = SCFD.boundary_conditions(ts).west.velocity
     @test inflow(5.0, 0.0) == (1.0, 0.0) && inflow(0.5, 0.0) == (0.0, 0.0)
     for kw in ((Re = 0.0,), (upstream = -1.0,), (Tu = NaN,), (ratio = Inf,))
         @test_throws ArgumentError TurbulentBackwardStep(; kw...)
@@ -49,13 +49,13 @@
     # ν̃ whose ν_t is the inflow's
     νt = 10 / 34_300
     for model in (KOmega(), KOmegaSST())
-        m = ICFD.viscosity_model(TurbulentBackwardStep(; model))
+        m = SCFD.viscosity_model(TurbulentBackwardStep(; model))
         @test m.bcs.k.west.value(5.0, 0.0) ≈ k && m.bcs.ω.west.value(5.0, 0.0) ≈ k / νt && m.initial == (k = k, ω = k / νt)
         @test m.bcs.k.south == m.bcs.k.north == Dirichlet(0.0) && m.bcs.ω.south isa Neumann && m.wall_treatment
     end
-    m = ICFD.viscosity_model(TurbulentBackwardStep(model = SpalartAllmaras()))
+    m = SCFD.viscosity_model(TurbulentBackwardStep(model = SpalartAllmaras()))
     ν̃ = m.bcs.ν̃.west.value(5.0, 0.0)
-    @test ICFD.eddy_viscosity(m, ν̃, 1 / 34_300) ≈ νt rtol = 1e-12
+    @test SCFD.eddy_viscosity(m, ν̃, 1 / 34_300) ≈ νt rtol = 1e-12
     @test m.initial == (ν̃ = ν̃,) && m.bcs.ν̃.north == Dirichlet(0.0)
     @test_throws ArgumentError TurbulentBackwardStep(model = KOmega(wall_treatment = false))
     @test_throws ArgumentError TurbulentBackwardStep(model = ChienKEpsilon())
@@ -63,7 +63,7 @@ end
 
 @testset "a block's cells and faces on MAC2's grid" begin
     pb = PoiseuilleFlow(periodic = false)                              # [0, 2] x [0, 1], an outflow east
-    grid(blocks...; d = MAC2(16, 8)) = ICFD.grid(d, WithSolids(pb, blocks...))
+    grid(blocks...; d = MAC2(16, 8)) = SCFD.grid(d, WithSolids(pb, blocks...))
     s = grid(SolidBlock((0.5, 1.0), (0.25, 0.5))).solids               # 4 x 2 cells
     @test s.blocks == [(6, 9, 4, 5)] && count(s.solid) == 8           # cell i lies between faces i - 1 and i
     # the U faces of its rows: three inside each row next to the fluid's across the block's top or
@@ -74,9 +74,9 @@ end
     @test (CartesianIndex(9, 5), CartesianIndex(10, 5), CartesianIndex(9, 6)) in s.cghost   # a corner: two fluid cells
     # on a stretched grid a ghost is the image that vanishes on the side
     d = MAC2(16, 8; y = ClusteredSpacing(2.0))
-    yf = cell_faces(ICFD.grid(d, pb)).y
+    yf = cell_faces(SCFD.grid(d, pb)).y
     g = grid(SolidBlock((0.5, 1.0), (yf[3], yf[5])); d)
-    @test all(((f, n, c),) -> c ≈ -ICFD.width(g.yaxis, f[2]) / ICFD.width(g.yaxis, n[2]) && c != -1, g.solids.ughost)
+    @test all(((f, n, c),) -> c ≈ -SCFD.width(g.yaxis, f[2]) / SCFD.width(g.yaxis, n[2]) && c != -1, g.solids.ughost)
     # a block on closed sides takes ghosts on them, next to the sides' faces of the fluid: U's on the
     # inflow, V's on the south wall
     s = grid(SolidBlock((0.0, 0.5), (0.0, 0.25))).solids
@@ -88,8 +88,8 @@ end
     @test occursin("neither overlap nor touch", msg(SolidBlock((0.5, 1.0), (0.25, 0.5)), SolidBlock((1.0, 1.5), (0.5, 0.75))))
     @test occursin("outside [0, 2.0]", msg(SolidBlock((1.5, 2.5), (0.0, 0.5))))
     w = WithSolids(pb, SolidBlock((0.5, 1.0), (0.25, 0.5)))
-    @test ICFD.supports_solids(MAC2(16, 8), w) && !ICFD.supports_solids(MAC4(16), w)
-    @test occursin("does not support solid blocks", errmsg(() -> ICFD.check_solids(DGSEM(4, 2, 3), w)))
+    @test SCFD.supports_solids(MAC2(16, 8), w) && !SCFD.supports_solids(MAC4(16), w)
+    @test occursin("does not support solid blocks", errmsg(() -> SCFD.check_solids(DGSEM(4, 2, 3), w)))
 end
 
 @testset "what MAC2 takes along with solid blocks" begin
@@ -126,24 +126,24 @@ struct BlockChannel{M} <: Problem
     model::M
 end
 across(c::BlockChannel) = c.far ? 0.0 : c.h                       # where the channel starts across
-ICFD.domain(c::BlockChannel) = c.along === :x ? (2.0, 1 + c.h) : (1 + c.h, 2.0)
-ICFD.viscosity(c::BlockChannel) = 1 / (c.model === nothing ? 20 : 2e4)
-ICFD.velocity_scale(::BlockChannel) = 1.5
-ICFD.viscosity_model(c::BlockChannel) = c.model
+SCFD.domain(c::BlockChannel) = c.along === :x ? (2.0, 1 + c.h) : (1 + c.h, 2.0)
+SCFD.viscosity(c::BlockChannel) = 1 / (c.model === nothing ? 20 : 2e4)
+SCFD.velocity_scale(::BlockChannel) = 1.5
+SCFD.viscosity_model(c::BlockChannel) = c.model
 parabola(c, s) = (r = s - across(c); 0 < r < 1 ? 6r * (1 - r) : 0.0)
-function ICFD.boundary_conditions(c::BlockChannel)
+function SCFD.boundary_conditions(c::BlockChannel)
     c.along === :x && return (south = NoSlip(), east = Outflow(), north = NoSlip(), west = Inflow((s, t) -> (parabola(c, s), 0.0)))
     return (south = Inflow((s, t) -> (0.0, parabola(c, s))), east = NoSlip(), north = Outflow(), west = NoSlip())
 end
-ICFD.has_initial_velocity(::BlockChannel) = true
-function ICFD.initial_velocity(c::BlockChannel, x, y)
+SCFD.has_initial_velocity(::BlockChannel) = true
+function SCFD.initial_velocity(c::BlockChannel, x, y)
     a, s = c.along === :x ? (x, y) : (y, x)
     r = s - across(c)
     u = parabola(c, s) * (1 + 0.3 * sin(π * a)) + (0 < r < 1 ? 0.2 * sin(π * r) * cos(3a) : 0.0)
     w = 0 < r < 1 ? 0.1 * sin(2π * r) * sin(2a) : 0.0
     return c.along === :x ? (u, w) : (w, u)
 end
-function ICFD.solids(c::BlockChannel)
+function SCFD.solids(c::BlockChannel)
     c.h == 0 && return ()
     s = c.far ? (1.0, 1 + c.h) : (0.0, c.h)
     return c.along === :x ? (SolidBlock((0.0, 2.0), s),) : (SolidBlock(s, (0.0, 2.0)),)
@@ -196,10 +196,10 @@ end
         plain, blocked = BlockChannel(0.0, along, far, nothing), BlockChannel(nb / n, along, far, nothing)
         sts = map(((pb, m),) -> begin
                 d = along === :x ? MAC2(2n, n + m) : MAC2(n + m, 2n)
-                st, ws = ICFD.initial_state(d, pb), ICFD.workspace(d, pb, RK3())
-                ICFD.apply_bc!(d, st, pb, 0.0)
-                ICFD.project!(d, ws, st, 1e-2, pb, 0.0)
-                (st, ICFD.max_divergence(d, ws, st))
+                st, ws = SCFD.initial_state(d, pb), SCFD.workspace(d, pb, RK3())
+                SCFD.apply_bc!(d, st, pb, 0.0)
+                SCFD.project!(d, ws, st, 1e-2, pb, 0.0)
+                (st, SCFD.max_divergence(d, ws, st))
             end, ((plain, 0), (blocked, nb)))
         (A, da), (B, db) = sts
         o = far ? 0 : nb
@@ -219,22 +219,22 @@ end
             @test all(<(1e-12), r.df) && r.dτ < 1e-14 * r.τ / 1e-3
         end
     end
-    @test occursin("there is no solid block 2", errmsg(() -> wall_shear_stress(ICFD.initial_state(MAC2(32, 20), BlockChannel(0.25, :x, false, block_channel_model(:x, 0.25, false))), BlockChannel(0.25, :x, false, block_channel_model(:x, 0.25, false)), 2, :north)))
+    @test occursin("there is no solid block 2", errmsg(() -> wall_shear_stress(SCFD.initial_state(MAC2(32, 20), BlockChannel(0.25, :x, false, block_channel_model(:x, 0.25, false))), BlockChannel(0.25, :x, false, block_channel_model(:x, 0.25, false)), 2, :north)))
 end
 
 @testset "a MAC2 step with solid blocks allocates nothing" begin
     # behind a function barrier, as simulate's time loop: Julia 1.10 infers the workspace's type,
     # which d.psolver's value decides, only as MACWorkspace{...} where S for the larger models
     function measure_step(st, tw, ws, d, pb, ts)
-        ICFD.advance!(st, tw, ws, d, pb, ts, 1, 0.0, 1e-3)
-        bytes = @allocated ICFD.advance!(st, tw, ws, d, pb, ts, 2, 1e-3, 1e-3)
-        ICFD.has_turbulence(pb) || return bytes
-        ICFD.advance_turbulence!(d, ws, st, pb, 1e-3, 1e-3)
-        return bytes + @allocated ICFD.advance_turbulence!(d, ws, st, pb, 2e-3, 1e-3)
+        SCFD.advance!(st, tw, ws, d, pb, ts, 1, 0.0, 1e-3)
+        bytes = @allocated SCFD.advance!(st, tw, ws, d, pb, ts, 2, 1e-3, 1e-3)
+        SCFD.has_turbulence(pb) || return bytes
+        SCFD.advance_turbulence!(d, ws, st, pb, 1e-3, 1e-3)
+        return bytes + @allocated SCFD.advance_turbulence!(d, ws, st, pb, 2e-3, 1e-3)
     end
     function step_allocs(pb, d, ts)
-        st, ws = ICFD.initial_state(d, pb), ICFD.workspace(d, pb, ts)
-        return measure_step(st, ICFD.TimeWorkspace(ICFD.velocity(st), ICFD.scalar_fields(st)), ws, d, pb, ts)
+        st, ws = SCFD.initial_state(d, pb), SCFD.workspace(d, pb, ts)
+        return measure_step(st, SCFD.TimeWorkspace(SCFD.velocity(st), SCFD.scalar_fields(st)), ws, d, pb, ts)
     end
     for (pb, d) in ((BackwardFacingStep(inlet = 1.0, L = 3.0), MAC2(32, 8)),
                     (TurbulentBackwardStep(upstream = 4.0, downstream = 8.0), MAC2(24, 18)),

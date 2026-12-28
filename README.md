@@ -1,8 +1,8 @@
-# IncompressibleCFD.jl
+# SwirlCFD
 
-[![CI](https://github.com/Yuvraj2710/IncompressibleCFD/actions/workflows/CI.yml/badge.svg?branch=master)](https://github.com/Yuvraj2710/IncompressibleCFD/actions/workflows/CI.yml)
-[![docs](https://img.shields.io/badge/docs-dev-blue.svg)](https://yuvraj2710.github.io/IncompressibleCFD/dev/)
-[![codecov](https://codecov.io/gh/Yuvraj2710/IncompressibleCFD/graph/badge.svg)](https://codecov.io/gh/Yuvraj2710/IncompressibleCFD)
+[![CI](https://github.com/Yuvraj2710/SwirlCFD/actions/workflows/CI.yml/badge.svg?branch=master)](https://github.com/Yuvraj2710/SwirlCFD/actions/workflows/CI.yml)
+[![docs](https://img.shields.io/badge/docs-dev-blue.svg)](https://yuvraj2710.github.io/SwirlCFD/dev/)
+[![codecov](https://codecov.io/gh/Yuvraj2710/SwirlCFD/graph/badge.svg)](https://codecov.io/gh/Yuvraj2710/SwirlCFD)
 [![licence](https://img.shields.io/badge/licence-MIT-blue.svg)](LICENSE)
 
 A Julia framework for incompressible flow in 2D and 3D, growing from a lid-driven cavity solver into
@@ -113,12 +113,13 @@ not part of it: they come from the publications and databases that each example'
 ## Quick start
 
 The releases are listed in [CHANGELOG.md](CHANGELOG.md); install one by its tag, for example
-`Pkg.add(url = "https://github.com/Yuvraj2710/IncompressibleCFD", rev = "v0.9.0")`. In a clone of
+`Pkg.add(url = "https://github.com/Yuvraj2710/SwirlCFD", rev = "v0.9.0")`. Up to v0.9.0 the package
+was called IncompressibleCFD, so those releases load with `using IncompressibleCFD`. In a clone of
 the repository:
 
 ```julia
 using Pkg; Pkg.activate(".")
-using IncompressibleCFD
+using SwirlCFD
 
 s = solve_cavity(N = 128, Re = 100.0)      # steady state
 r = solve_cavity(N = 128, Re = 1000.0, scheme = VanLeer(), tscheme = RK3CN(), tol = 1e-5)   # high Re
@@ -193,10 +194,10 @@ A new problem declares them by extending `boundary_conditions`, here a channel f
 
 ```julia
 struct Channel <: Problem end
-IncompressibleCFD.domain(::Channel) = (4.0, 1.0)
-IncompressibleCFD.viscosity(::Channel) = 0.01
-IncompressibleCFD.velocity_scale(::Channel) = 1.0
-IncompressibleCFD.boundary_conditions(::Channel) =
+SwirlCFD.domain(::Channel) = (4.0, 1.0)
+SwirlCFD.viscosity(::Channel) = 0.01
+SwirlCFD.velocity_scale(::Channel) = 1.0
+SwirlCFD.boundary_conditions(::Channel) =
     (south = NoSlip(), east = Outflow(), north = NoSlip(), west = Inflow((y, t) -> (4y * (1 - y), 0.0)))
 c = simulate(Channel(), MAC2(128, 32), RK3CN(); tol = 1e-8)       # steady Poiseuille flow, in 2 s
 k = simulate(KovasznayFlow(), MAC2(48, 64), RK3CN(); tol = 1e-10)  # a flow with an exact solution
@@ -208,7 +209,7 @@ MAC4 imposes the cavity's walls only and refuses the others.
 A problem can also hold **solid blocks**: rectangles of no-slip wall at rest inside the domain or
 against its sides, such as a step. `SolidBlock((x0, x1), (y0, y1))` is one, `WithSolids(pb,
 blocks...)` adds blocks to any problem, and a problem of your own lists its blocks by extending
-`IncompressibleCFD.solids(pb)`. `BackwardFacingStep(inlet = 10.0)` puts an inlet channel 10 long
+`SwirlCFD.solids(pb)`. `BackwardFacingStep(inlet = 10.0)` puts an inlet channel 10 long
 ahead of the step, its floor a block, as Erturk (2008) does:
 
 ```julia
@@ -233,7 +234,7 @@ MAC4 and the DGSEM refuse blocks.
 A problem can also hold **immersed bodies**, whose surfaces need not follow the grid lines.
 `Cylinder(center, radius; rotation = ω)` is a circular cylinder at rest or turning at the angular
 velocity ω, `WithBodies(pb, bodies...)` adds bodies to any problem, and a problem of your own lists
-its bodies by extending `IncompressibleCFD.bodies(pb)`. `CylinderInChannel(case = 1)` sets up
+its bodies by extending `SwirlCFD.bodies(pb)`. `CylinderInChannel(case = 1)` sets up
 Schäfer & Turek's (1996) flow past a cylinder in a channel, its cases 1, 2 and 3:
 
 ```julia
@@ -270,7 +271,7 @@ h.state.C.T      # the temperature at the cell centres, with a layer of ghost ce
 
 `Scalar` also takes a `source`, `(x, y, t) -> s`, an `initial` value, `(x, y) -> c` (zero by
 default), and an `exact` solution, `(x, y, t) -> c`. A problem of your own declares its scalars by
-extending `IncompressibleCFD.scalars(pb)` to return such a NamedTuple. Their conditions, one per
+extending `SwirlCFD.scalars(pb)` to return such a NamedTuple. Their conditions, one per
 side, take functions of `(s, t)` as the velocity's do:
 
 | Condition | Imposes |
@@ -346,7 +347,7 @@ schemes: without a finite νmax (and, for Euler and for AB2 without a TVD limite
 they need `dt`.
 `viscosity(pb)` stays the problem's own, the one in its Reynolds number. A model of your own
 subtypes `ViscosityModel`, is called as `model(x, y, t, γ̇)`, and gives its bounds by extending
-`IncompressibleCFD.viscosity_bounds(model)`. MAC2 takes the stress explicitly with Euler, AB2 and
+`SwirlCFD.viscosity_bounds(model)`. MAC2 takes the stress explicitly with Euler, AB2 and
 RK3. RK3-CN takes 1.2 times the largest viscosity implicitly, by the same fast solves as a constant
 one, and the rest explicitly in a predictor–corrector. A run without a model repeats the earlier
 arithmetic bit for bit. The DGSEM builds the stress from the velocity's gradients with central
@@ -363,12 +364,12 @@ released beside it in a closed tank under gravity.
 
 ```julia
 struct Tank <: Problem end                       # a closed 2 × 1 box under gravity, g = 1
-IncompressibleCFD.domain(::Tank) = (2.0, 1.0)
-IncompressibleCFD.viscosity(::Tank) = 1e-3
-IncompressibleCFD.velocity_scale(::Tank) = 1.0
-IncompressibleCFD.lid_speed(::Tank, t) = 0.0
-IncompressibleCFD.has_forcing(::Tank) = true
-IncompressibleCFD.forcing(::Tank, x, y, t) = (0.0, -1.0)
+SwirlCFD.domain(::Tank) = (2.0, 1.0)
+SwirlCFD.viscosity(::Tank) = 1e-3
+SwirlCFD.velocity_scale(::Tank) = 1.0
+SwirlCFD.lid_speed(::Tank, t) = 0.0
+SwirlCFD.has_forcing(::Tank) = true
+SwirlCFD.forcing(::Tank, x, y, t) = (0.0, -1.0)
 lock = Scalar(diffusivity = 0.0, bcs = (south = Neumann(), east = Neumann(), north = Neumann(), west = Neumann()),
               initial = (x, y) -> 2 - tanh((x - 1) / 0.02))                    # 3 left of x = 1, 1 right of it
 pb = WithDensity(WithScalars(Tank(), (; ρ = lock)), ScalarDensity(c -> c.ρ; bounds = (1, 3)))
@@ -388,7 +389,7 @@ schemes, whose viscous term has the coefficient ν/ρ: without them those scheme
 density that the flow does not carry conserves no mass unless the flow runs along its contours, so
 a prescribed one suits manufactured solutions and flows such as a stratified fluid at rest. A
 model of your own subtypes `DensityModel`, is called as `model(x, y, t, c)`, and gives its bounds by
-extending `IncompressibleCFD.density_bounds(model)`. MAC2 keeps its pressure equation's constant
+extending `SwirlCFD.density_bounds(model)`. MAC2 keeps its pressure equation's constant
 coefficient and its fast solves, splitting the pressure term as Dodd & Ferrante (2014) do (see the
 [roadmap's notes](ROADMAP.md#notes-for-implementers)). Euler stays first order in time and the
 other schemes are second order, RK3 included. A run without a density repeats the earlier
@@ -1610,7 +1611,7 @@ transforms of its pressure and viscous solves, a block of lines to each
 largest values are taken on one, so a run gives the same bits on any number of threads. Loops over
 fewer than 131 072 entries (362² cells) stay on one thread, where the threads would cost more than
 they save (on an Apple M3 a lower threshold made steps on 128² to 256² cells slower on several
-threads than on one), and `IncompressibleCFD.threading(false)` keeps every loop on one thread
+threads than on one), and `SwirlCFD.threading(false)` keeps every loop on one thread
 (`threading(true)` brings the threads back). On one thread a step of MAC2 allocates nothing; on
 several, each loop that spreads allocates its tasks, a few hundred bytes. Threads pay only while
 they have cores to themselves: when other programs keep the cores busy, each loop waits for its
@@ -1739,7 +1740,7 @@ Conventions a discretization must respect:
   (`(Lx, Ly)`, when not the unit square), `boundary_conditions` (when not the cavity's walls),
   `forcing` / `has_forcing`, `initial_velocity` / `has_initial_velocity` and `exact_solution` /
   `has_exact_solution`. Outside the package, extend them by their qualified names, as in
-  `IncompressibleCFD.domain(pb::MyProblem) = (2.0, 1.0)`: an unqualified definition creates a new
+  `SwirlCFD.domain(pb::MyProblem) = (2.0, 1.0)`: an unqualified definition creates a new
   function that the solver never calls, and for the optional methods nothing would complain (the
   run would use the unit square, or no forcing).
 - A problem whose flow stays parallel to x, v = 0, may say so with `is_parallel(pb) = true`, as
@@ -1817,7 +1818,7 @@ element, and takes only `DenseLine` and `FastDiag` from the solver layer, with a
 for long lines.
 
 1. Put the new code in its own folder, include its files in
-   [src/IncompressibleCFD.jl](src/IncompressibleCFD.jl) after the `mac/` block, and export the new
+   [src/SwirlCFD.jl](src/SwirlCFD.jl) after the `mac/` block, and export the new
    type.
 2. Define a discretization type, a state type and a workspace type:
 
@@ -1828,17 +1829,17 @@ for long lines.
    struct MyState{A}                         # anything; the time schemes use only velocity/pressure
        U::A; V::A; P::A
    end
-   IncompressibleCFD.velocity(s::MyState) = (s.U, s.V)
-   IncompressibleCFD.pressure(s::MyState) = s.P
+   SwirlCFD.velocity(s::MyState) = (s.U, s.V)
+   SwirlCFD.pressure(s::MyState) = s.P
    ```
 
 3. Implement the interface. A missing method fails with an error naming it. Only `d` needs a
-   type (as in `IncompressibleCFD.convection!(C, d::MyScheme, ws, st, pb, t)`); the other
+   type (as in `SwirlCFD.convection!(C, d::MyScheme, ws, st, pb, t)`); the other
    arguments may be left untyped. The problem data comes from `domain(pb)`,
    `boundary_conditions(pb)`, `lid_speed(pb, t)`, `viscosity(pb)`, `velocity_scale(pb)`,
    `forcing(pb, x, y, t)`, `initial_velocity(pb, x, y)` and `exact_solution(pb, x, y, t)`. Code
-   included from `src/IncompressibleCFD.jl` sees all these names directly; code outside the
-   package (a prototype script, say) writes them as `IncompressibleCFD.name`, which is also how
+   included from `src/SwirlCFD.jl` sees all these names directly; code outside the
+   package (a prototype script, say) writes them as `SwirlCFD.name`, which is also how
    the snippet above extends `velocity` and `pressure`.
 
    | Method | Must | MAC2 | DGSEM ([src/dgsem/](src/dgsem/)) |
@@ -1952,7 +1953,7 @@ Useful references: Kopriva, *Implementing Spectral Methods for Partial Different
 
 | Path | Role |
 |------|------|
-| [src/IncompressibleCFD.jl](src/IncompressibleCFD.jl) | module: includes and exports |
+| [src/SwirlCFD.jl](src/SwirlCFD.jl) | module: includes and exports |
 | [src/interface.jl](src/interface.jl) | `Problem` / `Discretization` / `TimeScheme` and the interface contract |
 | [src/problems.jl](src/problems.jl) | `LidDrivenCavity`, `BackwardFacingStep`, `DipoleWallCollision`, the flows with exact solutions, `ManufacturedSolution`, the problem contract (domain, data) |
 | [src/problems3.jl](src/problems3.jl) | problems in 3D: `Problem3D`, `LidDrivenCavity3D`, `BeltramiFlow`, `ManufacturedSolution3D`, `TurbulentChannel3D`, `Extruded` |

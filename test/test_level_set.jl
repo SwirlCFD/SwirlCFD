@@ -9,7 +9,7 @@
 using Random
 
 @testset "a level set's arguments and what it refuses" begin
-    disk = ICFD.Disk(0.5, 0.5, 0.25)
+    disk = SCFD.Disk(0.5, 0.5, 0.25)
     ψ = ConservativeLevelSet(shape = disk, tension = 2.0)
     vt = ψ.volume_tracking
     @test ψ.diffusivity == 0 && vt.tension == 2.0 && vt.fluids === nothing && !vt.smoothing && vt.method == LevelSet(width = 1.0)
@@ -20,8 +20,8 @@ using Random
     end
     @test_throws "not both" StaticDrop(vof = true, level_set = true)
     @test_throws "not both" RisingBubble(vof = true, level_set = true)
-    @test ICFD.scalars(StaticDrop(level_set = true)).ψ.volume_tracking.method isa LevelSet
-    @test ICFD.scalars(DamBreak(level_set = true)).ψ.volume_tracking.fluids == ICFD.scalars(DamBreak()).c.volume_tracking.fluids
+    @test SCFD.scalars(StaticDrop(level_set = true)).ψ.volume_tracking.method isa LevelSet
+    @test SCFD.scalars(DamBreak(level_set = true)).ψ.volume_tracking.fluids == SCFD.scalars(DamBreak()).c.volume_tracking.fluids
     run(pb, d = MAC2(8)) = simulate(pb, d, RK3CN(); dt = 1e-3, tend = 1e-3)
     drop = StaticDrop(level_set = true)
     @test_throws "does not track volumes of fluid" run(drop, DGSEM(2, 3))
@@ -33,13 +33,13 @@ using Random
 end
 
 @testset "the profile's contour" begin
-    bcs = map(_ -> Neumann(), ICFD.SIDE_NAMES)
+    bcs = map(_ -> Neumann(), SCFD.SIDE_NAMES)
     m = LevelSet()
     # ψ = (1 + tanh(d/2ε))/2 at the cells, ε = Δ
-    g = ICFD.Grid(16, 16)
+    g = SCFD.Grid(16, 16)
     C = zeros(18, 18)
-    ICFD.initial_fraction!(C, g, ICFD.Disk(0.5, 0.5, 0.25), m)
-    x, y = ICFD.centre(g, 5, 7)
+    SCFD.initial_fraction!(C, g, SCFD.Disk(0.5, 0.5, 0.25), m)
+    x, y = SCFD.centre(g, 5, 7)
     @test C[5, 7] ≈ (1 + tanh((0.25 - hypot(x - 0.5, y - 0.5)) * 16 / 2)) / 2
     # across a flat interface d is linear, so that the contour is exact
     e = 0.0
@@ -47,15 +47,15 @@ end
         n = (cosd(θ), sind(θ))
         dist(x, y) = 0.1 - ((x - 0.5) * n[1] + (y - 0.5) * n[2])
         C = zeros(34, 34)
-        ICFD.initial_fraction!(C, ICFD.Grid(32, 32), dist, m)
-        e = max(e, maximum(max(abs(dist(p...)), abs(dist(q...))) for (p, q) in interface_segments(C, ICFD.Grid(32, 32), bcs, m)))
+        SCFD.initial_fraction!(C, SCFD.Grid(32, 32), dist, m)
+        e = max(e, maximum(max(abs(dist(p...)), abs(dist(q...))) for (p, q) in interface_segments(C, SCFD.Grid(32, 32), bcs, m)))
     end
     @test e < 1e-14
     # around a circle of radius 0.15, within 1.05e-3, 3.13e-4 and 9.05e-5 on 32², 64² and 128² cells
     errs = map((32, 64, 128)) do N
-        g = ICFD.Grid(N, N)
+        g = SCFD.Grid(N, N)
         C = zeros(N + 2, N + 2)
-        ICFD.initial_fraction!(C, g, ICFD.Disk(0.5, 0.75, 0.15), m)
+        SCFD.initial_fraction!(C, g, SCFD.Disk(0.5, 0.75, 0.15), m)
         dist(x, y) = abs(hypot(x - 0.5, y - 0.75) - 0.15)
         maximum(max(dist(p...), dist(q...), dist(((p .+ q) ./ 2)...)) for (p, q) in interface_segments(C, g, bcs, m))
     end
@@ -66,15 +66,15 @@ end
 # random centres within a cell each: 0.0031, 0.00069 and 0.00016, second order.
 @testset "the curvature of circles" begin
     rng = MersenneTwister(1)
-    bcs = map(_ -> Neumann(), ICFD.SIDE_NAMES)
+    bcs = map(_ -> Neumann(), SCFD.SIDE_NAMES)
     m = LevelSet()
     errs = map((10, 20, 40)) do Rc
         N = 2Rc + 40
-        g = ICFD.Grid(N, N)
+        g = SCFD.Grid(N, N)
         maximum(1:10) do _
             x0, y0 = (N / 2 + rand(rng)) / N, (N / 2 + rand(rng)) / N
             C = zeros(N + 2, N + 2)
-            ICFD.initial_fraction!(C, g, ICFD.Disk(x0, y0, Rc / N), m)
+            SCFD.initial_fraction!(C, g, SCFD.Disk(x0, y0, Rc / N), m)
             κ = interface_curvature(C, g, bcs, m)
             near = [(i, j) for i in 1:N, j in 1:N if abs(hypot((i - 0.5) / N - x0, (j - 0.5) / N - y0) * N - Rc) <= 2]
             @test all(((i, j),) -> !isnan(κ[i, j]), near)
@@ -97,14 +97,14 @@ contour_error(r, dist) = maximum(max(abs(dist(p...)), abs(dist(q...)), abs(dist(
     vortex(x, y, t) = sinpi(x)^2 * sinpi(y)^2 * cospi(t / 8) / π
     method = LevelSet()
     errs = map((64, 128)) do N
-        r = advect_fraction(ICFD.Disk(0.5, 0.75, 0.15), vortex; N, tend = 8.0, steps = 8N, method)
+        r = advect_fraction(SCFD.Disk(0.5, 0.75, 0.15), vortex; N, tend = 8.0, steps = 8N, method)
         @test abs(sum(inner(r.final)) / sum(inner(r.initial)) - 1) < 1e-13
         @test 0 <= minimum(r.final) && maximum(r.final) <= 1
         contour_error(r, (x, y) -> hypot(x - 0.5, y - 0.75) - 0.15)
     end
     @test errs[1] < 0.15 && errs[2] < 0.047
     errs = map((32, 64)) do N
-        r = advect_fraction(ICFD.Disk(0.5, 0.5, 0.2), (x, y, t) -> y - x; N, tend = 1.0, steps = 4N, periodic = true, method)
+        r = advect_fraction(SCFD.Disk(0.5, 0.5, 0.2), (x, y, t) -> y - x; N, tend = 1.0, steps = 4N, periodic = true, method)
         @test abs(sum(inner(r.final)) / sum(inner(r.initial)) - 1) < 1e-13
         @test 0 <= minimum(r.final) && maximum(r.final) <= 1
         contour_error(r, (x, y) -> hypot(x - 0.5, y - 0.5) - 0.2)
@@ -120,22 +120,22 @@ end
 # out, by 0.3Δ here.)
 @testset "the reinitialization" begin
     N = 64
-    g, bcs = ICFD.Grid(N, N), map(_ -> Neumann(), ICFD.SIDE_NAMES)
-    A = ICFD.LevelSetArrays(g)
+    g, bcs = SCFD.Grid(N, N), map(_ -> Neumann(), SCFD.SIDE_NAMES)
+    A = SCFD.LevelSetArrays(g)
     away = 10:N-7
     for θ in (0, 30)
         dist(x, y) = 0.05 - ((x - 0.5) * cosd(θ) + (y - 0.5) * sind(θ))
         C, E = zeros(N + 2, N + 2), zeros(N + 2, N + 2)
-        ICFD.level_set_profile!(C, g, dist, 2 / N)
-        ICFD.level_set_profile!(E, g, dist, 1 / N)
-        ICFD.vof_ghosts!(C, g, bcs)
+        SCFD.level_set_profile!(C, g, dist, 2 / N)
+        SCFD.level_set_profile!(E, g, dist, 1 / N)
+        SCFD.vof_ghosts!(C, g, bcs)
         v = sum(inner(C))
         @test maximum(abs, C[away, away] .- E[away, away]) > 0.14
-        @test all(_ -> ICFD.reinitialize_level_set!(C, A, g, bcs, 1 / N, 1 / N) == 8, 1:16)          # steps of Δ/8
+        @test all(_ -> SCFD.reinitialize_level_set!(C, A, g, bcs, 1 / N, 1 / N) == 8, 1:16)          # steps of Δ/8
         @test maximum(abs, C[away, away] .- E[away, away]) < 0.011
         @test abs(sum(inner(C)) / v - 1) < 1e-14
     end
-    @test ICFD.reinitialize_level_set!(zeros(N + 2, N + 2), A, g, bcs, 1 / N, 0.0) == 0
+    @test SCFD.reinitialize_level_set!(zeros(N + 2, N + 2), A, g, bcs, 1 / N, 0.0) == 0
 end
 
 # At rest the surface tension σκ∇ψ is a gradient only where κ is uniform, which the level set's is
@@ -153,7 +153,7 @@ end
         peak = Ref(0.0)
         s = simulate(drop(periodic, fl), MAC2(N), RK3CN(); tend = 2.0,
                      callback = (st, t, it) -> (peak[] = max(peak[], maximum(abs, st.U), maximum(abs, st.V))))
-        v0 = sum(inner(ICFD.initial_state(MAC2(N), drop(periodic, fl)).C.ψ))
+        v0 = sum(inner(SCFD.initial_state(MAC2(N), drop(periodic, fl)).C.ψ))
         @test abs(sum(inner(s.state.C.ψ)) / v0 - 1) < 1e-13
         return abs(centre_less_corner(s.state.P) - 4), peak[], max(maximum(abs, s.state.U), maximum(abs, s.state.V))
     end
@@ -169,35 +169,35 @@ end
 @testset "two fluids of a level set" begin
     # the density linear in ψ itself, the viscosity harmonic, every projection settled
     pb = RisingBubble(case = 2, level_set = true)
-    @test ICFD.density_model(pb) isa ICFD.FractionDensity{:ψ} && ICFD.viscosity_model(pb) isa ICFD.FractionViscosity{:ψ}
-    @test ICFD.density_bounds(pb) == (1.0, 1000.0) && ICFD.settles_every_projection(pb)
-    @test !ICFD.settles_every_projection(StaticDrop(level_set = true))
+    @test SCFD.density_model(pb) isa SCFD.FractionDensity{:ψ} && SCFD.viscosity_model(pb) isa SCFD.FractionViscosity{:ψ}
+    @test SCFD.density_bounds(pb) == (1.0, 1000.0) && SCFD.settles_every_projection(pb)
+    @test !SCFD.settles_every_projection(StaticDrop(level_set = true))
     d = MAC2(16)
     drop = StaticDrop(level_set = true, fluids = TwoFluids(densities = (10.0, 1.0), viscosities = (0.5, 0.05)))
-    st, ws = ICFD.initial_state(d, drop), ICFD.workspace(d, drop, RK3CN())
-    @test ICFD.density_scalars(ws, st) === st.C
+    st, ws = SCFD.initial_state(d, drop), SCFD.workspace(d, drop, RK3CN())
+    @test SCFD.density_scalars(ws, st) === st.C
     # each projection is the one with the coefficient 1/ρ
     d = MAC2(32, 64)
-    st, ws = ICFD.initial_state(d, pb), ICFD.workspace(d, pb, RK3CN())
-    tw = ICFD.TimeWorkspace(ICFD.velocity(st), ICFD.scalar_fields(st), ICFD.pressure(st))
-    ICFD.initial_pressure!(st, tw, ws, d, pb, 0.0, 0.01)
+    st, ws = SCFD.initial_state(d, pb), SCFD.workspace(d, pb, RK3CN())
+    tw = SCFD.TimeWorkspace(SCFD.velocity(st), SCFD.scalar_fields(st), SCFD.pressure(st))
+    SCFD.initial_pressure!(st, tw, ws, d, pb, 0.0, 0.01)
     t = 0.0
     for it in 1:5
-        t = ICFD.advance!(st, tw, ws, d, pb, RK3CN(), it, t, 0.01)
+        t = SCFD.advance!(st, tw, ws, d, pb, RK3CN(), it, t, 0.01)
     end
-    @test ICFD.max_divergence(d, ws, st) < 1e-12
+    @test SCFD.max_divergence(d, ws, st) < 1e-12
     V = copy(st.V)
-    @test ICFD.settle_pressure!(d, ws, st, 2 * ICFD.RK3_α[3] * 0.01, pb, t; rtol = 1e-8) <= 1
+    @test SCFD.settle_pressure!(d, ws, st, 2 * SCFD.RK3_α[3] * 0.01, pb, t; rtol = 1e-8) <= 1
     @test maximum(abs, st.V .- V) < 1e-4 * maximum(abs, V)
 end
 
 @testset "a MAC2 step with a level set allocates nothing" begin
     function step_allocs(pb, d, ts)
-        st, ws = ICFD.initial_state(d, pb), ICFD.workspace(d, pb, ts)
-        tw = ICFD.TimeWorkspace(ICFD.velocity(st), ICFD.scalar_fields(st), ICFD.pressure(st))
-        ICFD.advance!(st, tw, ws, d, pb, ts, 1, 0.0, 1e-4)
-        ICFD.advance!(st, tw, ws, d, pb, ts, 2, 1e-4, 1e-4)
-        return @allocated ICFD.advance!(st, tw, ws, d, pb, ts, 3, 2e-4, 1e-4)
+        st, ws = SCFD.initial_state(d, pb), SCFD.workspace(d, pb, ts)
+        tw = SCFD.TimeWorkspace(SCFD.velocity(st), SCFD.scalar_fields(st), SCFD.pressure(st))
+        SCFD.advance!(st, tw, ws, d, pb, ts, 1, 0.0, 1e-4)
+        SCFD.advance!(st, tw, ws, d, pb, ts, 2, 1e-4, 1e-4)
+        return @allocated SCFD.advance!(st, tw, ws, d, pb, ts, 3, 2e-4, 1e-4)
     end
     fluids = TwoFluids(densities = (10.0, 1.0), viscosities = (0.5, 0.05))
     for periodic in (false, true), ts in (RK3CN(), AB2(), RK3(), Euler()), fl in (nothing, fluids)
@@ -208,7 +208,7 @@ end
 @testset "a level set's default step" begin
     # the capillary limit √3/ω, ω = √(σk³/(ρ₁ + ρ₂)) at k = π/h, as a volume fraction's
     k = π * 64
-    @test ICFD.stable_dt(MAC2(64), StaticDrop(level_set = true, viscosity = 0.1), RK3CN()) ≈ sqrt(3) / sqrt(k^3 / 2)
+    @test SCFD.stable_dt(MAC2(64), StaticDrop(level_set = true, viscosity = 0.1), RK3CN()) ≈ sqrt(3) / sqrt(k^3 / 2)
     fluids = TwoFluids(densities = (1.0, 0.1), viscosities = (0.1, 0.01))
-    @test ICFD.stable_dt(MAC2(64), StaticDrop(; level_set = true, viscosity = 0.1, fluids), RK3CN()) ≈ sqrt(3) / sqrt(k^3 / 1.1)
+    @test SCFD.stable_dt(MAC2(64), StaticDrop(; level_set = true, viscosity = 0.1, fluids), RK3CN()) ≈ sqrt(3) / sqrt(k^3 / 1.1)
 end

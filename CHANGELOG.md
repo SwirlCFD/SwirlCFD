@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to IncompressibleCFD.jl are listed here. The format follows
+All notable changes to SwirlCFD are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Before 1.0, each phase of the
 [roadmap](ROADMAP.md) is released as a new minor version once all its steps have merged, since any
@@ -48,6 +48,10 @@ the release notes.
 
 ### Changed
 
+- The package is called SwirlCFD; it was IncompressibleCFD. Code that uses it loads it with
+  `using SwirlCFD`, and extends its functions as `SwirlCFD.viscosity(pb)` and the like. Its UUID is
+  the same, so an environment that has it under the old name must remove it before adding it anew.
+  The repository is now Yuvraj2710/SwirlCFD, to which links to the old name lead.
 - MAC4's operators run on vector instructions: each direction's stencil has a loop of its own, the
   wall closures beside it. Convection is 6 to 12 times as fast on 64² to 256² cells, the Laplacian
   and the divergence 5 to 11 times, and an RK3CN step 1.5 to 2.8 times (medians on GitHub's Linux
@@ -855,13 +859,13 @@ later.
   Botella & Peyret (1998) at Re = 1000, with its reference data and a CI check; numerical studies
   in `studies/`.
 
-[Unreleased]: https://github.com/Yuvraj2710/IncompressibleCFD/compare/v0.9.0...HEAD
-[0.9.0]: https://github.com/Yuvraj2710/IncompressibleCFD/compare/v0.8.0...v0.9.0
-[0.8.0]: https://github.com/Yuvraj2710/IncompressibleCFD/compare/v0.7.0...v0.8.0
-[0.7.0]: https://github.com/Yuvraj2710/IncompressibleCFD/compare/v0.6.0...v0.7.0
-[0.6.0]: https://github.com/Yuvraj2710/IncompressibleCFD/compare/v0.5.0...v0.6.0
-[0.5.0]: https://github.com/Yuvraj2710/IncompressibleCFD/compare/v0.4.0...v0.5.0
-[0.4.0]: https://github.com/Yuvraj2710/IncompressibleCFD/compare/v0.3.0...v0.4.0
-[0.3.0]: https://github.com/Yuvraj2710/IncompressibleCFD/compare/v0.2.0...v0.3.0
-[0.2.0]: https://github.com/Yuvraj2710/IncompressibleCFD/compare/v0.1.0...v0.2.0
-[0.1.0]: https://github.com/Yuvraj2710/IncompressibleCFD/releases/tag/v0.1.0
+[Unreleased]: https://github.com/Yuvraj2710/SwirlCFD/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/Yuvraj2710/SwirlCFD/compare/v0.8.0...v0.9.0
+[0.8.0]: https://github.com/Yuvraj2710/SwirlCFD/compare/v0.7.0...v0.8.0
+[0.7.0]: https://github.com/Yuvraj2710/SwirlCFD/compare/v0.6.0...v0.7.0
+[0.6.0]: https://github.com/Yuvraj2710/SwirlCFD/compare/v0.5.0...v0.6.0
+[0.5.0]: https://github.com/Yuvraj2710/SwirlCFD/compare/v0.4.0...v0.5.0
+[0.4.0]: https://github.com/Yuvraj2710/SwirlCFD/compare/v0.3.0...v0.4.0
+[0.3.0]: https://github.com/Yuvraj2710/SwirlCFD/compare/v0.2.0...v0.3.0
+[0.2.0]: https://github.com/Yuvraj2710/SwirlCFD/compare/v0.1.0...v0.2.0
+[0.1.0]: https://github.com/Yuvraj2710/SwirlCFD/releases/tag/v0.1.0

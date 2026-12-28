@@ -6,7 +6,7 @@
 # default time step) and, with the cavity's walls, lid_speed(pb, t); it may add a domain, boundary
 # conditions, a body force, an initial velocity and an exact solution.
 """
-    IncompressibleCFD.domain(pb)
+    SwirlCFD.domain(pb)
 
 The lengths `(Lx, Ly)` of the domain [0, Lx] × [0, Ly], or `(Lx, Ly, Lz)` in 3D. The unit square by
 default.
@@ -14,7 +14,7 @@ default.
 domain(::Problem) = (1.0, 1.0)
 
 """
-    IncompressibleCFD.viscosity(pb)
+    SwirlCFD.viscosity(pb)
 
 The kinematic viscosity ν of the fluid, which every problem defines. With a viscosity model it is
 the reference viscosity, the one in the Reynolds number.
@@ -22,7 +22,7 @@ the reference viscosity, the one in the Reynolds number.
 function viscosity end
 
 """
-    IncompressibleCFD.velocity_scale(pb)
+    SwirlCFD.velocity_scale(pb)
 
 About the largest speed in the flow, which every problem defines: the default time steps are based on
 it.
@@ -30,7 +30,7 @@ it.
 function velocity_scale end
 
 """
-    IncompressibleCFD.lid_speed(pb, t)
+    SwirlCFD.lid_speed(pb, t)
 
 The speed of the wall y = Ly along itself at time `t`, for a problem with the default walls, those of
 a lid-driven cavity.
@@ -39,14 +39,14 @@ function lid_speed end
 
 
 """
-    IncompressibleCFD.has_forcing(pb)
+    SwirlCFD.has_forcing(pb)
 
 Whether the problem has a body force, `forcing(pb, x, y, t)`. `false` by default.
 """
 has_forcing(::Problem) = false
 
 """
-    IncompressibleCFD.forcing(pb, x, y, t)
+    SwirlCFD.forcing(pb, x, y, t)
 
 The body force `(fx, fy)` per unit mass at a point and time, taken only if `has_forcing(pb)`. In 3D
 `forcing(pb, x, y, z, t)` gives three components.
@@ -54,14 +54,14 @@ The body force `(fx, fy)` per unit mass at a point and time, taken only if `has_
 forcing(::Problem, x, y, t) = (0.0, 0.0)
 
 """
-    IncompressibleCFD.has_initial_velocity(pb)
+    SwirlCFD.has_initial_velocity(pb)
 
 Whether the flow starts from `initial_velocity(pb, x, y)` rather than from rest. `false` by default.
 """
 has_initial_velocity(::Problem) = false
 
 """
-    IncompressibleCFD.initial_velocity(pb, x, y)
+    SwirlCFD.initial_velocity(pb, x, y)
 
 The velocity `(u, v)` at `t = 0`, taken only if `has_initial_velocity(pb)`. It is projected once, so
 it need not be discretely divergence-free. In 3D `initial_velocity(pb, x, y, z)` gives `(u, v, w)`.
@@ -69,7 +69,7 @@ it need not be discretely divergence-free. In 3D `initial_velocity(pb, x, y, z)`
 initial_velocity(::Problem, x, y) = (0.0, 0.0)
 
 """
-    IncompressibleCFD.has_exact_solution(pb)
+    SwirlCFD.has_exact_solution(pb)
 
 Whether the problem has an `exact_solution(pb, x, y, t)` to measure errors against. `false` by
 default.
@@ -77,7 +77,7 @@ default.
 has_exact_solution(::Problem) = false
 
 """
-    IncompressibleCFD.exact_solution(pb, x, y, t)
+    SwirlCFD.exact_solution(pb, x, y, t)
 
 The exact velocity and pressure `(u, v, p)` at a point and time, against which `mms_convergence`
 measures the errors, the pressure's up to a constant. In 3D `exact_solution(pb, x, y, z, t)` gives
@@ -91,7 +91,7 @@ check_exact(pb) = has_exact_solution(pb) || error("$(nameof(typeof(pb))) has no 
 is_parallel(::Problem) = false
 
 """
-    IncompressibleCFD.ramp_time(pb)
+    SwirlCFD.ramp_time(pb)
 
 The time before which a steady run does not stop, for data that start gradually. 0 by default.
 """
