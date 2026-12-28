@@ -49,6 +49,10 @@ the release notes.
   boundary condition, convection scheme, spacing and time scheme, for a fluid of constant viscosity
   and density. It computes in Float64 where the GPU has it and in Float32 otherwise, as on Apple's.
   KernelAbstractions.jl is an optional dependency, which the GPU's package loads.
+- `steady_state(pb, d)` finds a steady flow by a Newton–Krylov method instead of stepping in time,
+  unstable ones too, and `leading_modes(pb, d, state)` the least stable modes of the flow linearized
+  about it, with their growth rates and frequencies. Both form no matrix and work with MAC2, in 2D
+  and 3D, MAC4 and the DGSEM, with scalars, buoyancy and immersed bodies.
 
 ### Changed
 

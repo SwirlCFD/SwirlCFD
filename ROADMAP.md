@@ -975,6 +975,18 @@ merge, and each phase is released as a new minor version once all its steps have
   - **Verification.** Every transform is FFTW's to rounding, and runs through every kind of side,
     spacing and scheme repeat the CPU's, on emulated GPU arrays in the tests and, by hand, on an Apple
     M3 through Metal.jl.
+- Steady states and their linear stability: [src/steady.jl](src/steady.jl).
+  - **Steady states.** `steady_state` solves G(x) = x by Newton's method, G a step of implicit–
+    explicit Euler, whose length only preconditions the equations, and each linear system by GMRES
+    on differences of G. From rest it goes through backward Euler steps that lengthen as the
+    residual falls, without which Newton stalls on coarse grids. For the cavity at Re = 400 on
+    32 × 32 cells it takes 307 steps where RK3-CN's run takes 6018 substeps of the same work, and
+    their velocities agree to 4.4 × 10⁻⁹.
+  - **Stability.** `leading_modes` runs Arnoldi's method on the time scheme's steps, linearized
+    about the steady state, so its eigenvalues are those that a run shows.
+  - **Verification.** The rates of the Stokes modes, of Rayleigh–Bénard convection either side of
+    its onset as this package's runs measure them, and the eigenvalues of the operator linearized
+    about an unstable manufactured flow, formed as a matrix.
 
 ## DGSEM phase (before Phase 4)
 
