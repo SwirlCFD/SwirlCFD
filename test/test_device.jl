@@ -95,6 +95,8 @@ end
     @test_throws "not a backend" OnDevice(MAC2(8), :gpu)
     D = OnDevice(MAC2(8), JLBackend())
     @test_throws "scalars" simulate(DifferentiallyHeatedCavity(), D)
+    @test_throws "on the CPU only" steady_state(LidDrivenCavity(), D)
+    @test_throws "on the CPU only" leading_modes(LidDrivenCavity(), D, nothing)
     @test_throws "viscosity" simulate(WithViscosity(LidDrivenCavity(), PowerLaw(consistency = 0.01, index = 1.5)), D)
     @test_throws "3D" simulate(LidDrivenCavity3D(), D)
     @test_throws "solid blocks" simulate(BackwardFacingStep(Re = 100.0, L = 10.0, inlet = 2.0), OnDevice(MAC2(96, 8), JLBackend()))
