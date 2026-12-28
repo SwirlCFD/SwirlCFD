@@ -5,6 +5,13 @@
 # x at lid_speed(pb, t), and takes the positions as (x, y, z): forcing(pb, x, y, z, t) and
 # initial_velocity(pb, x, y, z) give (u, v, w), exact_solution(pb, x, y, z, t) gives (u, v, w, p).
 # MAC2 is the discretization that runs them (mac/mac2_3d.jl).
+"""
+    Problem3D <: Problem
+
+A problem in 3D, on the box [0, Lx] × [0, Ly] × [0, Lz] with `(Lx, Ly, Lz) = domain(pb)`, the unit
+cube by default. It has six sides, `back` (z = 0) and `front` (z = Lz) besides the four of 2D, and
+its functions take positions as `x, y, z` and give velocities as `(u, v, w)`. `MAC2` solves it.
+"""
 abstract type Problem3D <: Problem end
 is3d(::Problem) = false
 is3d(::Problem3D) = true
@@ -24,13 +31,18 @@ end
 lid_profile(pb, x, z) = 1.0
 cube_walls(pb) = (west = NoSlip(), east = NoSlip(), south = NoSlip(), north = NoSlip(CubeLid(pb)), back = NoSlip(), front = NoSlip())
 
-# The lid-driven cavity in 3D, the unit cube by default: the lid y = Ly slides along x at ulid,
-# ramped up smoothly over tramp if tramp > 0, the other five walls at rest. Re = |ulid| L / ν with
-# lengths in units of L. A regularized lid slides at ulid (1 - ξ¹⁸)² (1 - ζ¹⁸)² instead, ξ = 2x/Lx - 1
-# and ζ = 2z/Lz - 1, which vanishes with its first derivatives along the lid's edges: the lid of
-# Bouffanais, Deville & Leriche (2007), whose large-eddy simulations at Re = 12 000 (on twice the
-# half side h and the lid's largest speed) repeat the direct simulation of Leriche & Gavrilakis
-# (2000).
+"""
+    LidDrivenCavity3D(; Re = 100.0, ulid = 1.0, tramp = 0.0, Lx = 1.0, Ly = 1.0, Lz = 1.0,
+                      regularized = false)
+
+The lid-driven cavity in 3D, the unit cube by default: the lid y = Ly slides along x at `ulid`,
+ramped up smoothly over `tramp` if `tramp` > 0, the other five walls at rest. Re = |ulid| L / ν with
+lengths in units of L. A regularized lid slides at `ulid` (1 - ξ¹⁸)² (1 - ζ¹⁸)² instead,
+ξ = 2x/Lx - 1 and ζ = 2z/Lz - 1, which vanishes with its first derivatives along the lid's edges:
+the lid of Bouffanais, Deville & Leriche (2007), whose large-eddy simulations at Re = 12 000
+(on twice the half side h and the lid's largest speed) repeat the direct simulation of Leriche &
+Gavrilakis (2000).
+"""
 struct LidDrivenCavity3D <: Problem3D
     Re::Float64
     ulid::Float64
@@ -51,11 +63,19 @@ ramp_time(pb::LidDrivenCavity3D) = pb.tramp
 regularized_lid(s) = (1 - clamp(s, -1.0, 1.0)^18)^2
 lid_profile(pb::LidDrivenCavity3D, x, z) = pb.regularized ? regularized_lid(2x / pb.Lx - 1) * regularized_lid(2z / pb.Lz - 1) : 1.0
 
-# The Arnold–Beltrami–Childress flow in the periodic box [0, L]³, k = 2π/L:
-#   u = (A sin kz + C cos ky) e,  v = (B sin kx + A cos kz) e,  w = (C sin ky + B cos kx) e,
-# e = exp(-νk²t). It is a Beltrami field, ∇ x u = k u, so its convective term is the gradient of
-# |u|²/2, which the pressure p = -|u|²/2 balances, and it solves Navier–Stokes without forcing, every
-# component varying along every direction. Re = 1/(kν).
+"""
+    BeltramiFlow(; Re = 100.0, A = 1.0, B = 0.8, C = 0.6, L = 2π)
+
+The Arnold–Beltrami–Childress flow in the periodic box [0, L]³, k = 2π/L:
+
+```
+u = (A sin kz + C cos ky) e,  v = (B sin kx + A cos kz) e,  w = (C sin ky + B cos kx) e,
+```
+
+e = exp(-νk²t). It is a Beltrami field, ∇ x u = k u, so its convective term is the gradient of
+|u|²/2, which the pressure p = -|u|²/2 balances, and it solves Navier–Stokes without forcing, every
+component varying along every direction. Re = 1/(kν).
+"""
 struct BeltramiFlow <: Problem3D
     Re::Float64
     A::Float64
@@ -80,12 +100,17 @@ function exact_solution(pb::BeltramiFlow, x, y, z, t)
     return (u, v, w, -(u^2 + v^2 + w^2) / 2)
 end
 
-# A manufactured solution in the box [0, Lx] x [0, Ly] x [0, Lz] with no-slip walls at rest all
-# round: u = ∇ x (a Φ), the curl of the vector potential a Φ for the constant vector a = (a1, a2, a3)
-# and Φ = A g(t) X(x) Y(y) Z(z), each factor S(s) = (1 + s) sin²(πs) of the scaled coordinate, which
-# vanishes on its walls with its derivative, so u vanishes on every wall; and p = P0 g(t)
-# cos(π(ξ - η + ζ)), ξ, η, ζ being the scaled coordinates. g = 1, or cos t when transient. Neither
-# is symmetric about any wall, and the body force makes them a solution of Navier–Stokes.
+"""
+    ManufacturedSolution3D(; Re = 100.0, A = 1.0, P0 = 1.0, a = (1.0, -0.7, 0.4), transient = false,
+                           Lx = 1.0, Ly = 1.0, Lz = 1.0)
+
+A manufactured solution in the box [0, Lx] x [0, Ly] x [0, Lz] with no-slip walls at rest all round:
+u = ∇ x (a Φ), the curl of the vector potential a Φ for the constant vector a = (a1, a2, a3) and
+Φ = A g(t) X(x) Y(y) Z(z), each factor S(s) = (1 + s) sin²(πs) of the scaled coordinate, which
+vanishes on its walls with its derivative, so u vanishes on every wall; and p = P0 g(t)
+cos(π(ξ - η + ζ)), ξ, η, ζ being the scaled coordinates. g = 1, or cos t when `transient`. Neither
+is symmetric about any wall, and the body force makes them a solution of Navier–Stokes.
+"""
 struct ManufacturedSolution3D <: Problem3D
     Re::Float64
     A::Float64
@@ -154,20 +179,24 @@ function forcing(pb::ManufacturedSolution3D, x, y, z, t)
     return ntuple(m -> Ut[m] + U[1] * G[m][1] + U[2] * G[m][2] + U[3] * G[m][3] + ∇p[m] - ν * lap[m], 3)
 end
 
-# Fully developed turbulent flow between two parallel walls in 3D, the channel: walls at y = 0 and
-# y = 2 (half height δ = 1), periodic along x over Lx and along z over Lz, driven by the body force
-# f = (1, 0, 0) for the mean pressure gradient, so that the walls' mean shear stress is u_τ² = 1 once
-# the flow is statistically steady: lengths are in δ, velocities in the friction velocity u_τ, times
-# in δ/u_τ, and ν = 1/Re_τ. A model of the small eddies comes with WithViscosity, as in
-# WithViscosity(TurbulentChannel3D(), WALE()). The flow starts as TurbulentChannel's does, from the
-# 1/7 power law at the bulk velocity of the log law U_b, to which a perturbation adds eddies that
-# set off the turbulence: the curl of f(y) (P(x, z), 0, Q(x, z)) with f = (y(2 - y))², which vanishes
-# at the walls with its derivative, so the perturbation u' = f'Q, v' = f(∂P/∂z - ∂Q/∂x), w' = -f'P
-# vanishes there too, and has no divergence. P and Q are each the amplitude times the sum of three
-# waves sin(kαx + lβz + θ) with α = 2π/Lx and β = 2π/Lz, CHANNEL_WAVES giving k, l and θ: the first
-# wave of Q, along z only, makes streaks of u near the walls, the others streamwise and oblique
-# vortices. In the default box the default amplitude makes the perturbation's largest speed about
-# 3.6, a quarter of U_b at Re_τ = 180.
+# P and Q are each the amplitude times the sum of three waves sin(kαx + lβz + θ) with α = 2π/Lx and
+# β = 2π/Lz, CHANNEL_WAVES giving k, l and θ: the first wave of Q, along z only, makes streaks of u
+# near the walls, the others streamwise and oblique vortices. In the default box the default amplitude
+# makes the perturbation's largest speed about 3.6, a quarter of U_b at Re_τ = 180.
+"""
+    TurbulentChannel3D(; Re_τ = 180.0, Lx = 2π, Lz = π, amplitude = 0.25)
+
+Fully developed turbulent flow between two parallel walls in 3D, the channel: walls at y = 0 and
+y = 2 (half height δ = 1), periodic along x over Lx and along z over Lz, driven by the body force
+f = (1, 0, 0) for the mean pressure gradient, so that the walls' mean shear stress is `u_τ²` = 1
+once the flow is statistically steady: lengths are in δ, velocities in the friction velocity `u_τ`,
+times in `δ/u_τ`, and ν = `1/Re_τ`. A model of the small eddies comes with `WithViscosity`, as in
+`WithViscosity(TurbulentChannel3D(), WALE())`. The flow starts as TurbulentChannel's does, from the
+1/7 power law at the bulk velocity of the log law `U_b`, to which a perturbation adds eddies that
+set off the turbulence: the curl of f(y) (P(x, z), 0, Q(x, z)) with f = (y(2 - y))², which vanishes
+at the walls with its derivative, so the perturbation u' = f'Q, v' = f(∂P/∂z - ∂Q/∂x), w' = -f'P
+vanishes there too, and has no divergence.
+"""
 struct TurbulentChannel3D <: Problem3D
     Re_τ::Float64
     Lx::Float64
@@ -211,11 +240,15 @@ function initial_velocity(pb::TurbulentChannel3D, x, y, z)
     return (u + A * f1 * Q, A * f * (Pz - Qx), -A * f1 * P)
 end
 
-# A problem in 2D extruded along z over the length Lz, periodic along it: its sides, its viscosity,
-# its forcing, initial velocity and exact solution, with w = 0. A 2D flow solves the equations in 3D
-# so, and MAC2 in 3D then repeats MAC2 in 2D (but for rounding), each z-plane a copy. A wall's
-# velocity along its side becomes the first of its two directions in 3D (x on south and north, y on
-# west and east). Sides with an inflow or an outflow are not offered in 3D.
+"""
+    Extruded(pb; Lz = 1.0)
+
+A problem in 2D extruded along z over the length Lz, periodic along it: its sides, its viscosity,
+its forcing, initial velocity and exact solution, with w = 0. A 2D flow solves the equations in 3D
+so, and `MAC2` in 3D then repeats `MAC2` in 2D (but for rounding), each z-plane a copy. A wall's
+velocity along its side becomes the first of its two directions in 3D (x on south and north, y on
+west and east). Sides with an inflow or an outflow are not offered in 3D.
+"""
 struct Extruded{P<:Problem} <: Problem3D
     pb::P
     Lz::Float64

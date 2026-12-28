@@ -21,12 +21,16 @@ end
 temperature(Ra, Pr, bcs; initial = nothing) =
     Scalar(; diffusivity = 1 / sqrt(Ra * Pr), bcs, initial, buoyancy = Buoyancy())
 
-# The box [0, 1] × [0, H] heated from the side: the west wall at θ = +1/2, the east one at −1/2, the
-# south and north walls insulated, every wall no-slip and at rest. Its width is the unit of length,
-# so Ra is based on the width. H = 1 is de Vahl Davis's (1983) square cavity, H = 8 the tall cavity
-# of Christon, Gresho & Sutton (2002). It starts at rest at θ = 0, as they prescribe. With
-# ends = :conducting the floor and ceiling conduct heat perfectly instead, at θ = 1/2 - x, linear
-# between the side walls, as nearly as Betts & Bokhari's (2000) partially conducting ones are.
+"""
+    DifferentiallyHeatedCavity(; Ra = 1e5, Pr = 0.71, H = 1.0, ends = :insulated)
+
+The box [0, 1] × [0, H] heated from the side: the west wall at θ = +1/2, the east one at −1/2, the
+south and north walls insulated, every wall no-slip and at rest. Its width is the unit of length, so
+Ra is based on the width. H = 1 is de Vahl Davis's (1983) square cavity, H = 8 the tall cavity of
+Christon, Gresho & Sutton (2002). It starts at rest at θ = 0, as they prescribe. With
+`ends = :conducting` the floor and ceiling conduct heat perfectly instead, at θ = 1/2 - x, linear
+between the side walls, as nearly as Betts & Bokhari's (2000) partially conducting ones are.
+"""
 struct DifferentiallyHeatedCavity{S<:NamedTuple} <: Problem
     Ra::Float64
     Pr::Float64
@@ -47,12 +51,16 @@ velocity_scale(pb::DifferentiallyHeatedCavity) = 0.35 * max(pb.H, 1.0)^(2 / 3)
 lid_speed(::DifferentiallyHeatedCavity, t) = 0.0
 scalars(pb::DifferentiallyHeatedCavity) = pb.scalars
 
-# The layer [0, L] × [0, 1] heated from below: the south wall at θ = +1/2, the north one at −1/2,
-# both no-slip and at rest; the height is the unit of length. With periodic = true the sides x = 0
-# and x = L are periodic, otherwise they are insulated no-slip walls: a box. It starts at rest from
-# the conduction profile θ = 1/2 − y, plus a perturbation of amplitude `perturbation`:
-# cos(2πx/L) sin(πy) in the periodic layer, a pair of rolls a wavelength L long, and cos(πx/L) sin(πy)
-# in the box, one roll rising along the west wall.
+"""
+    RayleighBenard(; Ra = 1e4, Pr = 0.71, L = 1.0, periodic = false, perturbation = 0.01)
+
+The layer [0, L] × [0, 1] heated from below: the south wall at θ = +1/2, the north one at −1/2, both
+no-slip and at rest; the height is the unit of length. With `periodic = true` the sides x = 0
+and x = L are periodic, otherwise they are insulated no-slip walls: a box. It starts at rest from
+the conduction profile θ = 1/2 − y, plus a perturbation of amplitude `perturbation`: cos(2πx/L)
+sin(πy) in the periodic layer, a pair of rolls a wavelength L long, and cos(πx/L) sin(πy) in the
+box, one roll rising along the west wall.
+"""
 struct RayleighBenard{P, S<:NamedTuple} <: Problem
     Ra::Float64
     Pr::Float64

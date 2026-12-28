@@ -232,8 +232,11 @@ function add_body_forces!(U, V, B::BodyForces, c)
     return nothing
 end
 
-# The force of the fluid on the n-th body of the problem, (; x, y), per unit density: minus the
-# forces its forcing points exert on the fluid, times their control volumes.
+"""
+    body_force(state, pb, n = 1)
+
+The force `(; x, y)` of the fluid on the `n`-th immersed body of the problem, per unit density.
+"""
 function body_force(st::Fields, pb::Problem, n::Integer = 1)
     B = st.B
     B === nothing && throw(ArgumentError("the state has no immersed bodies"))

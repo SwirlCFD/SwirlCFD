@@ -29,6 +29,13 @@
 # Along each line D has more cells than interior faces, hence a left null vector w, to which every
 # D u* is orthogonal: D G φ = D u* is always solvable, and the projected velocity is discretely
 # divergence-free.
+"""
+    MAC4(N)
+
+Fourth-order finite differences on a staggered (MAC) grid of N × N cells, N even, over the unit
+square, with one-sided stencils at the walls. It takes a lid-driven cavity's walls only, and refuses
+problems with scalars or a variable viscosity or density.
+"""
 struct MAC4{O} <: AbstractMAC
     grid::Grid{typeof(CLOSED), UniformAxis, UniformAxis}
     ops::O

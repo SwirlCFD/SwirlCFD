@@ -6,8 +6,35 @@
 # schemes, `simulate` and the verification helpers then work unchanged. The README section "Adding a
 # discretization" gives each method's contract in full. Only `d` is typed in the fallbacks below, so
 # an implementation may type its other arguments as it likes without creating method ambiguities.
+"""
+    Problem
+
+What is solved, independently of the discretization: the domain, the viscosity, the boundary
+conditions, and any forcing, initial velocity, exact solution, scalars or fluid models. A problem of
+your own is a subtype that extends some of these functions, all in `IncompressibleCFD`:
+
+- `viscosity(pb)` and `velocity_scale(pb)`, always;
+- `lid_speed(pb, t)`, if it keeps the default walls of a lid-driven cavity;
+- `domain`, `boundary_conditions`, `forcing` and `has_forcing`, `initial_velocity` and
+  `has_initial_velocity`, `exact_solution` and `has_exact_solution`, `ramp_time`, `scalars`,
+  `viscosity_model`, `density_model`, `solids` and `bodies`, where their defaults do not do.
+"""
 abstract type Problem end
+
+"""
+    Discretization
+
+How space is discretized: `MAC2`, `MAC4` or `DGSEM`. A new discretization is a subtype that
+implements the interface's methods (`src/interface.jl`); the time schemes, `simulate` and the
+verification helpers then work with it unchanged.
+"""
 abstract type Discretization end
+
+"""
+    TimeScheme
+
+How time advances: `Euler`, `AB2`, `RK3` or `RK3CN`.
+"""
 abstract type TimeScheme end
 
 missing_method(f, x) = error("$(nameof(typeof(x))) does not implement `$f`; ",
@@ -16,7 +43,18 @@ missing_method(f, x) = error("$(nameof(typeof(x))) does not implement `$f`; ",
 # The state is whatever initial_state returns; the time schemes reach into it only through these.
 # velocity must return the state's own arrays (or views of them), never copies: the time schemes
 # update them in place.
+"""
+    IncompressibleCFD.velocity(state)
+
+The state's own arrays of the velocity components, `(U, V)`, or `(U, V, W)` in 3D.
+"""
 velocity(st) = missing_method(:velocity, st)     # Tuple of velocity component arrays, e.g. (U, V)
+
+"""
+    IncompressibleCFD.pressure(state)
+
+The state's own array of the pressure.
+"""
 pressure(st) = missing_method(:pressure, st)
 # Optional: the state's own arrays that a step finds as the pressure is found, as multipliers of
 # the constraints it imposes, which simulate extrapolates to the step's end (driver.jl): the

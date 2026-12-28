@@ -1,9 +1,10 @@
-# Solid blocks: rectangles of the domain that the fluid does not enter, such as the corner below the
-# inlet channel of a backward-facing step. A problem lists them with solids(pb), none by default,
-# each a SolidBlock((x0, x1), (y0, y1)) in the domain's coordinates. Their sides are no-slip walls
-# at rest, with the wall functions of a k-ε model that has them. WithSolids(pb, blocks...) gives any
-# problem blocks. A discretization that supports them (MAC2, mac/solids.jl) needs their edges on
-# grid lines.
+"""
+    SolidBlock((x0, x1), (y0, y1))
+
+A rectangle of the domain that the fluid does not enter, its sides no-slip walls at rest, such as
+the step of a `BackwardFacingStep` with an inlet channel. MAC2 takes blocks whose edges lie on grid
+lines, at least two cells across each way, neither overlapping nor touching.
+"""
 struct SolidBlock
     x::NTuple{2, Float64}
     y::NTuple{2, Float64}
@@ -17,10 +18,20 @@ struct SolidBlock
     end
 end
 
+"""
+    solids(pb)
+
+The solid blocks of a problem, a tuple of `SolidBlock`s. None by default; `WithSolids` adds some to
+any problem.
+"""
 solids(::Problem) = ()
 has_solids(pb) = !isempty(solids(pb))
 
-# The problem pb with the solid blocks it has and those given.
+"""
+    WithSolids(pb, blocks...)
+
+The problem `pb` with the solid blocks it has and those given.
+"""
 struct WithSolids{P<:Problem, S<:Tuple} <: Problem
     pb::P
     solids::S

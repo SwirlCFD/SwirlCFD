@@ -20,11 +20,23 @@
 # its Cahn–Hilliard term with Crank–Nicolson, second order in time; Euler, AB2 and RK3 take the φ³
 # term explicitly and the rest by backward Euler over each (sub)step, first order (timestepping.jl).
 
-# A phase field of mobility M, interface width ε and surface tension σ, with the sides bcs (Neumann()
-# on every side by default), the initial value initial(x, y) (by default -1 everywhere) and, for a
-# manufactured solution, a source s(x, y, t) and the exact solution exact(x, y, t).
-# With fluids = TwoFluids(; densities, viscosities) the fluids' densities and viscosities are their
-# own (two_fluids.jl).
+"""
+    PhaseField(; mobility, width, tension, bcs, initial = nothing, source = nothing,
+               exact = nothing, diffusivity = 0.0, fluids = nothing)
+
+A phase field, a `Scalar` φ that tells two immiscible fluids apart, 1 in one and -1 in the other,
+and obeys the Cahn–Hilliard equation
+
+```
+∂φ/∂t + ∇·(u φ) = M ∇²μ + κ ∇²φ + s,   μ = (λ/ε²)(φ³ - φ) - λ ∇²φ,
+```
+
+M being the `mobility`, ε the `width` of the interface and λ = 3σε/(2√2) for the surface tension σ,
+`tension`, which pushes the flow with the force μ∇φ. The sides `bcs` are `Neumann()` by default and
+otherwise `Periodic()`; `initial(x, y)` is -1 everywhere by default. With `fluids`, a `TwoFluids`,
+the fluids have densities and viscosities of their own. `source(x, y, t)` and `exact(x, y, t)` are
+for manufactured solutions.
+"""
 PhaseField(; mobility::Real, width::Real, tension::Real, bcs::NamedTuple = map(_ -> Neumann(), SIDE_NAMES),
            initial = nothing, source = nothing, exact = nothing, diffusivity::Real = 0.0, fluids = nothing) =
     Scalar(; diffusivity, bcs, initial = initial === nothing ? (x, y) -> -1.0 : initial, source, exact,
@@ -35,13 +47,17 @@ const SIDE_NAMES = (south = :south, east = :east, north = :north, west = :west)
 # where φ = 1.
 interface_profile(n, ε) = tanh(n / (sqrt(2) * ε))
 
-# A circular drop at rest, of radius R and centred in the box [0, L] × [0, L]: φ = 1 inside, -1 outside,
-# the profile across the interface that of a flat one. The walls are no-slip and at rest, or with
-# periodic = true the box is periodic. The fluids' kinematic viscosity is ν; their density 1, or with
-# fluids = TwoFluids(; densities, viscosities) the drop's (φ = 1) and the fluid around it's. With
-# vof = true the drop is the volume fraction c = 1 instead (volume_of_fluid.jl), and with
-# level_set = true the conservative level set ψ = 1 (level_set.jl); width and mobility then play no
-# part.
+"""
+    StaticDrop(; R = 0.25, L = 1.0, viscosity = 0.1, tension = 1.0, width = 0.01,
+               mobility = 1e-3, periodic = false, fluids = nothing, vof = false, level_set = false)
+
+A circular drop at rest, of radius R and centred in the box [0, L] × [0, L]: φ = 1 inside, -1
+outside, the profile across the interface that of a flat one. The walls are no-slip and at rest, or
+with `periodic = true` the box is periodic. The fluids' kinematic viscosity is ν; their density 1,
+or with `fluids = TwoFluids(; densities, viscosities)` the drop's (φ = 1) and the fluid around it's.
+With `vof = true` the drop is the volume fraction c = 1 instead, and with `level_set = true` the
+conservative level set ψ = 1; width and mobility then play no part.
+"""
 struct StaticDrop{P, S<:NamedTuple} <: Problem
     R::Float64
     L::Float64
@@ -76,13 +92,17 @@ lid_speed(::StaticDrop, t) = 0.0
 boundary_conditions(::StaticDrop{true}) = (south = Periodic(), east = Periodic(), north = Periodic(), west = Periodic())
 scalars(pb::StaticDrop) = pb.scalars
 
-# A capillary wave: in the box [0, λ] × [0, 2H], periodic across x and between free-slip walls at
-# y = 0 and 2H, the interface between the fluid below (φ = 1) and the fluid above (φ = -1) starts
-# at rest as y = H + a₀ cos(kx), k = 2π/λ, the profile across it a flat one's (in the distance
-# along y, which differs from the normal distance by a fraction (ka₀)²/2 at most). Both fluids'
-# density is 1 and their kinematic viscosity ν. On an unbounded interface the wave's amplitude
-# oscillates at ω₀ = √(σk³/2) when a₀ and ν are small (Prosperetti's solution in
-# examples/capillary_wave/).
+"""
+    CapillaryWave(; λ = 1.0, H = 1.5, amplitude = 0.01, viscosity = 1 / sqrt(3000),
+                  tension = 1.0, width = 0.01, mobility = 1e-4)
+
+A capillary wave: in the box [0, λ] × [0, 2H], periodic across x and between free-slip walls at
+y = 0 and 2H, the interface between the fluid below (φ = 1) and the fluid above (φ = -1) starts at
+rest as y = H + a₀ cos(kx), k = 2π/λ, the profile across it a flat one's (in the distance along y,
+which differs from the normal distance by a fraction (ka₀)²/2 at most). Both fluids' density is 1
+and their kinematic viscosity ν. On an unbounded interface the wave's amplitude oscillates at
+ω₀ = √(σk³/2) when a₀ and ν are small.
+"""
 struct CapillaryWave{S<:NamedTuple} <: Problem
     λ::Float64
     H::Float64
@@ -187,6 +207,14 @@ struct PhaseFieldManufactured{P<:Problem, S<:NamedTuple} <: Problem
     pb::P
     scalars::S
 end
+
+"""
+    manufactured_phase_field(pb; mobility = 0.01, width = 0.2, tension = 0.5, diffusivity = 0.0,
+                             transient = false, c0 = 0.8, a = 0.1, b = 0.06, fluids = nothing)
+
+A manufactured solution with a phase field: `pb`, which has an exact solution, carrying a smooth φ
+of mean `c0` and amplitudes `a` and `b`, with the source and the body force that make both exact.
+"""
 function manufactured_phase_field(pb::Problem; mobility::Real = 0.01, width::Real = 0.2, tension::Real = 0.5,
                                   diffusivity::Real = 0.0, transient::Bool = false, c0::Real = 0.8, a::Real = 0.1,
                                   b::Real = 0.06, fluids::Union{Nothing, TwoFluids} = nothing)

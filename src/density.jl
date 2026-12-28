@@ -13,8 +13,28 @@
 # can carry the density. density_bounds(model) = (ρmin, ρmax) bounds the density it gives, for the
 # default time step of the explicit time schemes, whose viscous term has the coefficient ν/ρ;
 # (0, Inf) when they are not known, and then those schemes need dt.
+"""
+    DensityModel
+
+How the density of the fluid varies: `PrescribedDensity`, `ScalarDensity`, or a model of your own,
+called as `model(x, y, t, c)`, `c` being the values of the scalars at the point. The momentum
+equation is then
+
+```
+∂u/∂t + u·∇u = (1/ρ) (-∇p + ∇·[2ν S(u)]) + f,
+```
+
+ρ being relative to a reference density, and p and ν divided by it. For the default step of `Euler`,
+`AB2` and `RK3`, extend `IncompressibleCFD.density_bounds(model)` to give `(ρmin, ρmax)`.
+"""
 abstract type DensityModel end
 
+"""
+    IncompressibleCFD.density_model(pb)
+
+The `DensityModel` of the fluid, or `nothing` for the density 1, the default. `WithDensity` gives
+any problem one.
+"""
 density_model(pb::Problem) = phase_density(scalars(pb))      # nothing, but with TwoFluids (two_fluids.jl)
 # `nothing` or not follows from the problem's type, so this folds to a constant.
 has_variable_density(pb) = density_model(pb) !== nothing
@@ -29,7 +49,11 @@ function check_density_bounds(bounds)
     return (Float64(lo), Float64(hi))
 end
 
-# ρ = f(x, y, t), prescribed: a function of position and time, not of the flow.
+"""
+    PrescribedDensity(f; bounds = (0.0, Inf))
+
+The density `f(x, y, t)`, a function of position and time, not of the flow, within `bounds`.
+"""
 struct PrescribedDensity{F} <: DensityModel
     f::F
     bounds::NTuple{2, Float64}
@@ -38,11 +62,15 @@ PrescribedDensity(f; bounds = (0.0, Inf)) = PrescribedDensity(f, check_density_b
 (m::PrescribedDensity)(x, y, t, c) = m.f(x, y, t)
 density_bounds(m::PrescribedDensity) = m.bounds
 
-# ρ = f(c), a function of the transported scalars' values c at the point, a NamedTuple named like
-# scalars(pb): the flow carries the density. With ScalarDensity(c -> c.ρ) the density is the scalar
-# ρ itself, which, without diffusivity, obeys ∂ρ/∂t + u·∇ρ = 0, the mass balance of an
-# incompressible fluid; an equation of state ρ(T) of a temperature T makes natural convection
-# without the Boussinesq approximation.
+"""
+    ScalarDensity(f; bounds = (0.0, Inf))
+
+The density `f(c)`, a function of the transported scalars at the point, `c` being a `NamedTuple`
+named like `scalars(pb)`: the flow carries the density. With `ScalarDensity(c -> c.ρ)` the density
+is the scalar ρ itself, which, without diffusivity, obeys the mass balance of an incompressible
+fluid; an equation of state ρ(T) of a temperature T makes natural convection without the Boussinesq
+approximation.
+"""
 struct ScalarDensity{F} <: DensityModel
     f::F
     bounds::NTuple{2, Float64}
@@ -60,7 +88,11 @@ function validate_density(pb)
     return m
 end
 
-# The problem pb in a fluid whose density follows `model`.
+"""
+    WithDensity(pb, model)
+
+The problem `pb` in a fluid whose density follows `model`, a `DensityModel`.
+"""
 struct WithDensity{P<:Problem, M<:DensityModel} <: Problem
     pb::P
     model::M
@@ -135,6 +167,13 @@ struct ManufacturedDensity
 end
 (f::ManufacturedDensity)(x, y, t) = 1 + f.a * sin(2π * x / f.Lx + 0.5 + f.ω * t) * cos(2π * y / f.Ly + 0.9)
 
+"""
+    manufactured_density(pb; density = nothing, a = 0.5, transient = false)
+
+A manufactured solution with a variable density: `pb`, which has an exact solution, in a fluid whose
+density follows the model `density`, with the body force that keeps the exact solution one. By
+default the density is a wave of amplitude `a`, travelling along x if `transient`.
+"""
 function manufactured_density(pb::Problem; density::Union{Nothing, DensityModel} = nothing, a::Real = 0.5,
                               transient::Bool = false)
     check_exact(pb)

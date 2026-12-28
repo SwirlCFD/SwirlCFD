@@ -1,27 +1,37 @@
-# Spalart and Allmaras's (1992) one-equation model as NASA's Turbulence Modeling Resource (TMR)
-# gives it (SA): a working viscosity ν̃, equal to ν_t away from walls, is carried by the mean flow and
-# diffused, and the state holds it as (ν̃ = ...,):
-#   ∂ν̃/∂t + ∇·(u ν̃) = cb1 (1 - ft2) S̃ ν̃ - (cw1 fw - (cb1/κ²) ft2) (ν̃/d)²
-#                       + (1/σ) [∇·((ν + ν̃) ∇ν̃) + cb2 |∇ν̃|²],
-# with ν_t = ν̃ fv1, fv1 = χ³/(χ³ + cv1³) and χ = ν̃/ν; S̃ = Ω + S̄, Ω the vorticity's magnitude,
-# S̄ = ν̃ fv2/(κ² d²), fv2 = 1 - χ/(1 + χ fv1) and d the distance to the nearest wall;
-# fw = g ((1 + cw3⁶)/(g⁶ + cw3⁶))^(1/6), g = r + cw2 (r⁶ - r), r = min(ν̃/(S̃ κ² d²), 10); and
-# ft2 = ct3 exp(-ct4 χ²). Where S̄ < -c2 Ω, S̃ = Ω + Ω (c2² Ω + c3 S̄)/((c3 - 2c2) Ω - S̄) instead
-# (TMR's note 1(c), after Allmaras, Johnson & Spalart 2012, with c2 = 0.7 and c3 = 0.9), which keeps
-# S̃ positive where Ω is; where S̃ vanishes, r = 10. Away from every wall (d = ∞) S̄ and the
-# destruction vanish. The constants are cb1 = 0.1355, σ = 2/3, cb2 = 0.622, κ = 0.41,
-# cw1 = cb1/κ² + (1 + cb2)/σ, cw2 = 0.3, cw3 = 2, cv1 = 7.1, ct3 = 1.2 and ct4 = 0.5; ct3 = 0 is
-# TMR's SA-noft2. ν̃ grows linearly from zero on a no-slip wall, on grids whose cells next to it have
-# their centres at y⁺ of about 1 or less.
-#
-# ν̃ takes, on each side, the condition of bcs, by default the flow's: periodic where the flow is,
-# zero on a no-slip wall, and no flux through a free-slip wall or an outflow. An inflow needs its
-# value there, which TMR puts at 3ν to 5ν in a free stream: give bcs = (ν̃ = sides,), sides a
-# NamedTuple of Dirichlet, Neumann or Periodic for south, east, north and west (scalars.jl). initial
-# gives ν̃ at t = 0, (ν̃ = f,) with f(x, y) or a number, by default the k-ε models' ν_t, uniform at
-# k₀ = 1.5 (0.05 U)² and a length of 7% of the domain's smaller side ℓ: ν̃₀ = Cμ^(1/4) √k₀ 0.07 ℓ.
-# sources adds (ν̃ = f,) with f(x, y, t) to its equation, and exact gives its exact solution, for
-# manufactured solutions. scheme convects it, van Leer's limiter by default.
+"""
+    SpalartAllmaras(; cb1 = 0.1355, σ = 2 / 3, cb2 = 0.622, κ = 0.41, cw2 = 0.3, cw3 = 2.0,
+                    cv1 = 7.1, ct3 = 1.2, ct4 = 0.5, scheme = VanLeer(), bcs = nothing,
+                    initial = nothing, sources = nothing, exact = nothing)
+
+Spalart and Allmaras's (1992) one-equation model as NASA's Turbulence Modeling Resource (TMR) gives
+it (SA): a working viscosity ν̃, equal to `ν_t` away from walls, is carried by the mean flow and
+diffused, and the state holds it as (ν̃ = ...,):
+
+```
+∂ν̃/∂t + ∇·(u ν̃) = cb1 (1 - ft2) S̃ ν̃ - (cw1 fw - (cb1/κ²) ft2) (ν̃/d)²
+                    + (1/σ) [∇·((ν + ν̃) ∇ν̃) + cb2 |∇ν̃|²],
+```
+
+with `ν_t` = ν̃ fv1, fv1 = χ³/(χ³ + cv1³) and χ = ν̃/ν; S̃ = Ω + S̄, Ω the vorticity's magnitude,
+S̄ = ν̃ fv2/(κ² d²), fv2 = 1 - χ/(1 + χ fv1) and d the distance to the nearest wall; fw = g
+((1 + cw3⁶)/(g⁶ + cw3⁶))^(1/6), g = r + cw2 (r⁶ - r), r = min(ν̃/(S̃ κ² d²), 10); and ft2 = ct3
+exp(-ct4 χ²). Where S̄ < -c2 Ω, S̃ = Ω + Ω (c2² Ω + c3 S̄)/((c3 - 2c2) Ω - S̄) instead
+(TMR's note 1(c), after Allmaras, Johnson & Spalart 2012, with c2 = 0.7 and c3 = 0.9), which keeps
+S̃ positive where Ω is; where S̃ vanishes, r = 10. Away from every wall (d = ∞) S̄ and the
+destruction vanish. The constants are cb1 = 0.1355, σ = 2/3, cb2 = 0.622, κ = 0.41,
+cw1 = cb1/κ² + (1 + cb2)/σ, cw2 = 0.3, cw3 = 2, cv1 = 7.1, ct3 = 1.2 and ct4 = 0.5; ct3 = 0 is TMR's
+SA-noft2. ν̃ grows linearly from zero on a no-slip wall, on grids whose cells next to it have their
+centres at y⁺ of about 1 or less.
+
+ν̃ takes, on each side, the condition of `bcs`, by default the flow's: periodic where the flow is,
+zero on a no-slip wall, and no flux through a free-slip wall or an outflow. An inflow needs its
+value there, which TMR puts at 3ν to 5ν in a free stream: give `bcs = (ν̃ = sides,)`, sides a
+NamedTuple of `Dirichlet`, `Neumann` or `Periodic` for south, east, north and west. `initial` gives
+ν̃ at t = 0, (ν̃ = f,) with f(x, y) or a number, by default the k-ε models' `ν_t`, uniform at
+k₀ = 1.5 (0.05 U)² and a length of 7% of the domain's smaller side ℓ: ν̃₀ = Cμ^(1/4) √k₀ 0.07 ℓ.
+`sources` adds (ν̃ = f,) with f(x, y, t) to its equation, and `exact` gives its exact solution, for
+manufactured solutions. `scheme` convects it, van Leer's limiter by default.
+"""
 struct SpalartAllmaras{S, B, I, Q, X} <: TurbulenceModel
     cb1::Float64
     σ::Float64

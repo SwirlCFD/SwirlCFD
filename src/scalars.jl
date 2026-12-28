@@ -7,16 +7,34 @@
 # value, and of (s, t) on a side, s being the coordinate along it, as for the velocity's conditions.
 # A scalar is passive unless it has a buoyancy, through which it pushes the flow.
 
+"""
+    ScalarCondition
+
+What a transported scalar satisfies on one side of the domain: `Dirichlet` or `Neumann`, or
+`Periodic()` where the flow is periodic, and only there.
+"""
 abstract type ScalarCondition end
 
-# The scalar's value on the side, value(s, t).
+"""
+    Dirichlet(c)
+    Dirichlet((s, t) -> c)
+
+The scalar's value on the side, a constant or a function of the coordinate `s` along it and the
+time.
+"""
 struct Dirichlet{F} <: ScalarCondition
     value::F
 end
 Dirichlet(c::Real) = Dirichlet(let c_ = Float64(c); (s, t) -> c_; end)
 
-# The scalar's derivative along the outward normal, ∂c/∂n = derivative(s, t): zero (an insulated
-# wall, or an outflow the scalar leaves unchanged) unless given.
+"""
+    Neumann()
+    Neumann(q)
+    Neumann((s, t) -> q)
+
+The scalar's derivative along the outward normal: zero (an insulated wall, or an outflow the scalar
+leaves unchanged), a constant or a function of the coordinate `s` along the side and the time.
+"""
 struct Neumann{F} <: ScalarCondition
     derivative::F
 end
@@ -32,11 +50,15 @@ scalar_end(::Dirichlet) = :dirichlet
 scalar_end(::Neumann) = :neumann
 scalar_end(::Periodic) = :periodic
 
-# The Boussinesq approximation: the density varies with the scalar c only in the weight, which adds
-# the body force f = -β (c - c₀) g to the momentum equation (per unit of the reference density; its
-# constant part is a gradient, which the pressure takes up). β is the expansion coefficient, the
-# density falling by β per unit of c; g the gravity vector; c₀ the reference value, where the force
-# vanishes. With the defaults, f = c ĵ: a scalar of 1 rises with an acceleration of 1.
+"""
+    Buoyancy(; expansion = 1.0, gravity = (0.0, -1.0), reference = 0.0)
+
+The Boussinesq approximation: the density varies with the scalar c only in the weight, which adds
+the body force f = -β (c - c₀) g to the momentum equation (per unit of the reference density; its
+constant part is a gradient, which the pressure takes up). β is the expansion coefficient, the
+density falling by β per unit of c; g the gravity vector; c₀ the reference value, where the force
+vanishes. With the defaults, f = c ĵ: a scalar of 1 rises with an acceleration of 1.
+"""
 struct Buoyancy
     expansion::Float64                  # β
     gravity::NTuple{2, Float64}         # g
@@ -52,9 +74,13 @@ end
 # The force per unit of c - c₀, -β g.
 buoyancy_vector(b::Buoyancy) = (-b.expansion * b.gravity[1], -b.expansion * b.gravity[2])
 
-# Two fluids of different densities or viscosities, told apart by a phase field (phase_field.jl):
-# the fluid where φ = 1 has the density ρ₁ and the dynamic viscosity μ₁, the one where φ = -1 has
-# ρ₂ and μ₂, both relative to the reference density as the problem's viscosity is (density.jl).
+"""
+    TwoFluids(; densities, viscosities)
+
+Two fluids of different densities or viscosities, told apart by a phase field: the fluid where φ = 1
+has the density ρ₁ and the dynamic viscosity μ₁, the one where φ = -1 has ρ₂ and μ₂, both relative
+to the reference density as the problem's viscosity is.
+"""
 struct TwoFluids
     densities::NTuple{2, Float64}       # (ρ₁, ρ₂)
     viscosities::NTuple{2, Float64}     # (μ₁, μ₂)
@@ -67,11 +93,15 @@ function TwoFluids(; densities, viscosities)
     return TwoFluids(Float64.(Tuple(densities)), Float64.(Tuple(viscosities)))
 end
 
-# A phase field's Cahn–Hilliard dynamics (phase_field.jl): the scalar φ tells two immiscible fluids
-# apart, 1 in one and -1 in the other, and the equation keeps the interface between them sharp,
-# ε wide, while φ diffuses with the mobility M down the gradient of its chemical potential, through
-# which the surface tension σ pushes the flow. The fluids have the problem's density 1 and
-# viscosity, or with `fluids`, a TwoFluids, densities and viscosities of their own.
+"""
+    CahnHilliard(; mobility, width, tension, fluids = nothing)
+
+A phase field's Cahn–Hilliard dynamics: the scalar φ tells two immiscible fluids apart, 1 in one and
+-1 in the other, and the equation keeps the interface between them sharp, ε wide, while φ diffuses
+with the mobility M down the gradient of its chemical potential, through which the surface tension σ
+pushes the flow. The fluids have the problem's density 1 and viscosity, or with `fluids`, a
+`TwoFluids`, densities and viscosities of their own.
+"""
 struct CahnHilliard{F<:Union{Nothing, TwoFluids}}
     mobility::Float64                   # M
     width::Float64                      # ε
@@ -88,10 +118,20 @@ end
 # free energy per unit length is σ (phase_field.jl).
 mixing_energy(ch::CahnHilliard) = 3 * ch.tension * ch.width / (2 * sqrt(2))
 
-# How the flow carries a volume fraction: with a sharp interface, reconstructed in each cell that it
-# crosses (PLIC, volume_of_fluid.jl), or as a conservative level set, the fraction smoothed across
-# the interface over a width of `width` cells (LevelSet, level_set.jl).
+"""
+    PLIC()
+
+Carry a volume fraction with a sharp interface, a line reconstructed in each cell that it crosses
+(piecewise-linear interface calculation).
+"""
 struct PLIC end
+
+"""
+    LevelSet(; width = 1.0)
+
+Carry a volume fraction as a conservative level set, smoothed across the interface into a hyperbolic
+tangent `width` cells wide.
+"""
 struct LevelSet
     width::Float64                      # ε, in cells
 end
@@ -100,11 +140,16 @@ function LevelSet(; width::Real = 1.0)
     return LevelSet(Float64(width))
 end
 
-# A volume fraction's dynamics (volume_of_fluid.jl): the scalar c, the fraction of each cell that
-# fluid 1 fills, tells two immiscible fluids apart, and the flow carries it as `method` says,
-# through which the surface tension σ pushes the flow. The fluids have the problem's density 1 and
-# viscosity, or with `fluids`, a TwoFluids whose first fluid is fluid 1, their own; with smoothing,
-# the default with PLIC, their density follows c smoothed over the cells around each cell.
+"""
+    VolumeTracking(; tension = 0.0, fluids = nothing, method = PLIC(), smoothing = method isa PLIC)
+
+The dynamics of a volume fraction, for `Scalar`'s `volume_tracking`; `VolumeOfFluid` and
+`ConservativeLevelSet` build such scalars. The flow carries the fraction as `method` says, `PLIC()`
+or a `LevelSet`, and feels the surface tension `tension` at the interface. The fluids have the
+problem's density 1 and viscosity, or with `fluids`, a `TwoFluids` whose first fluid is fluid 1,
+their own; with `smoothing`, their density follows the fraction smoothed over the cells around each
+cell.
+"""
 struct VolumeTracking{F<:Union{Nothing, TwoFluids}, M<:Union{PLIC, LevelSet}}
     tension::Float64                    # σ
     fluids::F                           # TwoFluids, or nothing
@@ -123,6 +168,28 @@ end
 # turbulent_prandtl, 0.9 by default, the usual value for heat in air. A phase field obeys the
 # Cahn–Hilliard equation, its diffusivity, zero as a rule, adding to it; a volume fraction, which
 # does not diffuse, is carried by a scheme of its own.
+"""
+    Scalar(; diffusivity, bcs, source = nothing, initial = nothing, exact = nothing,
+           buoyancy = nothing, turbulent_prandtl = 0.9, cahn_hilliard = nothing,
+           volume_tracking = nothing)
+
+A quantity c carried by the flow and diffused, such as a temperature or a concentration:
+
+```
+∂c/∂t + ∇·(u c) = κ ∇²c + s.
+```
+
+- `diffusivity` is κ;
+- `bcs` gives a `Dirichlet`, `Neumann` or `Periodic` condition for each side,
+  `(; south, east, north, west)`;
+- `source(x, y, t)` is s, `initial(x, y)` the value at t = 0, both zero by default, and
+  `exact(x, y, t)` an exact solution, if there is one;
+- `buoyancy`, a `Buoyancy`, makes the scalar push the flow;
+- `turbulent_prandtl` is `σ_t` in the diffusivity κ + `ν_t/σ_t` that the scalar has in a turbulent
+  flow;
+- `cahn_hilliard` and `volume_tracking` make it a phase field or a volume fraction, which
+  `PhaseField`, `VolumeOfFluid` and `ConservativeLevelSet` build.
+"""
 struct Scalar{B<:NamedTuple, S, I, E, G<:Union{Nothing, Buoyancy}, H<:Union{Nothing, CahnHilliard},
               V<:Union{Nothing, VolumeTracking}}
     diffusivity::Float64        # κ
@@ -150,6 +217,12 @@ function Scalar(; diffusivity::Real, bcs::NamedTuple, source = nothing, initial 
                   volume_tracking)
 end
 
+"""
+    IncompressibleCFD.scalars(pb)
+
+The transported scalars of the problem, a `NamedTuple` of `Scalar`s whose names name the state's
+fields. None by default; `WithScalars` adds some to any problem.
+"""
 scalars(::Problem) = (;)
 has_scalars(pb) = !isempty(scalars(pb))
 diffusivities(pb) = map(s -> s.diffusivity, scalars(pb))
@@ -212,8 +285,12 @@ function validate_scalars(pb)
     return sc
 end
 
-# The problem pb with the scalars sc (a NamedTuple of Scalar) added, carried by its flow, and
-# pushing it if they have a buoyancy.
+"""
+    WithScalars(pb, scalars)
+
+The problem `pb` with a `NamedTuple` of `Scalar`s added, carried by its flow, and pushing it if they
+have a buoyancy.
+"""
 struct WithScalars{P<:Problem, S<:NamedTuple} <: Problem
     pb::P
     scalars::S
@@ -299,6 +376,14 @@ function (f::ManufacturedSource)(x, y, t)
     return ct + u * cx + v * cy - f.κ * lap
 end
 
+"""
+    manufactured_scalar(pb; diffusivity = 0.1, sides = nothing, a = 0.5, b = 0.3,
+                        transient = false, buoyancy = nothing)
+
+A `Scalar` with an exact solution, carried by the exact velocity of `pb`. `sides` gives
+`:dirichlet`, `:neumann` or `:periodic` for each of `south`, `east`, `north` and `west`, by default
+Dirichlet where the flow is not periodic; `a` and `b` are the amplitudes of its two waves.
+"""
 function manufactured_scalar(pb::Problem; diffusivity::Real = 0.1, sides = nothing, a::Real = 0.5, b::Real = 0.3,
                              transient::Bool = false, buoyancy::Union{Nothing, Buoyancy} = nothing)
     check_exact(pb)
@@ -329,6 +414,15 @@ struct BuoyantManufactured{P<:Problem, S<:NamedTuple} <: Problem
     pb::P
     scalars::S
 end
+
+"""
+    manufactured_buoyancy(pb; buoyancy = Buoyancy(expansion = 2.0, gravity = (0.6, -0.8),
+                                                  reference = 0.3), kw...)
+
+A manufactured solution of the flow coupled with a scalar: `pb`, which has an exact solution,
+carrying the scalar `c` of `manufactured_scalar(pb; kw...)`, which pushes the flow with `buoyancy`,
+and with the body force that keeps both exact.
+"""
 function manufactured_buoyancy(pb::Problem; buoyancy::Buoyancy = Buoyancy(expansion = 2.0, gravity = (0.6, -0.8), reference = 0.3),
                                kw...)
     return BuoyantManufactured(pb, (; c = manufactured_scalar(pb; kw..., buoyancy)))

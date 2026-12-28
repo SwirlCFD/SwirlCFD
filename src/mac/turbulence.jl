@@ -891,9 +891,14 @@ function eddy_viscosity(m::LowReKEpsilon, st::Fields, pb::Problem)
     return [eddy_viscosity(m, st.T.k[i, j], st.T.ε[i, j], ν, cell_yplus(m, ex, i, j)) for i in 2:g.Nx+1, j in 2:g.Ny+1]
 end
 
-# The shear stress the fluid exerts on a no-slip wall along it, at the wall's nodes between its
-# cells (Nx - 1 or Ny - 1 of them, the two at its ends left out): ν_w (u_p - u_wall)/y_p with wall
-# functions, the viscous one without, in the direction of the flow next to the wall.
+"""
+    wall_shear_stress(state, pb, side)
+    wall_shear_stress(state, pb, n, side)
+
+The shear stress of the fluid on a no-slip wall along it, per unit density, on MAC2: on a `side` of
+the domain, or of the `n`-th solid block of `solids(pb)`. It is given at the grid lines that end on
+the wall, those at its two ends left out, and with a model's wall functions it is theirs.
+"""
 function wall_shear_stress(st::Fields, pb::Problem, side::Symbol)
     m, ν, g = viscosity_model(pb), viscosity(pb), st.grid
     U, V = st.U, st.V

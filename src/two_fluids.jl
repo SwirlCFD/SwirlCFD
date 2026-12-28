@@ -88,15 +88,19 @@ two_fluids(pb) = density_model(pb) isa Union{PhaseDensity, FractionDensity}
 kinematic_bounds(ρ::PhaseDensity, μ::PhaseViscosity) = extrema(μ.viscosities ./ ρ.densities)
 kinematic_bounds(ρ::FractionDensity, μ::FractionViscosity) = extrema(μ.viscosities ./ ρ.densities)
 
-# The rising bubble of Hysing et al. (2009), as the FEATFLOW benchmark sets it: in the box
-# [0, 1] × [0, 2], no-slip at the bottom and the top and free-slip at the sides, a circular bubble of
-# radius 0.25 centred at (0.5, 0.5) rises under the gravity g = 0.98 through a heavier fluid, both at
-# rest at first. Case 1: densities 1000 and 100, viscosities 10 and 1, surface tension 24.5; case 2:
-# 1000 and 1, 10 and 0.1, 1.96. The fluid around is φ = 1, the bubble φ = -1, the profile across
-# the interface a flat one's, ε wide; the problem's viscosity is the outer fluid's μ/ρ. With
-# vof = true the fluids are told apart by the volume fraction c of the fluid around instead
-# (volume_of_fluid.jl), and with level_set = true by its conservative level set ψ (level_set.jl);
-# width and mobility then play no part.
+"""
+    RisingBubble(; case = 1, width = 0.01, mobility = 1e-6, gravity = 0.98, vof = false,
+                 level_set = false)
+
+The rising bubble of Hysing et al. (2009), as the FEATFLOW benchmark sets it: in the box
+[0, 1] × [0, 2], no-slip at the bottom and the top and free-slip at the sides, a circular bubble of
+radius 0.25 centred at (0.5, 0.5) rises under the gravity g = 0.98 through a heavier fluid, both at
+rest at first. Case 1: densities 1000 and 100, viscosities 10 and 1, surface tension 24.5; case 2:
+1000 and 1, 10 and 0.1, 1.96. The fluid around is φ = 1, the bubble φ = -1, the profile across the
+interface a flat one's, ε wide; the problem's viscosity is the outer fluid's μ/ρ. With `vof = true`
+the fluids are told apart by the volume fraction c of the fluid around instead, and with
+`level_set = true` by its conservative level set ψ; width and mobility then play no part.
+"""
 struct RisingBubble{S<:NamedTuple} <: Problem
     g::Float64
     ν::Float64
@@ -140,6 +144,16 @@ struct HeavyAbove
     wave::WaveShape
 end
 (f::HeavyAbove)(x, y) = -f.wave(x, y)
+
+"""
+    RayleighTaylor(; atwood = 0.5, reynolds = 3000, amplitude = 0.1, tension = 1e-3, width = 0.01,
+                   mobility = 1e-4)
+
+A single-mode Rayleigh–Taylor instability: in the box [0, 1] × [0, 4], periodic across x and no-slip
+at the bottom and the top, a heavier fluid (φ = 1) lies over a lighter one, both at rest at first,
+the interface at y = 2 + a₀ cos(2πx), a₀ the `amplitude`, and the gravity 1. The Atwood number
+A = (ρ₁ - ρ₂)/(ρ₁ + ρ₂) sets the densities 1 ± A, and both fluids have the kinematic viscosity 1/Re.
+"""
 struct RayleighTaylor{S<:NamedTuple} <: Problem
     ν::Float64
     scalars::S

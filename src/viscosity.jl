@@ -10,8 +10,23 @@
 # is γ̇ = √(2 S:S), which in a simple shear u = (γ̇ y, 0) is γ̇ itself. viscosity_bounds(model) =
 # (νmin, νmax) bounds the viscosity it gives, for the default time step of the explicit time
 # schemes; (0, Inf) when they are not known, and then those schemes need dt.
+"""
+    ViscosityModel
+
+How the viscosity of the fluid varies: `PrescribedViscosity`, `PowerLaw`, `Bingham`, `Carreau`, a
+`TurbulenceModel`, an `LESModel`, or a model of your own, called as `model(x, y, t, γ̇)`,
+γ̇ = √(2 S:S) being the strain rate. The viscous term is then ∇·[2ν S(u)], S = (∇u + ∇uᵀ)/2. For the
+default step of `Euler`, `AB2` and `RK3`, extend `IncompressibleCFD.viscosity_bounds(model)` to give
+`(νmin, νmax)`.
+"""
 abstract type ViscosityModel end
 
+"""
+    IncompressibleCFD.viscosity_model(pb)
+
+The `ViscosityModel` of the fluid, or `nothing` for the constant viscosity `viscosity(pb)`, the
+default. `WithViscosity` gives any problem one.
+"""
 viscosity_model(pb::Problem) = phase_viscosity(scalars(pb))  # nothing, but with TwoFluids (two_fluids.jl)
 # `nothing` or not follows from the problem's type, so this folds to a constant.
 has_variable_viscosity(pb) = viscosity_model(pb) !== nothing
@@ -35,7 +50,11 @@ function validate_viscosity(pb)
     return m
 end
 
-# ν = f(x, y, t), prescribed: a function of position and time, not of the flow.
+"""
+    PrescribedViscosity(f; bounds = (0.0, Inf))
+
+The viscosity `f(x, y, t)`, a function of position and time, not of the flow, within `bounds`.
+"""
 struct PrescribedViscosity{F} <: ViscosityModel
     f::F
     bounds::NTuple{2, Float64}
@@ -44,10 +63,14 @@ PrescribedViscosity(f; bounds = (0.0, Inf)) = PrescribedViscosity(f, check_bound
 (m::PrescribedViscosity)(x, y, t, γ̇) = m.f(x, y, t)
 viscosity_bounds(m::PrescribedViscosity) = m.bounds
 
-# Power law (Ostwald–de Waele): ν = K γ̇^(n-1), K the consistency and n the index, shear-thinning
-# for n < 1 and shear-thickening for n > 1, clamped to bounds = (νmin, νmax). A shear-thinning
-# fluid's viscosity grows without bound as γ̇ → 0, at rest and at the centre of a vortex, so its
-# νmax must be finite.
+"""
+    PowerLaw(; consistency, index, bounds = (0.0, Inf))
+
+Power law (Ostwald–de Waele): ν = K γ̇^(n-1), K the consistency and n the index, shear-thinning for
+n < 1 and shear-thickening for n > 1, clamped to bounds = (νmin, νmax). A shear-thinning fluid's
+viscosity grows without bound as γ̇ → 0, at rest and at the centre of a vortex, so its νmax must be
+finite.
+"""
 struct PowerLaw <: ViscosityModel
     consistency::Float64
     index::Float64
@@ -65,11 +88,15 @@ end
 (m::PowerLaw)(x, y, t, γ̇) = clamp(m.consistency * γ̇^(m.index - 1), m.bounds[1], m.bounds[2])
 viscosity_bounds(m::PowerLaw) = m.bounds
 
-# Bingham plastic with the regularization of Papanastasiou (1987): ν = νp + τy (1 - e^{-mγ̇}) / γ̇,
-# νp being the plastic viscosity, τy the yield stress (per unit density, as ν is) and m the
-# regularization parameter. Where γ̇ ≫ 1/m the stress magnitude νγ̇ is τy + νp γ̇, Bingham's law;
-# where the fluid barely moves the viscosity rises to νp + m τy, which stands in for the unyielded
-# solid.
+"""
+    Bingham(; viscosity, yield_stress, regularization)
+
+Bingham plastic with the regularization of Papanastasiou (1987): ν = νp + τy (1 - e^{-mγ̇}) / γ̇, νp
+being the plastic viscosity, τy the yield stress (per unit density, as ν is) and m the
+regularization parameter. Where γ̇ ≫ 1/m the stress magnitude νγ̇ is τy + νp γ̇, Bingham's law;
+where the fluid barely moves the viscosity rises to νp + m τy, which stands in for the unyielded
+solid.
+"""
 struct Bingham <: ViscosityModel
     viscosity::Float64
     yield_stress::Float64
@@ -88,9 +115,13 @@ function (b::Bingham)(x, y, t, γ̇)
 end
 viscosity_bounds(b::Bingham) = (b.viscosity, b.viscosity + b.yield_stress * b.regularization)
 
-# Carreau: ν = ν∞ + (ν0 - ν∞) (1 + (λγ̇)²)^((n-1)/2), from the zero-shear viscosity ν0 to the
-# infinite-shear one ν∞ for n < 1, λ being the relaxation time. A smooth function of γ̇², and so
-# of the velocity gradient, which makes it the model for manufactured solutions.
+"""
+    Carreau(; zero_shear, infinite_shear = 0.0, time, index)
+
+Carreau: ν = ν∞ + (ν0 - ν∞) (1 + (λγ̇)²)^((n-1)/2), from the zero-shear viscosity ν0 to the
+infinite-shear one ν∞ for n < 1, λ being the relaxation time. A smooth function of γ̇², and so of
+the velocity gradient, which makes it the model for manufactured solutions.
+"""
 struct Carreau <: ViscosityModel
     zero_shear::Float64
     infinite_shear::Float64
@@ -107,7 +138,12 @@ end
 (c::Carreau)(x, y, t, γ̇) = c.infinite_shear + (c.zero_shear - c.infinite_shear) * (1 + (c.time * γ̇)^2)^((c.index - 1) / 2)
 viscosity_bounds(c::Carreau) = (c.infinite_shear, c.zero_shear)
 
-# The problem pb in a fluid whose viscosity follows `model`.
+"""
+    WithViscosity(pb, model)
+
+The problem `pb` in a fluid whose viscosity follows `model`, a `ViscosityModel`: a non-Newtonian
+fluid, or a turbulent flow with a `TurbulenceModel` or an `LESModel`.
+"""
 struct WithViscosity{P<:Problem, M<:ViscosityModel} <: Problem
     pb::P
     model::M
@@ -170,6 +206,13 @@ struct ManufacturedViscosity
 end
 (f::ManufacturedViscosity)(x, y, t) = f.ν * (1 + f.a * sin(2π * x / f.Lx + 0.3) * cos(2π * y / f.Ly + 0.7))
 
+"""
+    manufactured_viscosity(pb; viscosity = nothing, a = 0.5)
+
+A manufactured solution with a variable viscosity: `pb`, which has an exact solution, in a fluid
+whose viscosity follows the model `viscosity`, with the body force that keeps the exact solution
+one. By default the viscosity is a wave of relative amplitude `a`.
+"""
 function manufactured_viscosity(pb::Problem; viscosity::Union{Nothing, ViscosityModel} = nothing, a::Real = 0.5)
     check_exact(pb)
     has_variable_density(pb) &&

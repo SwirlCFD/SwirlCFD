@@ -7,6 +7,14 @@
 # viscosity. The model's fields diffuse with ν + ν_t/σ, and transported scalars with their own
 # diffusivity alone. A turbulence model's viscosity is not bounded in advance, so Euler, AB2 and RK3
 # need dt; RK3CN's default step does not depend on the viscosity.
+"""
+    TurbulenceModel <: ViscosityModel
+
+A closure of the Reynolds-averaged equations by an eddy viscosity `ν_t`, computed from fields that
+the flow carries: `KEpsilon`, `LaunderSharmaKEpsilon`, `ChienKEpsilon`, `KOmega`, `KOmegaSST` or
+`SpalartAllmaras`. `WithViscosity(pb, model)` gives any problem one, on `MAC2` in 2D. `Euler`, `AB2`
+and `RK3` need `dt` with it; `RK3CN` does not.
+"""
 abstract type TurbulenceModel <: ViscosityModel end
 
 has_turbulence(pb) = viscosity_model(pb) isa TurbulenceModel
@@ -26,26 +34,36 @@ abstract type AbstractKEpsilon <: TurbulenceModel end
 # name them.
 field_names(::AbstractKEpsilon) = (:k, :ε)
 
-# The standard k-ε model (Launder & Spalding 1974):
-#   ∂k/∂t + ∇·(u k) = ∇·[(ν + ν_t/σk) ∇k] + P - ε,
-#   ∂ε/∂t + ∇·(u ε) = ∇·[(ν + ν_t/σε) ∇ε] + (ε/k)(C1 P - C2 ε),
-# with ν_t = Cμ k²/ε and P = ν_t γ̇², γ̇² = 2 S:S. With wall_functions, the cells next to a no-slip wall
-# lie in the log layer, u⁺ = ln(E y⁺)/κ: the wall's shear stress is that of the log law at the
-# friction velocity u* = Cμ^(1/4) √k, k at the wall's distance y_p from the centres of the cells next
-# to it; there P is the log law's, τ_w u*/(κ y_p), and ε = u*³/(κ y_p); k has no flux through the
-# wall. Where y* = u* y_p/ν falls below y_lam, the crossing of the log law with the viscous sublayer's
-# u⁺ = y⁺ (11.53 with the defaults), the shear stress is the viscous one.
-#
-# Each field takes, on each side, the condition of bcs, by default the flow's: periodic where the
-# flow is, no flux through a no-slip wall (with wall functions), a free-slip wall or an outflow. An
-# inflow needs the fields' values there, and a wall without wall functions (as for a manufactured
-# solution) needs a condition of its own: give bcs = (k = sides, ε = sides), each a NamedTuple of
-# Dirichlet, Neumann or Periodic for south, east, north and west (scalars.jl). initial gives the
-# fields at t = 0, (k = f, ε = g) with f(x, y) and g(x, y) or numbers, by default uniform at a
-# turbulence intensity of 5% of the velocity scale U and a length of 7% of the domain's smaller
-# side ℓ, k₀ = 1.5 (0.05 U)² and ε₀ = Cμ^(3/4) k₀^(3/2)/(0.07 ℓ). sources adds (k = f, ε = g) with
-# f(x, y, t) to their equations, and exact gives their exact solutions, for manufactured solutions.
-# scheme convects both fields, van Leer's limiter by default, which keeps them positive.
+"""
+    KEpsilon(; Cμ = 0.09, C1 = 1.44, C2 = 1.92, σk = 1.0, σε = 1.3, κ = 0.41, E = 9.8,
+             wall_functions = true, scheme = VanLeer(), bcs = nothing, initial = nothing,
+             sources = nothing, exact = nothing)
+
+The standard k-ε model (Launder & Spalding 1974):
+
+```
+∂k/∂t + ∇·(u k) = ∇·[(ν + ν_t/σk) ∇k] + P - ε,
+∂ε/∂t + ∇·(u ε) = ∇·[(ν + ν_t/σε) ∇ε] + (ε/k)(C1 P - C2 ε),
+```
+
+with `ν_t` = Cμ k²/ε and P = `ν_t` γ̇², γ̇² = 2 S:S. With `wall_functions`, the cells next to a
+no-slip wall lie in the log layer, u⁺ = ln(E y⁺)/κ: the wall's shear stress is that of the log law
+at the friction velocity `u* = Cμ^(1/4) √k`, k at the wall's distance `y_p` from the centres of the
+cells next to it; there P is the log law's, `τ_w u*/(κ y_p)`, and `ε = u*³/(κ y_p)`; k has no flux
+through the wall. Where `y* = u* y_p/ν` falls below `y_lam`, the crossing of the log law with the
+viscous sublayer's u⁺ = y⁺ (11.53 with the defaults), the shear stress is the viscous one.
+
+Each field takes, on each side, the condition of `bcs`, by default the flow's: periodic where the
+flow is, no flux through a no-slip wall (with wall functions), a free-slip wall or an outflow. An
+inflow needs the fields' values there, and a wall without wall functions (as for a manufactured
+solution) needs a condition of its own: give `bcs = (k = sides, ε = sides)`, each a NamedTuple of
+`Dirichlet`, `Neumann` or `Periodic` for south, east, north and west. `initial` gives the fields at
+t = 0, (k = f, ε = g) with f(x, y) and g(x, y) or numbers, by default uniform at a turbulence
+intensity of 5% of the velocity scale U and a length of 7% of the domain's smaller side ℓ, k₀ = 1.5
+(0.05 U)² and ε₀ = Cμ^(3/4) k₀^(3/2)/(0.07 ℓ). `sources` adds (k = f, ε = g) with f(x, y, t) to
+their equations, and `exact` gives their exact solutions, for manufactured solutions. `scheme`
+convects both fields, van Leer's limiter by default, which keeps them positive.
+"""
 struct KEpsilon{S, B, I, Q, X} <: AbstractKEpsilon
     Cμ::Float64
     C1::Float64
@@ -142,7 +160,26 @@ struct LowReKEpsilon{F<:LowReDamping, S, B, I, Q, X} <: AbstractKEpsilon
     sources::Q                  # nothing, or (k = f(x, y, t), ε = g(x, y, t))
     exact::X                    # nothing, or (k = f(x, y, t), ε = g(x, y, t))
 end
+
+"""
+    LaunderSharmaKEpsilon(; Cμ = 0.09, C1 = 1.44, C2 = 1.92, σk = 1.0, σε = 1.3,
+                          scheme = VanLeer(), bcs = nothing, initial = nothing,
+                          sources = nothing, exact = nothing)
+
+Launder & Sharma's (1974) low-Reynolds-number k-ε model, which resolves the viscous sublayer on
+grids whose cells next to a wall have their centres at y⁺ of about 1 or less. Its field `ε` is ε̃,
+the dissipation less its value at the wall; the other keywords are as for `KEpsilon`.
+"""
 const LaunderSharmaKEpsilon = LowReKEpsilon{LaunderSharma}
+
+"""
+    ChienKEpsilon(; Cμ = 0.09, C1 = 1.35, C2 = 1.8, σk = 1.0, σε = 1.3, scheme = VanLeer(),
+                  bcs = nothing, initial = nothing, sources = nothing, exact = nothing)
+
+Chien's (1982) low-Reynolds-number k-ε model, damped by the distance to the nearest wall in wall
+units. It resolves the viscous sublayer as `LaunderSharmaKEpsilon` does, and takes the same
+keywords.
+"""
 const ChienKEpsilon = LowReKEpsilon{Chien}
 
 function LowReKEpsilon(damping::LowReDamping; Cμ::Real, C1::Real, C2::Real, σk::Real, σε::Real, scheme = VanLeer(),
@@ -235,12 +272,17 @@ function initial_turbulence(m::AbstractKEpsilon, pb)
     return (as_function(m.initial.k), as_function(m.initial.ε))
 end
 
-# Fully developed flow between two parallel walls, the channel: walls at y = 0 and y = 2 (half
-# height δ = 1), periodic along x over a length L, driven by a pressure gradient as the body force
-# f = (1, 0), so that the wall's shear stress is u_τ² = 1 once the flow is steady: lengths are in δ,
-# velocities in the friction velocity u_τ, and the viscosity is ν = 1/Re_τ, Re_τ = u_τ δ/ν. The flow
-# starts from the 1/7 power law at the bulk velocity of the log law, and the velocity scale is that
-# bulk velocity, U_b = ln(Re_τ)/0.41 + 5.2 - 1/0.41. model is the turbulence model.
+"""
+    TurbulentChannel(; Re_τ = 1000.0, L = 1.0, model = KEpsilon())
+
+Fully developed flow between two parallel walls, the channel: walls at y = 0 and y = 2
+(half height δ = 1), periodic along x over a length L, driven by a pressure gradient as the body
+force f = (1, 0), so that the wall's shear stress is `u_τ²` = 1 once the flow is steady: lengths are
+in δ, velocities in the friction velocity `u_τ`, and the viscosity is ν = `1/Re_τ`, `Re_τ` = `u_τ`
+δ/ν. The flow starts from the 1/7 power law at the bulk velocity of the log law, and the velocity
+scale is that bulk velocity, `U_b` = ln(`Re_τ`)/0.41 + 5.2 - 1/0.41. `model` is the turbulence
+model.
+"""
 struct TurbulentChannel{M<:TurbulenceModel} <: Problem
     Re_τ::Float64
     L::Float64
@@ -265,25 +307,30 @@ forcing(::TurbulentChannel, x, y, t) = (1.0, 0.0)
 has_initial_velocity(::TurbulentChannel) = true
 initial_velocity(pb::TurbulentChannel, x, y) = (8 / 7 * channel_bulk(pb.Re_τ) * max(1 - abs(1 - y), 0.0)^(1 / 7), 0.0)
 
-# Driver & Seegmiller's (1985) backward-facing step as NASA's Turbulence Modeling Resource (TMR)
-# poses it, in lengths of the step's height H = 1: a channel 8 high over the step, 9 behind it, the
-# step at x = upstream and the outflow downstream behind it. The fluid enters the channel at x = 0,
-# 1 < y < 9, at the uniform velocity 1, with turbulence of intensity Tu and viscosity ratio
-# ν_t/ν = ratio: k = 1.5 Tu², and for the k-ε model ε = Cμ k²/(ratio ν), for the k-ω models
-# ω = k/(ratio ν), and for Spalart–Allmaras the ν̃ whose ν_t = ν̃ fv1 is ratio ν. The channel's walls
-# start there, so its boundary layers grow along the length upstream ahead of the step. The step is
-# the solid block [0, upstream] x [0, 1] (solids.jl). Re = H/ν on the inflow's velocity. The flow
-# starts at the inflow's velocity above the step's top, and at rest below it; the model's fields
-# start at the inflow's values. model is the k-ε model with wall functions (KEpsilon()), a k-ω model
-# with the wall treatment or Spalart–Allmaras, the last two on grids fine enough at the walls for
-# them: unless it has conditions and initial fields of its own, it takes the inflow's, and on the
-# other sides Neumann conditions, but zero for k and ν̃ on the floor and ceiling where they resolve
-# the sublayer.
-#
-# The experiment's Re_H = 36,000 is on U_ref, the channel's centreline velocity 4H ahead of the step,
-# where the boundary layer on its floor is Re_θ ≈ 5000. With the standard k-ε model and wall
-# functions the defaults give both: the boundary layers grown over 96H make U_ref about 5% faster
-# than the inflow, Re_H about 36,000, and Re_θ about 5000.
+"""
+    TurbulentBackwardStep(; Re = 34_300.0, upstream = 100.0, downstream = 50.0, Tu = 0.01,
+                          ratio = 10.0, model = KEpsilon())
+
+Driver & Seegmiller's (1985) backward-facing step as NASA's Turbulence Modeling Resource (TMR) poses
+it, in lengths of the step's height H = 1: a channel 8 high over the step, 9 behind it, the step
+at x = `upstream` and the outflow `downstream` behind it. The fluid enters the channel at x = 0,
+1 < y < 9, at the uniform velocity 1, with turbulence of intensity Tu and viscosity ratio
+`ν_t/ν` = ratio: k = 1.5 Tu², and for the k-ε model ε = Cμ k²/(ratio ν), for the k-ω models
+ω = k/(ratio ν), and for Spalart–Allmaras the ν̃ whose `ν_t` = ν̃ fv1 is ratio ν. The channel's
+walls start there, so its boundary layers grow along the length `upstream` ahead of the step. The
+step is the solid block [0, `upstream`] x [0, 1]. Re = H/ν on the inflow's velocity. The flow starts
+at the inflow's velocity above the step's top, and at rest below it; the model's fields start at the
+inflow's values. `model` is the k-ε model with wall functions (`KEpsilon()`), a k-ω model with the
+wall treatment or Spalart–Allmaras, the last two on grids fine enough at the walls for them: unless
+it has conditions and initial fields of its own, it takes the inflow's, and on the other sides
+`Neumann` conditions, but zero for k and ν̃ on the floor and ceiling where they resolve the
+sublayer.
+
+The experiment's `Re_H` = 36,000 is on `U_ref`, the channel's centreline velocity 4H ahead of the
+step, where the boundary layer on its floor is `Re_θ` ≈ 5000. With the standard k-ε model and wall
+functions the defaults give both: the boundary layers grown over 96H make `U_ref` about 5% faster
+than the inflow, `Re_H` about 36,000, and `Re_θ` about 5000.
+"""
 struct TurbulentBackwardStep{M<:TurbulenceModel} <: Problem
     Re::Float64
     upstream::Float64
@@ -551,6 +598,14 @@ with_fields(m::KEpsilon, bcs, initial, sources, exact) =
 with_fields(m::LowReKEpsilon, bcs, initial, sources, exact) =
     LowReKEpsilon(m.damping, m.Cμ, m.C1, m.C2, m.σk, m.σε, m.scheme, bcs, initial, sources, exact)
 
+"""
+    manufactured_turbulence(pb = nothing; model = KEpsilon(), kw...)
+
+A manufactured solution with a turbulence model: the exact velocity and pressure of `pb`, by default
+one that suits the model, and smooth positive fields of the model, with the body force and the
+sources that make them exact. The amplitudes of the fields are `k0` and `ε0`, `ω0` or `ν̃0`, by the
+model. With a `buoyancy` a scalar joins them, of the given `diffusivity` and `turbulent_prandtl`.
+"""
 manufactured_turbulence(pb::Union{Nothing, Problem} = nothing; model::TurbulenceModel = KEpsilon(), kw...) =
     manufactured_turbulence(pb, model; kw...)
 

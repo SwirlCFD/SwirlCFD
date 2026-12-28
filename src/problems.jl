@@ -5,23 +5,105 @@
 # (boundary_conditions.jl). A problem must define viscosity(pb), velocity_scale(pb) (for the
 # default time step) and, with the cavity's walls, lid_speed(pb, t); it may add a domain, boundary
 # conditions, a body force, an initial velocity and an exact solution.
+"""
+    IncompressibleCFD.domain(pb)
+
+The lengths `(Lx, Ly)` of the domain [0, Lx] × [0, Ly], or `(Lx, Ly, Lz)` in 3D. The unit square by
+default.
+"""
 domain(::Problem) = (1.0, 1.0)
+
+"""
+    IncompressibleCFD.viscosity(pb)
+
+The kinematic viscosity ν of the fluid, which every problem defines. With a viscosity model it is
+the reference viscosity, the one in the Reynolds number.
+"""
+function viscosity end
+
+"""
+    IncompressibleCFD.velocity_scale(pb)
+
+About the largest speed in the flow, which every problem defines: the default time steps are based on
+it.
+"""
+function velocity_scale end
+
+"""
+    IncompressibleCFD.lid_speed(pb, t)
+
+The speed of the wall y = Ly along itself at time `t`, for a problem with the default walls, those of
+a lid-driven cavity.
+"""
+function lid_speed end
+
+
+"""
+    IncompressibleCFD.has_forcing(pb)
+
+Whether the problem has a body force, `forcing(pb, x, y, t)`. `false` by default.
+"""
 has_forcing(::Problem) = false
+
+"""
+    IncompressibleCFD.forcing(pb, x, y, t)
+
+The body force `(fx, fy)` per unit mass at a point and time, taken only if `has_forcing(pb)`. In 3D
+`forcing(pb, x, y, z, t)` gives three components.
+"""
 forcing(::Problem, x, y, t) = (0.0, 0.0)
+
+"""
+    IncompressibleCFD.has_initial_velocity(pb)
+
+Whether the flow starts from `initial_velocity(pb, x, y)` rather than from rest. `false` by default.
+"""
 has_initial_velocity(::Problem) = false
+
+"""
+    IncompressibleCFD.initial_velocity(pb, x, y)
+
+The velocity `(u, v)` at `t = 0`, taken only if `has_initial_velocity(pb)`. It is projected once, so
+it need not be discretely divergence-free. In 3D `initial_velocity(pb, x, y, z)` gives `(u, v, w)`.
+"""
 initial_velocity(::Problem, x, y) = (0.0, 0.0)
+
+"""
+    IncompressibleCFD.has_exact_solution(pb)
+
+Whether the problem has an `exact_solution(pb, x, y, t)` to measure errors against. `false` by
+default.
+"""
 has_exact_solution(::Problem) = false
+
+"""
+    IncompressibleCFD.exact_solution(pb, x, y, t)
+
+The exact velocity and pressure `(u, v, p)` at a point and time, against which `mms_convergence`
+measures the errors, the pressure's up to a constant. In 3D `exact_solution(pb, x, y, z, t)` gives
+`(u, v, w, p)`.
+"""
 exact_solution(::Problem, x, y, t) = nothing
 check_exact(pb) = has_exact_solution(pb) || error("$(nameof(typeof(pb))) has no exact solution")
 # Whether the flow is parallel to x at all times, v = 0, as in a channel uniform along x: MAC2's
 # default step then follows the cells' widths along x only, not those across the flow. A wrapper is
 # not parallel unless it says so, since what it adds may push the flow across.
 is_parallel(::Problem) = false
+
+"""
+    IncompressibleCFD.ramp_time(pb)
+
+The time before which a steady run does not stop, for data that start gradually. 0 by default.
+"""
 ramp_time(::Problem) = 0.0                      # a steady run does not stop before this time
 
-# Lid-driven cavity [0, Lx] x [0, Ly], the unit square by default: the lid moves at ulid, ramped up
-# smoothly over tramp if tramp > 0. Lengths are in units of the L in Re = |ulid| L / ν, so with
-# Lx = 1 Re is based on the lid length (Ly is then the depth-to-width ratio).
+"""
+    LidDrivenCavity(; Re = 100.0, ulid = 1.0, tramp = 0.0, Lx = 1.0, Ly = 1.0)
+
+Lid-driven cavity [0, Lx] x [0, Ly], the unit square by default: the lid moves at `ulid`, ramped up
+smoothly over `tramp` if `tramp` > 0. Lengths are in units of the L in Re = |ulid| L / ν, so with
+Lx = 1 Re is based on the lid length (Ly is then the depth-to-width ratio).
+"""
 struct LidDrivenCavity <: Problem
     Re::Float64
     ulid::Float64
@@ -37,17 +119,21 @@ velocity_scale(pb::LidDrivenCavity) = abs(pb.ulid)
 lid_speed(pb::LidDrivenCavity, t) = pb.tramp > 0 ? pb.ulid * sin(0.5π * min(t / pb.tramp, 1.0))^2 : pb.ulid
 ramp_time(pb::LidDrivenCavity) = pb.tramp
 
-# Gartling's (1990) backward-facing step: the channel [0, L] x [-1/2, 1/2] behind a step of height
-# 1/2 at x = 0, shifted up to [0, L] x [0, 1] (y here is Gartling's y + 1/2). The flow enters through
-# the upper half of the side x = 0 with the parabola u = 24 (y - 1/2)(1 - y), of mean 1 and maximum
-# 3/2; the lower half is the step's face, a wall. It leaves through an outflow at x = L, and the
-# channel's walls are at rest. Re = ū H / ν, with ū = 1 the mean inflow velocity and H = 1 the
-# channel's height. The benchmark is Re = 800 and L = 30. It starts at rest. With inlet > 0 the
-# parabola enters an inlet channel of that length ahead of the step instead, Erturk's (2008)
-# configuration: the domain is [0, inlet + L] x [0, 1] with the step at x = inlet, the solid block
-# [0, inlet] x [0, 1/2] below the inlet channel. The blocks are a field, () or that one block, so
-# that the problem's type says which: solids(pb) is then type-stable, and so are the state and the
-# workspace built from it.
+# The blocks are a field, () or that one block, so that the problem's type says which: solids(pb) is
+# then type-stable, and so are the state and the workspace built from it.
+"""
+    BackwardFacingStep(; Re = 800.0, L = 30.0, inlet = 0.0)
+
+Gartling's (1990) backward-facing step: the channel [0, L] x [-1/2, 1/2] behind a step of height 1/2
+at x = 0, shifted up to [0, L] x [0, 1] (y here is Gartling's y + 1/2). The flow enters through the
+upper half of the side x = 0 with the parabola u = 24 (y - 1/2)(1 - y), of mean 1 and maximum 3/2;
+the lower half is the step's face, a wall. It leaves through an outflow at x = L, and the channel's
+walls are at rest. Re = ū H / ν, with ū = 1 the mean inflow velocity and H = 1 the channel's height.
+The benchmark is Re = 800 and L = 30. It starts at rest. With inlet > 0 the parabola enters an inlet
+channel of that length ahead of the step instead, Erturk's (2008) configuration: the domain is
+[0, inlet + L] x [0, 1] with the step at x = inlet, the solid block [0, inlet] x [0, 1/2] below the
+inlet channel.
+"""
 struct BackwardFacingStep{B <: Tuple} <: Problem
     Re::Float64
     L::Float64
@@ -67,19 +153,28 @@ step_inflow(y, t) = (y > 0.5 ? 24 * (y - 0.5) * (1 - y) : 0.0, 0.0)
 boundary_conditions(::BackwardFacingStep) = (south = NoSlip(), east = Outflow(), north = NoSlip(), west = Inflow(step_inflow))
 solids(pb::BackwardFacingStep) = pb.blocks
 
-# Clercx & Bruneau's (2006) normal collision of a dipole with a no-slip wall, in their square
-# [-1, 1]² shifted to [0, 2]²: two shielded monopoles of opposite signs,
-#   ω = ±ω_e (1 - r²/r₀²) exp(-r²/r₀²),  u_θ = ±(ω_e r/2) exp(-r²/r₀²),
-# r₀ = 0.1 and r the distance to a monopole's centre, the positive one at (1, 1.1) and the negative
-# one at (1, 0.9), drive each other toward the wall x = 2. ω_e = √(32/(π r₀⁴ (1 + e⁻²))), about
-# 299.528, makes their kinetic energy ½∫|u|² over the plane 2, a root-mean-square velocity of 1 over
-# the square; their velocity at the walls is below rounding. The walls are at rest: the cavity's,
-# with a lid that does not move. Re = U W / ν, U = 1 the root-mean-square velocity and W = 1 the
-# square's half-width, so ν = 1/Re; the benchmark's Re are 625 to 5000. The default step takes the
-# velocity scale 17.5: |u| is at most 11.0 at the start and 13.9 later, but in the collision |u| + |v|
-# reaches 18.4 (Re = 5000, 1024² cells), and central convection by RK3 is stable while
-# (|u| + |v|)Δt/h <= √3, which the step keeps below 1.37. Runs at 1.4 times it, the velocity scale
-# 12.5, stay stable on up to 2048² cells; one at 1.96 times it blows up (Re = 5000, 1024² cells).
+# The default step takes the velocity scale 17.5: |u| is at most 11.0 at the start and 13.9 later, but
+# in the collision |u| + |v| reaches 18.4 (Re = 5000, 1024² cells), and central convection by RK3 is
+# stable while (|u| + |v|)Δt/h <= √3, which the step keeps below 1.37. Runs at 1.4 times it, the
+# velocity scale 12.5, stay stable on up to 2048² cells; one at 1.96 times it blows up
+# (Re = 5000, 1024² cells).
+"""
+    DipoleWallCollision(; Re = 625.0)
+
+Clercx & Bruneau's (2006) normal collision of a dipole with a no-slip wall, in their square [-1, 1]²
+shifted to [0, 2]²: two shielded monopoles of opposite signs,
+
+```
+ω = ±ω_e (1 - r²/r₀²) exp(-r²/r₀²),  u_θ = ±(ω_e r/2) exp(-r²/r₀²),
+```
+
+r₀ = 0.1 and r the distance to a monopole's centre, the positive one at (1, 1.1) and the negative
+one at (1, 0.9), drive each other toward the wall x = 2. `ω_e` = √(32/(π r₀⁴ (1 + e⁻²))), about
+299.528, makes their kinetic energy ½∫|u|² over the plane 2, a root-mean-square velocity of 1 over
+the square; their velocity at the walls is below rounding. The walls are at rest: the cavity's, with
+a lid that does not move. Re = U W / ν, U = 1 the root-mean-square velocity and W = 1 the square's
+half-width, so ν = 1/Re; the benchmark's Re are 625 to 5000.
+"""
 struct DipoleWallCollision <: Problem
     Re::Float64
 end
@@ -98,14 +193,22 @@ function initial_velocity(::DipoleWallCollision, x, y)
     return (-a * (y - 1.1) + b * (y - 0.9), (a - b) * (x - 1))
 end
 
-# Taylor–Green vortex on [0, L]² (L = π by default) with free-slip walls: the decaying cellular flow
-#   u = a sin(kx) cos(ky),  v = -a cos(kx) sin(ky),  p = (a²/4)(cos 2kx + cos 2ky),
-# with k = π/L and a = U0 exp(-2νk²t). Its convective term is a gradient, balanced by the pressure,
-# so it solves Navier–Stokes without forcing. On every wall the normal velocity and the shear of the
-# tangential one vanish, so it is exact under free-slip walls as in a periodic box: with
-# periodic = true it fills the periodic box [0, 2L]², four cells of it. Re = U0 / (k ν).
-# Whether it is periodic is the type parameter P, so the type of its boundary conditions follows
-# from the problem's type and the time loop does not allocate; so for PoiseuilleFlow.
+# Whether it is periodic is the type parameter P, so the type of its boundary conditions follows from
+# the problem's type and the time loop does not allocate; so for PoiseuilleFlow.
+"""
+    TaylorGreenVortex(; Re = 100.0, U0 = 1.0, L = π, periodic = false)
+
+Taylor–Green vortex on [0, L]² (L = π by default) with free-slip walls: the decaying cellular flow
+
+```
+u = a sin(kx) cos(ky),  v = -a cos(kx) sin(ky),  p = (a²/4)(cos 2kx + cos 2ky),
+```
+
+with k = π/L and a = U0 exp(-2νk²t). Its convective term is a gradient, balanced by the pressure, so
+it solves Navier–Stokes without forcing. On every wall the normal velocity and the shear of the
+tangential one vanish, so it is exact under free-slip walls as in a periodic box: with
+`periodic = true` it fills the periodic box [0, 2L]², four cells of it. Re = U0 / (k ν).
+"""
 struct TaylorGreenVortex{P} <: Problem
     Re::Float64
     U0::Float64
@@ -144,11 +247,19 @@ function (f::SideVelocity)(s, t)
 end
 exact_inflow(pb, side) = Inflow(SideVelocity(pb, side))
 
-# Plane Couette flow in the channel [0, L] x [0, H], periodic along x, between a wall at rest at
-# y = 0 and one sliding at U at y = H, with a decaying sine mode on the linear profile:
-#   u = U y/H + A sin(πy/H) exp(-π²νt/H²),  v = 0,  p = 0.
-# Convection vanishes (u depends on y only, and v = 0), so this solves Navier–Stokes. With A = 0 it
-# is the steady flow, which second-order schemes reproduce exactly. Re = |U| H / ν.
+"""
+    CouetteFlow(; Re = 10.0, U = 1.0, A = 0.5, H = 1.0, L = 1.0)
+
+Plane Couette flow in the channel [0, L] x [0, H], periodic along x, between a wall at rest at y = 0
+and one sliding at U at y = H, with a decaying sine mode on the linear profile:
+
+```
+u = U y/H + A sin(πy/H) exp(-π²νt/H²),  v = 0,  p = 0.
+```
+
+Convection vanishes (u depends on y only, and v = 0), so this solves Navier–Stokes. With A = 0 it is
+the steady flow, which second-order schemes reproduce exactly. Re = |U| H / ν.
+"""
 struct CouetteFlow <: Problem
     Re::Float64
     U::Float64
@@ -167,12 +278,20 @@ initial_velocity(pb::CouetteFlow, x, y) = exact_solution(pb, x, y, 0.0)[1:2]
 exact_solution(pb::CouetteFlow, x, y, t) =
     (pb.U * y / pb.H + pb.A * sinpi(y / pb.H) * exp(-π^2 * viscosity(pb) * t / pb.H^2), 0.0, 0.0)
 
-# Plane Poiseuille flow in the channel [0, L] x [0, H] between walls at rest at y = 0 and y = H:
-#   u = 4U (y/H)(1 - y/H),  v = 0,  p = G (L - x),  G = 8νU/H²,
-# U being the centreline velocity. With periodic = true the channel is periodic along x and a body
-# force G along x stands in for the pressure gradient (p = 0); otherwise the parabola flows in
-# through the west side and out through the east one, an outflow (where p = 0). Steady, and started
-# from itself. Re = |U| H / ν.
+"""
+    PoiseuilleFlow(; Re = 10.0, U = 1.0, H = 1.0, L = 2.0, periodic = true)
+
+Plane Poiseuille flow in the channel [0, L] x [0, H] between walls at rest at y = 0 and y = H:
+
+```
+u = 4U (y/H)(1 - y/H),  v = 0,  p = G (L - x),  G = 8νU/H²,
+```
+
+U being the centreline velocity. With `periodic = true` the channel is periodic along x and a body
+force G along x stands in for the pressure gradient (p = 0); otherwise the parabola flows in through
+the west side and out through the east one, an outflow (where p = 0). Steady, and started from
+itself. Re = |U| H / ν.
+"""
 struct PoiseuilleFlow{P} <: Problem                # P: periodic, as in TaylorGreenVortex
     Re::Float64
     U::Float64
@@ -197,11 +316,19 @@ function exact_solution(pb::PoiseuilleFlow, x, y, t)
     return (4pb.U * η * (1 - η), 0.0, is_periodic(pb) ? 0.0 : pressure_gradient(pb) * (pb.L - x))
 end
 
-# Kovasznay flow (1948), the steady flow behind a row of cylinders, on [-1/2, 1] x [-1/2, 3/2]
-# shifted to [0, 3/2] x [0, 2]: with x' = x - 1/2 and y' = y - 1/2,
-#   u = 1 - e^{λx'} cos 2πy',  v = (λ/2π) e^{λx'} sin 2πy',  p = (1 - e^{2λx'})/2,
-# λ = Re/2 - √(Re²/4 + 4π²). As usual its velocity is prescribed on every side. Re = 1/ν, 40 by
-# default.
+"""
+    KovasznayFlow(; Re = 40.0)
+
+Kovasznay flow (1948), the steady flow behind a row of cylinders, on [-1/2, 1] x [-1/2, 3/2] shifted
+to [0, 3/2] x [0, 2]: with x' = x - 1/2 and y' = y - 1/2,
+
+```
+u = 1 - e^{λx'} cos 2πy',  v = (λ/2π) e^{λx'} sin 2πy',  p = (1 - e^{2λx'})/2,
+```
+
+λ = Re/2 - √(Re²/4 + 4π²). As usual its velocity is prescribed on every side. Re = 1/ν, 40 by
+default.
+"""
 struct KovasznayFlow <: Problem
     Re::Float64
 end
@@ -221,11 +348,19 @@ function exact_solution(pb::KovasznayFlow, x, y, t)
     return (1 - e * cospi(2y′), λ / 2π * e * sinpi(2y′), (1 - e^2) / 2)
 end
 
-# Stokes' second problem: the wall y = 0 oscillates along itself, u = U cos ωt, under the layer
-# [0, L] x [0, H], periodic along x, whose side y = H is free-slip. Its time-periodic state, from
-# which it starts, is exact: with δ = √(2ν/ω) the depth of the Stokes layer and k = (1 + i)/δ,
-#   u = U Re[e^{iωt} cosh(k(H - y)) / cosh(kH)],  v = 0,  p = 0.
-# Re = |U| H / ν.
+"""
+    StokesSecondProblem(; Re = 10.0, U = 1.0, ω = 2π, H = 1.0, L = 1.0)
+
+Stokes' second problem: the wall y = 0 oscillates along itself, u = U cos ωt, under the layer
+[0, L] x [0, H], periodic along x, whose side y = H is free-slip. Its time-periodic state, from
+which it starts, is exact: with δ = √(2ν/ω) the depth of the Stokes layer and k = (1 + i)/δ,
+
+```
+u = U Re[e^{iωt} cosh(k(H - y)) / cosh(kH)],  v = 0,  p = 0.
+```
+
+Re = |U| H / ν.
+"""
 struct StokesSecondProblem <: Problem
     Re::Float64
     U::Float64
@@ -249,16 +384,21 @@ function exact_solution(pb::StokesSecondProblem, x, y, t)
     return (pb.U * real(cis(pb.ω * t) * f), 0.0, 0.0)
 end
 
-# Manufactured solution on [0, Lx] x [0, Ly] (the unit square by default) with no-slip on all four
-# walls (lid at rest). In the scaled coordinates ξ = x / Lx and η = y / Ly, the stream function
-# ψ = A g(t) S(ξ) S(η) with S(s) = sin²(πs) gives u = ψ_y and v = -ψ_x, which vanish on every wall,
-# and p = P0 g(t) cos(πξ) cos(πη) has zero mean and zero normal derivative on the walls; g = 1, or
-# g = cos(t) when transient. The body force makes this an exact Navier–Stokes solution, so the
-# error against it measures a discretization's order of accuracy.
-# This default solution is even or odd about every wall, which can hide wall errors (a reflection
-# ghost, say, is exact for it). With generic = true, S(s) = (1 + s) sin²(πs) and
-# p = P0 g(t) cos(π(ξ - η)) have no symmetry about any wall and p has nonzero normal derivatives.
-# Exchanging x and y maps the solution with (Lx, Ly, A) to the one with (Ly, Lx, -A).
+"""
+    ManufacturedSolution(; Re = 100.0, A = 1.0, P0 = 1.0, transient = false, generic = false,
+                         Lx = 1.0, Ly = 1.0)
+
+Manufactured solution on [0, Lx] x [0, Ly] (the unit square by default) with no-slip on all four
+walls (lid at rest). In the scaled coordinates ξ = x / Lx and η = y / Ly, the stream function ψ = A
+g(t) S(ξ) S(η) with S(s) = sin²(πs) gives u = `ψ_y` and v = `-ψ_x`, which vanish on every wall, and
+p = P0 g(t) cos(πξ) cos(πη) has zero mean and zero normal derivative on the walls; g = 1, or
+g = cos(t) when `transient`. The body force makes this an exact Navier–Stokes solution, so the error
+against it measures a discretization's order of accuracy. This default solution is even or odd about
+every wall, which can hide wall errors (a reflection ghost, say, is exact for it). With
+`generic = true`, S(s) = (1 + s) sin²(πs) and p = P0 g(t) cos(π(ξ - η)) have no symmetry about any
+wall and p has nonzero normal derivatives. Exchanging x and y maps the solution with (Lx, Ly, A) to
+the one with (Ly, Lx, -A).
+"""
 struct ManufacturedSolution <: Problem
     Re::Float64
     A::Float64

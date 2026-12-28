@@ -1,9 +1,30 @@
-# Run a problem with a discretization and a time scheme, either to a steady state (residual
-# max|Δu| / dt <= tol, and the same for every transported scalar, not before the problem's
-# ramp_time) or, with `tend`, as a transient ending exactly at tend: if tend is not a whole number
-# of steps, dt is reduced until it is. A callback, if given, is called as callback(state, t, it)
-# after every step, to record what the flow does on the way (probes, time series); it must leave
-# the state as it is.
+"""
+    simulate(pb, d, ts = AB2(); tol = 1e-7, maxit = 400_000, dt = nothing, tend = nothing,
+             verbose = false, callback = nothing)
+
+Run the problem `pb` with the discretization `d` and the time scheme `ts`, to a steady state or,
+with `tend`, as a transient that ends exactly at that time.
+
+- `tol`: a steady run stops when max|Δu|/dt, and the same for every scalar, is at most `tol`,
+  though not before the problem's `ramp_time`;
+- `maxit`: the most steps a steady run takes;
+- `dt`: the time step, by default the time scheme's own for this problem and discretization. With
+  `tend` it is reduced, if need be, to a whole number of steps;
+- `verbose`: print the residual every 1000 steps;
+- `callback`: called as `callback(state, t, it)` after every step, to record what the flow does on
+  the way. It must leave the state as it is.
+
+Returns a `NamedTuple` of the centreline profiles (`yu`, `u_cl`, `xv`, `v_cl`), the number of steps
+`iters`, the last `residual`, `dt`, the final time `t`, the largest divergence `divmax`, the
+`discretization` and the `state`.
+
+# Examples
+
+```julia
+s = simulate(LidDrivenCavity(Re = 1000.0), MAC2(128; scheme = VanLeer()), RK3CN(); tol = 1e-5)
+s.u_cl                # u along the vertical centreline, at the heights s.yu
+```
+"""
 function simulate(pb::Problem, d::Discretization, ts::TimeScheme = AB2();
                   tol = 1e-7, maxit = 400_000, dt = nothing, tend = nothing, verbose = false, callback = nothing)
     check_domain(d, pb)
@@ -114,8 +135,15 @@ maxabsdiff(a, b) = maximum(abs(x - y) for (x, y) in zip(a, b))    # without a te
 # The largest max|Δc| / dt over the scalars, NaN if any is NaN.
 scalar_residual(cs, olds, dt) = foldl(max, map((C, O) -> maxabsdiff(C, O) / dt, values(cs), values(olds)); init = 0.0)
 
-# The lid-driven cavity on the MAC grid: the original entry point, now a thin wrapper. The cavity
-# is Lx x Ly (the unit square by default) with Nx x Ny cells (N x N by default).
+"""
+    solve_cavity(; N = 64, Nx = N, Ny = N, Lx = 1.0, Ly = 1.0, Re = 100.0, ulid = 1.0, tol = 1e-7,
+                 maxit = 400_000, scheme = Central(), tscheme = AB2(), dt = nothing, tend = nothing,
+                 tramp = 0.0, psolver = :fft, verbose = false)
+
+The lid-driven cavity on `MAC2`, a shorthand for
+`simulate(LidDrivenCavity(...), MAC2(...), tscheme)`. Returns what `simulate` does, with the state's
+`grid` and the `fields` besides.
+"""
 function solve_cavity(; N = 64, Nx = N, Ny = N, Lx = 1.0, Ly = 1.0, Re = 100.0, ulid = 1.0, tol = 1e-7, maxit = 400_000, scheme::ConvectionScheme = Central(), tscheme::TimeScheme = AB2(), dt = nothing, tend = nothing, tramp = 0.0, psolver::Symbol = :fft, verbose = false)
     d = MAC2(Nx, Ny; scheme = scheme, psolver = psolver)
     s = simulate(LidDrivenCavity(Re, ulid, tramp, Lx, Ly), d, tscheme; tol, maxit, dt, tend, verbose)

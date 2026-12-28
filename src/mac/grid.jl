@@ -32,22 +32,38 @@ const CLOSED = (west = Closed(), east = Closed(), south = Closed(), north = Clos
 # The ends of a grid, named once: written out in a method, the type is built at every call.
 const GridEnds = NamedTuple{(:west, :east, :south, :north), <:NTuple{4, GridEnd}}
 
-# How the cells of a direction are spaced: the faces 1 … N+1 of its N cells lie at L s((i-1)/N) for
-# an increasing map s of [0, 1] onto itself. Second order needs a smooth map, so that neighbouring
-# cells differ in width by O(Δ²) (the default and ClusteredSpacing are smooth).
+"""
+    Spacing
+
+How the cells (or a DGSEM's elements) are spaced along a direction: `UniformSpacing`,
+`ClusteredSpacing` or `MappedSpacing`. The faces 1 … N+1 of N cells lie at L s((i-1)/N) for an
+increasing map s of [0, 1] onto itself. Second order needs a smooth map, so that neighbouring cells
+differ in width by O(Δ²).
+"""
 abstract type Spacing end
 
-# Cells of equal width L/N: the default.
+"""
+    UniformSpacing()
+
+Cells of equal width, the default.
+"""
 struct UniformSpacing <: Spacing end
 
-# Cells clustered toward one side of the direction, or toward both, by a hyperbolic tangent of
-# strength β > 0 (β → 0 is uniform; each unit of β shrinks the cells next to the side about e²-fold
-# against the middle ones). toward is a side of the direction (:west or :east along x, :south or
-# :north along y, :back or :front along z in 3D) or :both, which clusters alike toward both sides,
-# so the middle face of an even number of cells lies at L/2:
-#   toward the low side  s(ξ) = 1 + tanh(β(ξ - 1))/tanh β
-#   toward the high side s(ξ) = tanh(βξ)/tanh β
-#   toward both          s(ξ) = (1 + tanh(β(2ξ - 1))/tanh β)/2.
+"""
+    ClusteredSpacing(β; toward = :both)
+
+Cells clustered toward one side of the direction, or toward both, by a hyperbolic tangent of
+strength β > 0 (β → 0 is uniform; each unit of β shrinks the cells next to the side about e²-fold
+against the middle ones). `toward` is a side of the direction (:west or :east along x, :south or
+:north along y, :back or :front along z in 3D) or :both, which clusters alike toward both sides, so
+the middle face of an even number of cells lies at L/2:
+
+```
+toward the low side  s(ξ) = 1 + tanh(β(ξ - 1))/tanh β
+toward the high side s(ξ) = tanh(βξ)/tanh β
+toward both          s(ξ) = (1 + tanh(β(2ξ - 1))/tanh β)/2.
+```
+"""
 struct ClusteredSpacing <: Spacing
     β::Float64
     toward::Symbol
@@ -59,7 +75,11 @@ struct ClusteredSpacing <: Spacing
     end
 end
 
-# Faces at L s((i-1)/N) for a function s of one's own, increasing from s(0) = 0 to s(1) = 1.
+"""
+    MappedSpacing(s)
+
+Faces at L s((i-1)/N) for a function `s` of your own, increasing from s(0) = 0 to s(1) = 1.
+"""
 struct MappedSpacing{F} <: Spacing
     s::F
 end
@@ -130,6 +150,12 @@ cell_size(::StretchedAxis) = NaN
 @inline flux_mean(::UniformAxis, i, p, q) = 0.5 * (p + q)
 Base.@propagate_inbounds flux_mean(a::StretchedAxis, i, p, q) = (a.w[i] * p + a.w[i+1] * q) / (a.w[i] + a.w[i+1])
 
+"""
+    Grid(Nx, Ny, Lx = 1.0, Ly = 1.0; x = UniformSpacing(), y = UniformSpacing())
+
+The staggered grid of `MAC2` and `MAC4`: Nx × Ny cells, both even, over [0, Lx] × [0, Ly]. A run's
+is its state's `grid`; `cell_centres` and `cell_faces` give the positions along it.
+"""
 struct Grid{E, X<:Axis, Y<:Axis, S}
     Nx::Int
     Ny::Int
@@ -162,10 +188,26 @@ function Grid(Nx::Int, Ny::Int, Lx::Real = 1.0, Ly::Real = 1.0, ends = CLOSED;
 end
 Grid(N::Int) = Grid(N, N)
 
-# The centres of the Nx x Ny cells, and the Nx+1 x Ny+1 faces, along x and along y.
+"""
+    cell_centres(grid)
+
+The centres of the grid's cells along each direction, `(; x, y)`, or `(; x, y, z)` in 3D.
+"""
 cell_centres(g::Grid) = (x = [cell_at(g.xaxis, i) for i in 2:g.Nx+1], y = [cell_at(g.yaxis, j) for j in 2:g.Ny+1])
+
+"""
+    cell_faces(grid)
+
+The faces between the grid's cells along each direction, the domain's sides included, `(; x, y)`, or
+`(; x, y, z)` in 3D.
+"""
 cell_faces(g::Grid) = (x = [face_at(g.xaxis, i) for i in 1:g.Nx+1], y = [face_at(g.yaxis, j) for j in 1:g.Ny+1])
 
+"""
+    Params(; Re = 100.0, ulid = 1.0)
+
+The Reynolds number and lid speed of a cavity with the viscosity `nu` = |ulid|/Re they give.
+"""
 struct Params
     Re::Float64
     ulid::Float64
@@ -174,9 +216,23 @@ end
 
 Params(; Re::Real = 100.0, ulid::Real = 1.0) = Params(Re, ulid, abs(ulid) / Re)  # Re = |U| L / ν, L = 1
 
-# The state of a MAC discretization, and the grid it lives on. The transported scalars, named as
-# in scalars(pb), sit at the cell centres with one ghost layer: C.name[i+1, j+1] is the value at
-# the centre of cell (i, j), each array (Nx+2) x (Ny+2).
+"""
+    Fields
+
+The state of `MAC2` and `MAC4`, its arrays with one ghost layer around the domain but for the
+pressure's:
+
+- `U`, (Nx+1) × (Ny+2): `U[i, j+1]` is u on face i along x, at the centre of row j;
+- `V`, (Nx+2) × (Ny+1): `V[i+1, j]` is v at the centre of column i, on face j along y;
+- `P`, Nx × Ny: `P[i, j]` is the pressure at the centre of cell (i, j), without ghosts;
+- `C`: the transported scalars, named as in `scalars(pb)`, `C.name[i+1, j+1]` the value at the
+  centre of cell (i, j), each array (Nx+2) × (Ny+2);
+- `T`: a turbulence model's fields, each like a scalar's, or `nothing`;
+- `B`: the forces of the immersed bodies, or `nothing`;
+- `grid`: the `Grid` they live on.
+
+In `MAC4` the outer rows of `U` and `V` hold the walls' values in place of ghosts.
+"""
 struct Fields{G<:Grid, S<:NamedTuple, T, B}
     U::Matrix{Float64}
     V::Matrix{Float64}
