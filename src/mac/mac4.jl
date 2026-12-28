@@ -37,7 +37,7 @@ square, with one-sided stencils at the walls. It takes a lid-driven cavity's wal
 problems with scalars or a variable viscosity or density.
 """
 struct MAC4{O} <: AbstractMAC
-    grid::Grid{typeof(CLOSED), UniformAxis, UniformAxis}
+    grid::Grid{typeof(CLOSED), UniformAxis{Float64}, UniformAxis{Float64}, NoSolids, Float64}
     ops::O
 end
 

@@ -100,15 +100,15 @@ spacing_map(m::MappedSpacing, lo, hi) = m.s
 # between the centres of cells i and i+1 either side of face i, (w[i] + w[i+1])/2.
 abstract type Axis end
 
-struct UniformAxis <: Axis
-    h::Float64
+struct UniformAxis{T<:Real} <: Axis
+    h::T
 end
 
-struct StretchedAxis <: Axis
-    f::Vector{Float64}          # faces 1 … N+1, from 0 to L
-    c::Vector{Float64}          # cell centres 1 … N+2
-    w::Vector{Float64}          # cell widths 1 … N+2
-    d::Vector{Float64}          # gaps across faces 1 … N+1
+struct StretchedAxis{V<:AbstractVector} <: Axis
+    f::V                        # faces 1 … N+1, from 0 to L
+    c::V                        # cell centres 1 … N+2
+    w::V                        # cell widths 1 … N+2
+    d::V                        # gaps across faces 1 … N+1
 end
 
 axis(::UniformSpacing, n, L, lo::GridEnd, hi::GridEnd, sides) = UniformAxis(L / n)
@@ -147,7 +147,7 @@ cell_size(::StretchedAxis) = NaN
 # velocity that carries the flux through a side of a control volume made of halves of both cells,
 # for which the control volume balances mass when both cells do (convection.jl). On a uniform axis
 # the plain mean.
-@inline flux_mean(::UniformAxis, i, p, q) = 0.5 * (p + q)
+@inline flux_mean(::UniformAxis, i, p, q) = (p + q) / 2
 Base.@propagate_inbounds flux_mean(a::StretchedAxis, i, p, q) = (a.w[i] * p + a.w[i+1] * q) / (a.w[i] + a.w[i+1])
 
 """
@@ -156,20 +156,20 @@ Base.@propagate_inbounds flux_mean(a::StretchedAxis, i, p, q) = (a.w[i] * p + a.
 The staggered grid of `MAC2` and `MAC4`: Nx × Ny cells, both even, over [0, Lx] × [0, Ly]. A run's
 is its state's `grid`; `cell_centres` and `cell_faces` give the positions along it.
 """
-struct Grid{E, X<:Axis, Y<:Axis, S}
+struct Grid{E, X<:Axis, Y<:Axis, S, T<:Real}
     Nx::Int
     Ny::Int
-    Lx::Float64
-    Ly::Float64
-    dx::Float64                 # the cells' width along a uniform x, NaN along a stretched one
-    dy::Float64
+    Lx::T
+    Ly::T
+    dx::T                       # the cells' width along a uniform x, NaN along a stretched one
+    dy::T
     ends::E                     # GridEnd of each side: (; west, east, south, north)
     xaxis::X
     yaxis::Y
     solids::S                   # NoSolids(), or the cells of solid blocks (solids.jl)
 end
 
-const UniformGrid = Grid{<:Any, UniformAxis, UniformAxis}
+const UniformGrid = Grid{<:Any, <:UniformAxis, <:UniformAxis}
 
 function Grid(Nx::Int, Ny::Int, Lx::Real = 1.0, Ly::Real = 1.0, ends = CLOSED;
               x::Spacing = UniformSpacing(), y::Spacing = UniformSpacing(), solids = ())
@@ -233,10 +233,10 @@ pressure's:
 
 In `MAC4` the outer rows of `U` and `V` hold the walls' values in place of ghosts.
 """
-struct Fields{G<:Grid, S<:NamedTuple, T, B}
-    U::Matrix{Float64}
-    V::Matrix{Float64}
-    P::Matrix{Float64}
+struct Fields{G<:Grid, S<:NamedTuple, T, B, M<:AbstractMatrix}
+    U::M
+    V::M
+    P::M
     C::S
     grid::G
     T::T                        # a turbulence model's fields, each like a scalar's, or nothing

@@ -224,11 +224,11 @@ end
 # P += Φ - c D entry by entry, on the threads in use; with c = 0, P += Φ.
 function add_pressure_increment!(P, Φ, D, c)
     if iszero(c)
-        threaded_entries(length(P)) do k
+        each_entry(P) do k
             @inbounds P[k] += Φ[k]
         end
     else
-        threaded_entries(length(P)) do k
+        each_entry(P) do k
             @inbounds P[k] += Φ[k] - c * D[k]
         end
     end
