@@ -162,6 +162,8 @@ function flow_time(pb)
 end
 
 function check_steppable(d, pb, who)
+    d isa OnDevice && throw(ArgumentError("$who runs on the CPU only: give it the discretization itself, not OnDevice, " *
+                                          "and a state from a device through on_host"))
     refuse(what) = throw(ArgumentError("$who takes a fluid of constant viscosity and density only, and $(nameof(typeof(pb))) has $what"))
     has_turbulence(pb) && refuse("a turbulence model")
     has_variable_viscosity(pb) && refuse("a variable viscosity")
@@ -190,8 +192,8 @@ those at the end of the problem's `ramp_time`.
 - `verbose`: print the residual at every iteration.
 
 Takes a fluid of constant viscosity and density, with any scalars that are not phase fields or volume
-fractions, and no solid blocks. Where a problem has several steady states, the one it finds depends on
-`from`.
+fractions, and no solid blocks. It runs on the CPU, not on a GPU ([`OnDevice`](@ref)). Where a problem
+has several steady states, the one it finds depends on `from`.
 
 Returns a `NamedTuple` as `simulate` does: the centreline profiles (`yu`, `u_cl`, `xv`, `v_cl`), the
 number of iterations `iters`, the `steps` they took (each one convection term, viscous solve and
