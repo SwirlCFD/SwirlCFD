@@ -77,3 +77,56 @@ end
     end
     return s
 end
+
+# The same over a whole line or row of an array, as MAC4's kernels take it: the interior outputs in a
+# loop of their own, without branches or bounds checks, so that it runs on vector instructions, and
+# the closures' beside it. They add the terms in apply_at's order, so the results are its own to the
+# bit. Entry m of a line lies at the linear index a + (m - 1)s of A, s being its stride.
+@inline stencil(w::NTuple{4, Float64}, A, a, s) =
+    @inbounds w[1] * A[a] + w[2] * A[a+s] + w[3] * A[a+2s] + w[4] * A[a+3s]
+@inline stencil(w::NTuple{5, Float64}, A, a, s) =
+    @inbounds w[1] * A[a] + w[2] * A[a+s] + w[3] * A[a+2s] + w[4] * A[a+3s] + w[5] * A[a+4s]
+@inline function closure_row(B, r, A, a, s)
+    v = 0.0
+    @inbounds for m in 1:size(B, 2)
+        v += B[r, m] * A[a+(m-1)*s]
+    end
+    return v
+end
+
+# f(k, value) for the outputs k = 1 … nout of the operator along x, on the line of nin entries of A
+# that begins at its linear index a.
+@inline function along_x(f::F, op::Op1D, A::Matrix{Float64}, a::Int, nout::Int, nin::Int) where {F}
+    nb, w, o = size(op.BL, 1), op.w, op.o
+    for k in 1:nb
+        f(k, closure_row(op.BL, k, A, a, 1))
+    end
+    @simd ivdep for k in nb+1:nout-nb
+        f(k, stencil(w, A, a + k + o - 1, 1))
+    end
+    for k in nout-nb+1:nout
+        f(k, closure_row(op.BR, nout + 1 - k, A, a + nin - 1, -1))
+    end
+    return nothing
+end
+
+# f(i, value) for output k of the operator along y, on the n lines i = 1 … n next to each other of
+# which the first begins at the linear index a of A.
+@inline function along_y(f::F, op::Op1D, A::Matrix{Float64}, a::Int, n::Int, k::Int, nout::Int, nin::Int) where {F}
+    nb, w, s = size(op.BL, 1), op.w, size(A, 1)
+    if k <= nb
+        for i in 1:n
+            f(i, closure_row(op.BL, k, A, a + i - 1, s))
+        end
+    elseif k > nout - nb
+        for i in 1:n
+            f(i, closure_row(op.BR, nout + 1 - k, A, a + i - 1 + (nin - 1) * s, -s))
+        end
+    else
+        b = a - 1 + (k + op.o - 1) * s
+        @simd ivdep for i in 1:n
+            f(i, stencil(w, A, b + i, s))
+        end
+    end
+    return nothing
+end

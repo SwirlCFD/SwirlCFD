@@ -115,11 +115,17 @@ function apply_bc!(d::MAC4, st::Fields, pb::Problem, t)
     return nothing
 end
 
+# The kernels take each direction's operator in a loop of its own (along_x and along_y, stencils.jl):
+# column by column, the one along x writes its part and the one along y adds its own. line_start(A, i, j) is
+# the linear index of A[i, j], where a line begins.
+@inline line_start(A, i, j) = i + (j - 1) * size(A, 1)
+
 # D = div(u) at the cell centres; the wall faces of U and V must be zero.
 function divergence4!(D, U, V, d::MAC4)
     N, h, op = d.grid.Nx, d.grid.dx, d.ops.dFC
-    @inbounds for j in 1:N, i in 1:N
-        D[i, j] = (apply_at(op, m -> U[m, j+1], i, N, N + 1) + apply_at(op, m -> V[i+1, m], j, N, N + 1)) / h
+    for j in 1:N
+        along_x((i, v) -> (@inbounds D[i, j] = v), op, U, line_start(U, 1, j + 1), N, N + 1)
+        along_y((i, v) -> (@inbounds D[i, j] = (D[i, j] + v) / h), op, V, line_start(V, 2, 1), N, j, N, N + 1)
     end
     return nothing
 end
@@ -127,29 +133,29 @@ end
 # U += c dp/dx, V += c dp/dy on the interior faces.
 function add_gradient4!(U, V, P, d::MAC4, c)
     N, h, op = d.grid.Nx, d.grid.dx, d.ops.gCF
-    @inbounds for j in 2:N+1, i in 2:N
-        U[i, j] += c * apply_at(op, m -> P[m, j-1], i - 1, N - 1, N) / h
+    for j in 2:N+1
+        along_x((k, v) -> (@inbounds U[k+1, j] += c * v / h), op, P, line_start(P, 1, j - 1), N - 1, N)
     end
-    @inbounds for j in 2:N, i in 2:N+1
-        V[i, j] += c * apply_at(op, m -> P[i-1, m], j - 1, N - 1, N) / h
+    for j in 2:N
+        along_y((k, v) -> (@inbounds V[k+1, j] += c * v / h), op, P, line_start(P, 1, 1), N, j - 1, N - 1, N)
     end
     return nothing
 end
 
 function lap4_u!(L, U, d::MAC4)
-    N, h, o = d.grid.Nx, d.grid.dx, d.ops
-    @inbounds for j in 2:N+1, i in 2:N
-        L[i, j] = (apply_at(o.lapF, m -> U[m, j], i - 1, N - 1, N + 1) +
-                   apply_at(o.lapC, m -> U[i, m], j - 1, N, N + 2)) / h^2
+    N, h2, o = d.grid.Nx, d.grid.dx^2, d.ops
+    for j in 2:N+1
+        along_x((k, v) -> (@inbounds L[k+1, j] = v), o.lapF, U, line_start(U, 1, j), N - 1, N + 1)
+        along_y((k, v) -> (@inbounds L[k+1, j] = (L[k+1, j] + v) / h2), o.lapC, U, line_start(U, 2, 1), N - 1, j - 1, N, N + 2)
     end
     return nothing
 end
 
 function lap4_v!(L, V, d::MAC4)
-    N, h, o = d.grid.Nx, d.grid.dx, d.ops
-    @inbounds for j in 2:N, i in 2:N+1
-        L[i, j] = (apply_at(o.lapC, m -> V[m, j], i - 1, N, N + 2) +
-                   apply_at(o.lapF, m -> V[i, m], j - 1, N - 1, N + 1)) / h^2
+    N, h2, o = d.grid.Nx, d.grid.dx^2, d.ops
+    for j in 2:N
+        along_x((k, v) -> (@inbounds L[k+1, j] = v), o.lapC, V, line_start(V, 1, j), N, N + 2)
+        along_y((k, v) -> (@inbounds L[k+1, j] = (L[k+1, j] + v) / h2), o.lapF, V, line_start(V, 2, 1), N, j - 1, N - 1, N + 1)
     end
     return nothing
 end
@@ -160,23 +166,21 @@ end
 function convection4!(Cu, Cv, U, V, d::MAC4, ws::MAC4Workspace)
     N, h, o = d.grid.Nx, d.grid.dx, d.ops
     Fxx, Fyy, Fc = ws.Fxx, ws.Fyy, ws.Fc
-    @inbounds for k in 1:N, c in 1:N                 # cell c along the line k
-        a = apply_at(o.iFC, m -> U[m, k+1], c, N, N + 1)
-        Fxx[c+1, k] = a * a
-        b = apply_at(o.iFC, m -> V[k+1, m], c, N, N + 1)
-        Fyy[k, c+1] = b * b
+    for j in 1:N                                     # cells
+        along_x((i, u) -> (@inbounds Fxx[i+1, j] = u * u), o.iFC, U, line_start(U, 1, j + 1), N, N + 1)
+        along_y((i, v) -> (@inbounds Fyy[i, j+1] = v * v), o.iFC, V, line_start(V, 2, 1), N, j, N, N + 1)
     end
-    @inbounds for j in 2:N, i in 2:N                 # interior corners (x = (i-1)h, y = (j-1)h)
-        Fc[i, j] = apply_at(o.iCF, m -> U[i, m], j - 1, N - 1, N + 2) *
-                   apply_at(o.iCF, m -> V[m, j], i - 1, N - 1, N + 2)
+    for j in 2:N                                     # interior corners (x = (i-1)h, y = (j-1)h)
+        along_y((k, u) -> (@inbounds Fc[k+1, j] = u), o.iCF, U, line_start(U, 2, 1), N - 1, j - 1, N - 1, N + 2)
+        along_x((k, v) -> (@inbounds Fc[k+1, j] *= v), o.iCF, V, line_start(V, 1, j), N - 1, N + 2)
     end
-    @inbounds for j in 2:N+1, i in 2:N
-        Cu[i, j] = (apply_at(o.dCF, m -> Fxx[m, j-1], i - 1, N - 1, N + 2) +
-                    apply_at(o.dFC, m -> Fc[i, m], j - 1, N, N + 1)) / h
+    for j in 2:N+1
+        along_x((k, v) -> (@inbounds Cu[k+1, j] = v), o.dCF, Fxx, line_start(Fxx, 1, j - 1), N - 1, N + 2)
+        along_y((k, v) -> (@inbounds Cu[k+1, j] = (Cu[k+1, j] + v) / h), o.dFC, Fc, line_start(Fc, 2, 1), N - 1, j - 1, N, N + 1)
     end
-    @inbounds for j in 2:N, i in 2:N+1
-        Cv[i, j] = (apply_at(o.dFC, m -> Fc[m, j], i - 1, N, N + 1) +
-                    apply_at(o.dCF, m -> Fyy[i-1, m], j - 1, N - 1, N + 2)) / h
+    for j in 2:N
+        along_x((k, v) -> (@inbounds Cv[k+1, j] = v), o.dFC, Fc, line_start(Fc, 1, j), N, N + 1)
+        along_y((k, v) -> (@inbounds Cv[k+1, j] = (Cv[k+1, j] + v) / h), o.dCF, Fyy, line_start(Fyy, 1, 1), N, j - 1, N - 1, N + 2)
     end
     return nothing
 end
