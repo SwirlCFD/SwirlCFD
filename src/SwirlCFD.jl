@@ -56,6 +56,8 @@ include("mac/komega.jl")
 include("mac/spalart_allmaras.jl")
 include("mac/stencils.jl")       # MAC4: fourth-order staggered finite differences
 include("mac/mac4.jl")
+include("mac/device_transforms.jl") # MAC2 on a GPU: its fast transforms,
+include("mac/device.jl")            # and the discretization OnDevice
 
 include("dgsem/basis.jl")        # DGSEM: nodal discontinuous Galerkin spectral elements
 include("dgsem/long_lines.jl")
@@ -85,7 +87,7 @@ export LESModel, Smagorinsky, WALE, Vreman, DynamicSmagorinsky
 export DensityModel, PrescribedDensity, ScalarDensity, WithDensity, manufactured_density
 export TurbulenceModel, KEpsilon, LaunderSharmaKEpsilon, ChienKEpsilon, KOmega, KOmegaSST, SpalartAllmaras,
        TurbulentChannel, TurbulentBackwardStep, manufactured_turbulence, wall_shear_stress
-export Discretization, MAC2, MAC4, DGSEM
+export Discretization, MAC2, MAC4, DGSEM, OnDevice, on_host
 export TimeScheme, Euler, AB2, RK3, RK3CN
 export ConvectionScheme, Central, Blend
 export Limiter, VanLeer, Koren, Minmod, Superbee, MC

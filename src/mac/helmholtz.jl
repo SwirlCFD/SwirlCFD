@@ -34,7 +34,7 @@ end
 # Replace the unknowns of U and V (which hold the right-hand side r on entry) by the solution of
 # (I - c L) u = r, the boundary values taken at t. Ghost cells are not updated: call apply_bc!
 # afterwards.
-function helmholtz!(U, V, hz::Helmholtz, g::Grid, c, bcs::NamedTuple, t)
+function helmholtz!(U, V, hz::Helmholtz, g::Grid, c, bcs, t)
     extract_and_solve_u!(U, hz, g, c, bcs, t)
     extract_and_solve_v!(V, hz, g, c, bcs, t)
     return nothing
