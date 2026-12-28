@@ -48,8 +48,8 @@ end
 @inline scalar_along_x(C, g::Grid, i, j) = i < 1 ? C[i+g.Nx, j] : i > g.Nx + 2 ? C[i-g.Nx, j] : C[i, j]
 @inline scalar_along_y(C, g::Grid, i, j) = j < 1 ? C[i, j+g.Ny] : j > g.Ny + 2 ? C[i, j-g.Ny] : C[i, j]
 
-@inline scalar_face(s::ConvectionScheme, LL, L, R, RR, vel) = face(s, L, R, vel)
-@inline scalar_face(s::Limiter, LL, L, R, RR, vel) = facelim(s, LL, L, R, RR, vel)
+@inline scalar_face(s::ConvectionScheme, LL, L, R, RR, vel, x) = face(s, L, R, vel)
+@inline scalar_face(s::Limiter, LL, L, R, RR, vel, x) = facelim(s, LL, L, R, RR, vel, x)
 
 # The convective flux through face f of row j along x, and of column i along y: the velocity there
 # times the scalar there, which on a side that is not periodic is the side's own value, and
@@ -59,14 +59,16 @@ Base.@propagate_inbounds function flux_x(C, U, g::Grid, bcs, s, f, j, t)
     f == 1 && !(bcs.west isa Periodic) && return u * side_value(bcs.west, C[2, j], gap(ax, 1), cell_at(g.yaxis, j), t)
     f == Nx + 1 && !(bcs.east isa Periodic) &&
         return u * side_value(bcs.east, C[Nx+1, j], gap(ax, Nx + 1), cell_at(g.yaxis, j), t)
-    return u * scalar_face(s, scalar_along_x(C, g, f - 1, j), C[f, j], C[f+1, j], scalar_along_x(C, g, f + 2, j), u)
+    return u * scalar_face(s, scalar_along_x(C, g, f - 1, j), C[f, j], C[f+1, j], scalar_along_x(C, g, f + 2, j), u,
+                           cell_distances(ax, g.ends.west, g.ends.east, Nx, f))
 end
 Base.@propagate_inbounds function flux_y(C, V, g::Grid, bcs, s, i, f, t)
     v, Ny, ay = V[i, f], g.Ny, g.yaxis
     f == 1 && !(bcs.south isa Periodic) && return v * side_value(bcs.south, C[i, 2], gap(ay, 1), cell_at(g.xaxis, i), t)
     f == Ny + 1 && !(bcs.north isa Periodic) &&
         return v * side_value(bcs.north, C[i, Ny+1], gap(ay, Ny + 1), cell_at(g.xaxis, i), t)
-    return v * scalar_face(s, scalar_along_y(C, g, i, f - 1), C[i, f], C[i, f+1], scalar_along_y(C, g, i, f + 2), v)
+    return v * scalar_face(s, scalar_along_y(C, g, i, f - 1), C[i, f], C[i, f+1], scalar_along_y(C, g, i, f + 2), v,
+                           cell_distances(ay, g.ends.south, g.ends.north, Ny, f))
 end
 
 # K = div(u c) - c div(u) on the cells, as (fe - fw + r fn - r fs - c (ue - uw + r vn - r vs)) / Δx
@@ -75,7 +77,7 @@ end
 # conserved but for what crosses the sides. The second term keeps a uniform scalar uniform when the
 # velocity is not solenoidal, as at an impulsive start through an inflow, whose first step convects
 # with the fluid still at rest inside the domain (as OpenFOAM's bounded schemes do). On a stretched
-# grid the face values are taken along the indices, as for the velocity (convection.jl).
+# grid the face values are the velocity's (convection.jl): plain means, but for the limiters.
 function scalar_convection!(K, C, U, V, g::Grid, bcs, s::ConvectionScheme, t)
     Nx, Ny, ax, ay = g.Nx, g.Ny, g.xaxis, g.yaxis
     @inbounds for j in 2:Ny+1, i in 2:Nx+1

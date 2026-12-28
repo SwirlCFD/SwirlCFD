@@ -50,6 +50,55 @@ end
     @test SwirlCFD.facelim(s, 5.0, 5.0, 5.0, 5.0,  1.0) == 5.0   # flat -> upwind value
 end
 
+# On a stretched axis the limiters compare slopes and take the value at the face's own place: cells of
+# the widths w, whose neighbours differ up to ninefold, and the faces between them.
+@testset "the limiters follow a stretched axis" begin
+    E = SwirlCFD
+    f = [0.0, 0.1, 0.4, 0.5, 1.4, 1.6, 1.9, 2.8, 3.0]
+    ring = Grid(8, 2, 3.0, 1.0, (west = E.Wrapped(), east = E.Wrapped(), south = E.Closed(), north = E.Closed());
+                x = MappedSpacing(ξ -> f[round(Int, 8ξ)+1] / 3))
+    a, W, n = ring.xaxis, E.Wrapped(), 8
+    limiters = (VanLeer(), Koren(), Minmod(), Superbee(), MC())
+    cells, faces = (k -> E.cell_distances(a, W, W, n, k)), (k -> E.face_distances(a, W, W, n, k))
+    # the distances from the positions a period on either side
+    cell(k) = E.cell_at(a, mod(k - 2, n) + 2) + 3.0 * fld(k - 2, n)
+    face(k) = f[mod(k - 1, n)+1] + 3.0 * fld(k - 1, n)
+    @test all(k -> collect(cells(k)) ≈ diff([cell(k - 1), cell(k), face(k), cell(k + 1), cell(k + 2)]), 1:n+1)
+    @test all(k -> collect(faces(k)) ≈ diff([face(k - 2), face(k - 1), cell(k), face(k), face(k + 1)]), 2:n+2)
+    # beyond the other ends, the image of the cells inside; the distances of equal cells
+    C, O = E.Closed(), E.Open()
+    @test all(e -> E.cell_distances(a, e, e, n, 1)[1] == a.d[2] && E.cell_distances(a, e, e, n, n + 1)[4] == a.d[n], (C, O))
+    @test E.face_distances(a, O, O, n, 1)[1] == a.w[2] && E.face_distances(a, O, O, n, n + 2)[4] == a.w[n+1]
+    @test E.cell_distances(Grid(8).xaxis, C, C, 8, 3) === E.face_distances(Grid(8).xaxis, C, C, 8, 3) === nothing
+    for s in limiters
+        for vel in (1.0, -1.0)
+            # a straight line gives its own value at the face; equal distances, the uniform formula
+            @test all(k -> isapprox(E.facelim(s, cell(k - 1), cell(k), cell(k + 1), cell(k + 2), vel, cells(k)), face(k); atol = 1e-14), 1:n+1)
+            @test all(k -> E.facelim(s, face(k - 2), face(k - 1), face(k), face(k + 1), vel, faces(k)) ≈ cell(k), 2:n+2)
+            for q in ((0.0, 1.0, 3.0, 4.0), (0.0, 2.0, 1.0, 5.0), (1.0, 1.0, 1.0, 2.0), (0.0, 3.0, 4.0, 4.5))
+                @test E.facelim(s, q..., vel, (0.2, 0.1, 0.1, 0.2)) ≈ E.facelim(s, q..., vel) == E.facelim(s, q..., vel, nothing)
+            end
+            @test E.facelim(s, NaN, 1.0, 3.0, 4.0, vel, (0.2, 0.1, 0.3, 0.2)) == 2.0         # on a closed side
+        end
+        # A profile carried round the ring by Euler, at the largest step for which the scheme is TVD,
+        # half the narrowest cell's: its total variation never grows and it stays within its bounds.
+        for (values, lines) in ((k -> cells(k), k -> a.w[k+1]), (k -> faces(k + 1), k -> a.d[k+1])), vel in (1.0, -1.0)
+            q = [0.0, 1.0, 1.0, 0.2, 0.7, 0.0, 0.0, 0.4]
+            at(k) = q[mod(k - 1, n)+1]
+            variation() = sum(k -> abs(at(k + 1) - at(k)), 1:n)
+            tv, ok = variation(), true
+            for _ in 1:60
+                # flux k lies between the values k-1 and k, value k in a volume of the width lines(k)
+                F = [vel * E.facelim(s, at(k - 2), at(k - 1), at(k), at(k + 1), vel, values(k)) for k in 1:n+1]
+                q = [q[k] - 0.05 * (F[k+1] - F[k]) / lines(k) for k in 1:n]
+                ok &= variation() <= tv + 1e-13 && all(-1e-14 .<= q .<= 1 + 1e-14)
+                tv = variation()
+            end
+            @test ok
+        end
+    end
+end
+
 # Beyond a closed side the limiters read the normal velocity that continuity continues from the
 # side's: a linear solenoidal field through inflows continues linearly, on stretched cells too. A
 # free-slip wall gives the mirror image, -u, and a no-slip one u itself, where they go upwind.

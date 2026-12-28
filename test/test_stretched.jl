@@ -207,6 +207,17 @@ end
     end
 end
 
+# The limiters follow the spacing where the widths jump: each cell e^(2/n) times as wide as the one
+# before it, round the periodic vortex, but for one sevenfold jump on a slope of its velocity. With
+# ratios of differences along the indices, not of slopes, the error is 1.56e-2 on 64 cells.
+@testset "the limiters keep their accuracy where the widths jump" begin
+    geometric(ξ) = expm1(2ξ) / expm1(2)
+    sawtooth = MappedSpacing(ξ -> (η = ξ + 0.25; floor(η) + geometric(η - floor(η)) - geometric(0.25)))
+    r = mms_convergence(n -> MAC2(n; scheme = VanLeer(), x = sawtooth, y = sawtooth), (32, 64);
+                        pb = TaylorGreenVortex(periodic = true), tend = 0.25)
+    @test r.eu[end] < 3.5e-3 && r.order_u[end] > 1.5                       # 2.85e-3 and 1.65 observed
+end
+
 # Cells clustered toward a thin layer resolve it with fewer cells: Stokes' second problem, whose
 # layer next to the oscillating wall is √(2ν/ω) = 0.18 deep, with the cells clustered toward that
 # wall, is about fourteen times as accurate as on uniform cells, and still second order.
