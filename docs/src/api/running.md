@@ -7,6 +7,16 @@ simulate
 solve_cavity
 ```
 
+## Steady states and their stability
+
+`steady_state` finds a steady flow without following it in time, and `leading_modes` the small
+disturbances that grow the fastest, or decay the slowest, about it.
+
+```@docs
+steady_state
+leading_modes
+```
+
 ## Time schemes
 
 ```@docs

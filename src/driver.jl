@@ -27,14 +27,7 @@ s.u_cl                # u along the vertical centreline, at the heights s.yu
 """
 function simulate(pb::Problem, d::Discretization, ts::TimeScheme = AB2();
                   tol = 1e-7, maxit = 400_000, dt = nothing, tend = nothing, verbose = false, callback = nothing)
-    check_domain(d, pb)
-    check_boundary_conditions(d, pb)
-    check_scalars(d, pb)
-    check_turbulence(d, pb)                         # before the viscosity's: a turbulence model is one
-    check_viscosity(d, pb)
-    check_density(d, pb)
-    check_solids(d, pb)
-    check_bodies(d, pb)
+    check_problem(d, pb)
     st = initial_state(d, pb)
     all(map(===, velocity(st), velocity(st))) ||
         error("velocity(state) must return the state's own arrays (or views of them), not copies: ",
@@ -52,6 +45,19 @@ function simulate(pb::Problem, d::Discretization, ts::TimeScheme = AB2();
     it, t, res = run!(st, tw, ws, d, pb, ts, dt_, tol, maxit, tend, verbose, callback)
     return (; centerlines(d, st)..., iters = it, residual = res, dt = dt_, t = t,
               divmax = max_divergence(d, ws, st), discretization = d, state = st)
+end
+
+# Whether the discretization solves the problem: an error says what it does not take.
+function check_problem(d, pb)
+    check_domain(d, pb)
+    check_boundary_conditions(d, pb)
+    check_scalars(d, pb)
+    check_turbulence(d, pb)                         # before the viscosity's: a turbulence model is one
+    check_viscosity(d, pb)
+    check_density(d, pb)
+    check_solids(d, pb)
+    check_bodies(d, pb)
+    return nothing
 end
 
 # dt if given, else the time scheme's default on this discretization; either must be positive and

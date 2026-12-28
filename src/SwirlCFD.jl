@@ -68,6 +68,7 @@ include("dgsem/scalars.jl")
 include("dgsem/properties.jl")
 
 include("driver.jl")             # simulate, solve_cavity
+include("steady.jl")             # steady states by Newton–Krylov, and their least stable modes
 include("verification.jl")       # manufactured-solution checks for any discretization
 
 export Problem, LidDrivenCavity, BackwardFacingStep, DipoleWallCollision
@@ -92,6 +93,6 @@ export TimeScheme, Euler, AB2, RK3, RK3CN
 export ConvectionScheme, Central, Blend
 export Limiter, VanLeer, Koren, Minmod, Superbee, MC
 export Grid, Grid3, Params, Fields, Fields3, Spacing, UniformSpacing, ClusteredSpacing, MappedSpacing, cell_centres, cell_faces
-export simulate, solve_cavity, mms_convergence, mms_temporal_order
+export simulate, solve_cavity, steady_state, leading_modes, mms_convergence, mms_temporal_order
 
 end

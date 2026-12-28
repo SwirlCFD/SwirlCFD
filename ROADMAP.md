@@ -1003,8 +1003,6 @@ suite, and 3D and large-eddy simulation, are [done](#done). The phase is release
 
 ## Any time
 
-- Newton–Krylov steady solver and linear stability analysis: faster steady states, and the Hopf
-  point of step 21 computed directly.
 - Registration in Julia's General registry.
 - More on GPUs: scalars and their buoyancy, 3D, and a forcing evaluated on the device.
 
