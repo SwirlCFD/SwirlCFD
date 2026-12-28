@@ -107,6 +107,12 @@ the release notes.
   bit, but where a west or east wall sliding along itself meets a wall at the south or north: the
   velocity's ghosts in those corners, which the limiters and a variable viscosity's shear rate
   read, now take that wall's speed, as those of the south and north walls did.
+- The TVD limiters follow a stretched grid's spacing, for the velocity, the scalars and the turbulence
+  models' fields. They took their ratios of differences along the indices, which clipped where the
+  widths jump; they now compare slopes and take the value at the face's own place. On the periodic
+  Taylor–Green vortex with a sevenfold jump on its slope, van Leer's error on 64 × 64 cells falls from
+  1.56e-2 to 2.85e-3, and its order to 128 cells is 2.28. Runs on uniform cells are unchanged bit for
+  bit.
 - Launder and Sharma's turbulence no longer dies away in a long channel on few cells along it. The
   turbulence models' substeps grew with the cells' length, too long for the turbulence to build up,
   and the flow went laminar (Re_τ = 587, 4 × 256 cells, 16 long). They now count no cell as wider

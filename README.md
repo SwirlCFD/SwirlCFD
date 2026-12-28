@@ -1437,11 +1437,26 @@ explicitly by RK3. So does the flow of a fluid with a variable viscosity or dens
 Carreau fluid, ρ(x, y, t), and the Carreau fluid with ρ(x, y, t) (velocity 1.99 to 2.09, pressure
 1.99 to 2.03). At a steady state the pressure converges at second order (1.98 to 2.07 from N = 32
 to 64). On cells clustered toward both ends the time schemes keep their orders (N = 16): Euler
-1.06, AB2 2.00, RK3 2.99, and RK3-CN 2.47 on the smallest steps (2.76 on the largest). The TVD
-limiters take their ratios of differences along the indices. Where the spacing is smooth they stay
-second order (van Leer and Koren, 1.95 to 2.37 from N = 64), but where the widths jump across a
-periodic side they clip there: the periodic Taylor–Green vortex's velocity converges at 1.52 to
-1.66, against 1.84 and 1.96 with central convection.
+1.06, AB2 2.00, RK3 2.99, and RK3-CN 2.47 on the smallest steps (2.76 on the largest).
+
+The TVD limiters compare slopes, each difference over the distance between its points, and take the
+value at the face's own place between them, so on a straight profile they are exact however the
+widths jump. Where the spacing is smooth they are second order (van Leer and Koren, 1.91 to 2.35
+from N = 64). To put a jump on a slope of the periodic Taylor–Green vortex, the geometric progression
+begins a quarter of the way along each direction, its sevenfold jump inside the domain:
+
+| Velocity error, n | 16 | 32 | 64 | 128 | order from 64 |
+|---|---|---|---|---|---|
+| van Leer | 2.01e-2 | 8.92e-3 | 2.85e-3 | 5.85e-4 | 2.28 |
+| Koren | 2.03e-2 | 1.14e-2 | 3.89e-3 | 9.38e-4 | 2.05 |
+| central | 6.45e-2 | 5.14e-2 | 2.78e-2 | 1.16e-2 | 1.26 |
+
+With the ratios of plain differences, as on uniform cells, van Leer's error on 64 cells is 1.56e-2.
+Central convection takes the mean of the two points wherever the face lies between them, which
+conserves kinetic energy but costs accuracy at a jump. On the cells clustered toward the west and
+north, and on the maps, the vortex's velocity is largest right where the widths jump, across the
+periodic sides. There every limiter clips, on any cells, and the velocity converges at 1.64 to
+1.75, against 1.84 and 1.96 with central convection.
 
 Clustering pays where a flow has a thin layer. In Stokes' second problem the layer by the
 oscillating wall is √(2ν/ω) deep. On N × 2N cells clustered toward that wall (β = 2), the velocity
