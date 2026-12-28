@@ -683,6 +683,26 @@ d = MAC2(32, 48, 32; y = ClusteredSpacing(2.0))               # the first centre
 s = simulate(pb, d, RK3CN(); tend = 20.0, dt = 0.005)         # 5 min
 ```
 
+**Steady states and their stability.** `steady_state(pb, d)` finds the steady flow without following
+it in time, by a Newton–Krylov method that forms no matrix: its equations are "one step leaves the
+state as it is", for a step that takes the diffusion and the pressure implicitly, whose length only
+preconditions them. From rest it goes through backward Euler steps in time that lengthen as the
+residual falls. It also finds steady flows that are unstable, which `simulate` would leave, and
+`from` starts it from another steady state, at a nearby Re say. `leading_modes(pb, d, state)` then
+gives the least stable eigenvalues λ of the flow linearized about that state, whose disturbances
+grow as e^{λt}, and their modes, by Arnoldi's method on the time scheme's own steps. Both work with
+MAC2, in 2D and 3D, MAC4 and the DGSEM, with transported scalars and their buoyancy and with
+immersed bodies, for a constant viscosity and density and without solid blocks
+([src/steady.jl](src/steady.jl)):
+
+```julia
+pb, d = LidDrivenCavity(Re = 1000.0), MAC2(128)
+s = steady_state(pb, d)                            # what simulate returns, but for the times
+r = steady_state(LidDrivenCavity(Re = 2000.0), d; from = s.state)
+m = leading_modes(pb, d, s.state; nev = 3)
+m.values                                           # growth rates and angular frequencies, σ + iω
+```
+
 ## Examples
 
 Each example is a flow with reference data (an exact solution or a published benchmark) in a folder
@@ -2007,6 +2027,7 @@ Useful references: Kopriva, *Implementing Spectral Methods for Partial Different
 | [src/turbulence.jl](src/turbulence.jl) | turbulence models: `TurbulenceModel`, `KEpsilon` and its wall functions, the low-Reynolds-number `LaunderSharmaKEpsilon` and `ChienKEpsilon`, `TurbulentChannel`, `TurbulentBackwardStep`, `manufactured_turbulence` |
 | [src/timestepping.jl](src/timestepping.jl) | `Euler` / `AB2` / `RK3` / `RK3CN`, written against the interface |
 | [src/driver.jl](src/driver.jl) | `simulate` (with its `callback`), `solve_cavity` |
+| [src/steady.jl](src/steady.jl) | `steady_state`, a Newton–Krylov solver, and `leading_modes`, the least stable modes about a steady flow |
 | [src/verification.jl](src/verification.jl) | `mms_convergence`, `mms_temporal_order` |
 | [src/threads.jl](src/threads.jl) | multithreading: loops spread over Julia's threads, `threading` |
 | [src/mac/mac2.jl](src/mac/mac2.jl) | `MAC2`: the interface on the staggered grid, and the methods it shares with `MAC4` |

@@ -65,6 +65,7 @@ const FILES = [
     "test_solids.jl" => (72, 50),
     "test_bodies.jl" => (19, 52),
     "test_3d.jl" => (125, 153),
+    "test_steady.jl" => (100, 200),
 ]
 # And the examples' checks, without coverage; one not listed counts as 30 seconds.
 const EXAMPLE_TIMES = (;
