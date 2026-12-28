@@ -172,7 +172,7 @@ and `cell_faces(grid)` give the positions along each direction, and the centreli
 `simulate` returns interpolate linearly where the middle of the domain is not a face. The default
 step follows the narrowest cells, and the solves along a stretched direction are dense, so
 clustering costs time as well as buying accuracy: in the cavity above, it makes the centreline
-errors against Botella & Peyret 2.7 and 3.6 times smaller (u and v), in 3.5 times as many steps
+errors against Botella & Peyret 2.8 and 3.7 times smaller (u and v), in 3.4 times as many steps
 ([Verification](#verification)). With `psolver = :cg` the cells must be uniform, and MAC4's cells
 are uniform only. The DGSEM takes the same spacings for its elements, `DGSEM(Kx, Ky, p; x, y)`,
 the faces between elements lying where MAC2's cell faces would; its default step follows the
@@ -1453,9 +1453,9 @@ Leer, RK3-CN, cells clustered toward every wall):
 | Cells | u error | v error | default dt | steps to the steady state |
 |---|---|---|---|---|
 | uniform | 2.05e-2 | 2.85e-2 | 1.08e-2 | 9899 |
-| β = 1 | 8.28e-3 | 1.18e-2 | 6.11e-3 | 18478 |
-| β = 1.5 | 7.54e-3 | 8.00e-3 | 3.38e-3 | 34156 |
-| β = 2 | 1.08e-2 | 8.22e-3 | 1.69e-3 | 69685 |
+| β = 1 | 8.23e-3 | 1.17e-2 | 6.11e-3 | 18430 |
+| β = 1.5 | 7.39e-3 | 7.80e-3 | 3.38e-3 | 34057 |
+| β = 2 | 1.05e-2 | 7.81e-3 | 1.69e-3 | 69560 |
 
 The default step follows the narrowest cells, so the steps grow with β. The tests also check the
 stretched kernels directly. Cells of equal width laid out by a map (`MappedSpacing(identity)`) run
