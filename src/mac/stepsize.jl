@@ -11,6 +11,13 @@ function hconv(g::Grid)
     dx, dy = min_width(g.xaxis), min_width(g.yaxis)
     return dx == dy ? dx : 2 / (1 / dx + 1 / dy)
 end
+# A parallel flow (is_parallel, problems.jl), along x with v = 0, crosses no cells along y, however
+# narrow, so its h_c is Δx: the step of square cells as wide, on which the safety factors below were
+# measured. That is half of what |u|/Δx <= U alone would allow, since those factors count on the
+# cavity's |u| + |v| staying well below 2U, while here |u| reaches U and more (the turbulent
+# channel's centreline velocity is 1.2 times its scale). Cells longer than half the domain's smaller
+# side count as that long, as in the turbulence models' substeps (turbulence.jl).
+hconv(g::Grid, pb::Problem) = is_parallel(pb) ? convective_width(min_width(g.xaxis), g) : hconv(g)
 function hvisc2(g::Grid)                                                            # h_ν²
     dx, dy = min_width(g.xaxis), min_width(g.yaxis)
     return dx == dy ? dx^2 : 2 / (1 / dx^2 + 1 / dy^2)
@@ -20,8 +27,10 @@ end
 # Measured at Re = 1000 with van Leer they sit at least 48x (N = 32) to 6x (N = 128) below the
 # true AB2 limit (central: at least 64x to 12x), and that limit shrinks like h^1.5, so no fixed
 # CFL number is safe for AB2 on fine grids.
-stable_dt(g::Union{Grid, Grid3}, p::Params, ::Euler; safety = 0.5) = safety * min(hconv(g) / abs(p.ulid), hvisc2(g) / (4p.nu), 2p.nu / p.ulid^2)
-stable_dt(g::Union{Grid, Grid3}, p::Params, ::AB2; safety = 0.5) = safety * min(hconv(g) / abs(p.ulid), hvisc2(g) / (8p.nu), p.nu / p.ulid^2)
+stable_dt(g::Union{Grid, Grid3}, p::Params, ::Euler; safety = 0.5, hc = hconv(g)) =
+    safety * min(hc / abs(p.ulid), hvisc2(g) / (4p.nu), 2p.nu / p.ulid^2)
+stable_dt(g::Union{Grid, Grid3}, p::Params, ::AB2; safety = 0.5, hc = hconv(g)) =
+    safety * min(hc / abs(p.ulid), hvisc2(g) / (8p.nu), p.nu / p.ulid^2)
 
 # Schemes whose step does not depend on the convection scheme ignore it.
 stable_dt(g::Union{Grid, Grid3}, p::Params, ts::TimeScheme, ::ConvectionScheme; kw...) = stable_dt(g, p, ts; kw...)
@@ -32,10 +41,10 @@ stable_dt(g::Union{Grid, Grid3}, p::Params, ts::TimeScheme, ::ConvectionScheme; 
 # reaching -2(|u|/Δx + |v|/Δy) (see RK3's below), inside Euler's stability region while
 # (|u|/Δx + |v|/Δy) dt <= 1 and AB2's while it is at most 1/2. The velocity's own step, which
 # keeps that last limit with ν > 0, holds it to 0.71 for Euler and 0.35 for AB2 on square cells.
-scalar_stable_dt(g::Grid, p::Params, ts::TimeScheme, cs::ConvectionScheme) = stable_dt(g, p, ts, cs)
-scalar_stable_dt(g::Grid, p::Params, ts::Union{Euler, AB2}, ::Limiter) = limiter_dt(g, p, ts)
-limiter_dt(g::Grid, p::Params, ::Euler; safety = 0.5) = safety * min(hconv(g) / abs(p.ulid), hvisc2(g) / (4p.nu))
-limiter_dt(g::Grid, p::Params, ::AB2; safety = 0.5) = safety * min(hconv(g) / abs(p.ulid), hvisc2(g) / (8p.nu))
+scalar_stable_dt(g::Grid, p::Params, ts::TimeScheme, cs::ConvectionScheme; kw...) = stable_dt(g, p, ts, cs; kw...)
+scalar_stable_dt(g::Grid, p::Params, ts::Union{Euler, AB2}, ::Limiter; kw...) = limiter_dt(g, p, ts; kw...)
+limiter_dt(g::Grid, p::Params, ::Euler; safety = 0.5, hc = hconv(g)) = safety * min(hc / abs(p.ulid), hvisc2(g) / (4p.nu))
+limiter_dt(g::Grid, p::Params, ::AB2; safety = 0.5, hc = hconv(g)) = safety * min(hc / abs(p.ulid), hvisc2(g) / (8p.nu))
 
 # RK3 is stable to |λ dt| = √3 on the imaginary axis and 2.51 on the negative real axis.
 # Central convection has |λ| <= |u| / Δx + |v| / Δy <= 2U / h_c and the Laplacian 8ν / h_ν².
@@ -51,10 +60,10 @@ rk_safety(::RK3,   ::ConvectionScheme) = 0.4
 rk_safety(::RK3CN, ::Central)          = 1.5
 rk_safety(::RK3CN, ::ConvectionScheme) = 0.8
 
-stable_dt(g::Union{Grid, Grid3}, p::Params, ts::RK3, cs::ConvectionScheme; safety = rk_safety(ts, cs)) =
-    safety * min(sqrt(3) * hconv(g) / (2abs(p.ulid)), 2.51 * hvisc2(g) / (8p.nu))
-stable_dt(g::Union{Grid, Grid3}, p::Params, ts::RK3CN, cs::ConvectionScheme; safety = rk_safety(ts, cs)) =
-    safety * sqrt(3) * hconv(g) / (2abs(p.ulid))
+stable_dt(g::Union{Grid, Grid3}, p::Params, ts::RK3, cs::ConvectionScheme; safety = rk_safety(ts, cs), hc = hconv(g)) =
+    safety * min(sqrt(3) * hc / (2abs(p.ulid)), 2.51 * hvisc2(g) / (8p.nu))
+stable_dt(g::Union{Grid, Grid3}, p::Params, ts::RK3CN, cs::ConvectionScheme; safety = rk_safety(ts, cs), hc = hconv(g)) =
+    safety * sqrt(3) * hc / (2abs(p.ulid))
 
 # A phase field's step (MAC2's stable_dt). Its convection and its diffusivity κ limit it as a
 # scalar's, except that under Euler and AB2 central convection is stabilized by the net diffusion

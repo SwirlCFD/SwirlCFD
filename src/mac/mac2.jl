@@ -278,7 +278,8 @@ implicit_viscous!(d::MAC2, ws::MACWorkspace, st::Fields, c, pb::Problem, t) =
 # limiter does not, scalar_stable_dt). So the velocity's step with a variable viscosity is the
 # smaller of those for the bounds of its model, and with a variable density, whose viscous term
 # has the coefficient ν/ρ, for the bounds of ν/ρ. A phase field's step is phase_field_stable_dt's,
-# a volume fraction's volume_fraction_dt's.
+# a volume fraction's volume_fraction_dt's. A parallel flow's convection counts the cells' widths
+# along it only (hconv).
 function stable_dt(d::MAC2, pb::Problem, ts::TimeScheme)
     is3d(pb) && return stable_dt3(d, pb, ts)
     U, (νlo, νhi) = velocity_scale(pb), viscosity_bounds(pb)
@@ -289,13 +290,14 @@ function stable_dt(d::MAC2, pb::Problem, ts::TimeScheme)
         νlo, νhi = νlo / ρhi, νhi / ρlo
     end
     g = grid(d, pb)
-    dt = stable_dt(g, Params(U / νhi, U, νhi), ts, d.scheme)
-    νlo == νhi || (dt = min(dt, stable_dt(g, Params(U / νlo, U, νlo), ts, d.scheme)))
+    hc = hconv(g, pb)
+    dt = stable_dt(g, Params(U / νhi, U, νhi), ts, d.scheme; hc)
+    νlo == νhi || (dt = min(dt, stable_dt(g, Params(U / νlo, U, νlo), ts, d.scheme; hc)))
     for s in scalars(pb)
         κ = s.diffusivity
         dt = min(dt, s.cahn_hilliard !== nothing ? phase_field_stable_dt(g, s, U, νlo, ts, d.scalar_scheme) :
                      s.volume_tracking !== nothing ? volume_fraction_dt(g, s, U, νlo, ts) :
-                     scalar_stable_dt(g, Params(U / κ, U, κ), ts, d.scalar_scheme))
+                     scalar_stable_dt(g, Params(U / κ, U, κ), ts, d.scalar_scheme; hc))
     end
     return dt
 end

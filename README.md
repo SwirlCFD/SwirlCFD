@@ -440,7 +440,8 @@ s = simulate(pb, MAC2(4, 128; y = ClusteredSpacing(2.5)), RK3CN(); dt = 0.05, to
 ```
 
 The flow is uniform along the channel, so its length L only sets the step that convection along it
-allows; the default step would follow the smallest cells. The constants are keywords
+allows. The default step follows the cells' widths along the channel too, up to half its height,
+and not the fine cells across it. The constants are keywords
 (`ChienKEpsilon(Cμ = 0.09, C1 = 1.35, C2 = 1.8, σk = 1.0, σε = 1.3)`, and Launder and Sharma's
 C1 = 1.44 and C2 = 1.92), and `bcs`, `initial`, `sources` and `exact` are as for `KEpsilon`, by
 default k = ε̃ = 0 on the no-slip walls. In the channel, Launder and Sharma's model needs finer
@@ -727,7 +728,7 @@ julia --project=examples examples/rayleigh_benard/onset.jl                    # 
 julia --project=examples examples/mixed_convection/iwatsu.jl                  # about half an hour
 julia --project=examples examples/tall_cavity/christon.jl                     # 64 × 512 cells (about an hour)
 julia --project=examples examples/non_newtonian_cavity/syrakos_re1000.jl      # a Bingham plastic at Re = 1000 (about 4 minutes)
-julia --project=examples examples/turbulent_channel/channel.jl                # wall functions at Re_τ ≈ 1000 to 5200 (about 2 minutes)
+julia --project=examples examples/turbulent_channel/channel.jl                # wall functions at Re_τ ≈ 1000 to 5200 (about a minute)
 julia --project=examples examples/turbulent_channel/low_re.jl                 # the models that resolve the sublayer at Re_τ ≈ 180 to 590 (about 10 minutes)
 julia --project=examples examples/turbulent_backward_step/driver_seegmiller.jl   # k-ε with wall functions on three grids (about 25 minutes)
 julia --project=examples examples/free_shear_flows/spreading.jl               # the mixing layer and the plane jet with four models (about 3 minutes)
@@ -1732,6 +1733,10 @@ Conventions a discretization must respect:
   `IncompressibleCFD.domain(pb::MyProblem) = (2.0, 1.0)`: an unqualified definition creates a new
   function that the solver never calls, and for the optional methods nothing would complain (the
   run would use the unit square, or no forcing).
+- A problem whose flow stays parallel to x, v = 0, may say so with `is_parallel(pb) = true`, as
+  `TurbulentChannel` does: MAC2's default step then follows the cells' widths along x only, however
+  fine they are across. A wrapper of a problem is not parallel unless it says so; with passive
+  scalars (`WithScalars`) a parallel flow stays so.
 - The problem owns the domain and the discretization the resolution. A discretization that covers
   more than the unit square says so with `supports_domain` (MAC2 and the DGSEM: any rectangle); for
   the others `simulate` refuses any other domain instead of solving on the unit square. A problem in

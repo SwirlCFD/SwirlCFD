@@ -42,6 +42,11 @@ the release notes.
 
 ### Changed
 
+- `TurbulentChannel`'s default step no longer follows the narrow cells at its walls: its flow is
+  parallel to them, so the step follows the cells' widths along the channel, up to half its height.
+  With Launder and Sharma's model at Re_τ = 1000 on 4 × 64 cells clustered at the walls, RK3-CN's
+  is 0.0166 instead of 3.0e-4. Other problems keep their steps; one whose flow stays parallel to x
+  can take this one by defining `is_parallel(pb) = true`.
 - CI on a pull request takes about a quarter of an hour, where it took up to 54 minutes. The suite
   splits itself into parts that take about as long, by times listed in test/runtests.jl:
   `TEST_PART=k/n` runs one, and `TEST_SET=covering` or `rest` narrows it, in place of the three
