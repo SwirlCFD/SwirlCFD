@@ -123,12 +123,12 @@ function orthogonalize!(w, V, h, k, passes)
 end
 
 # z with A z ≈ b by GMRES (Saad & Schultz 1986), A given as A!(w, v), w = A v: until the residual is
-# rtol of b's, or V's columns are spent.
+# rtol of b's, or V's columns are spent. Returns whether it got there.
 function gmres!(z, A!, b, V, rtol)
     n = size(V, 2) - 1
     β = norm(b)
     fill!(z, 0.0)
-    β == 0 && return z
+    β == 0 && return true
     view(V, :, 1) .= b ./ β
     H, g, rot, h = zeros(n, n), zeros(n + 1), Vector{NTuple{2, Float64}}(undef, n), zeros(n)
     g[1] = β
@@ -148,7 +148,8 @@ function gmres!(z, A!, b, V, rtol)
         view(H, 1:k, k) .= view(h, 1:k)
         g[k], g[k+1] = c * g[k], -s * g[k]
     end
-    return mul!(z, view(V, :, 1:k), UpperTriangular(view(H, 1:k, 1:k)) \ view(g, 1:k))
+    mul!(z, view(V, :, 1:k), UpperTriangular(view(H, 1:k, 1:k)) \ view(g, 1:k))
+    return abs(g[k+1]) <= rtol * β
 end
 
 # The preconditioner's longest step, in flow times (flow_time). On the cavity's 64² cells at
@@ -171,7 +172,7 @@ function check_steppable(d, pb, who)
 end
 
 """
-    steady_state(pb, d; from = nothing, tol = 1e-9, maxit = 100, krylov = 200, verbose = false)
+    steady_state(pb, d; from = nothing, tol = 1e-9, maxit = 100, krylov = 500, verbose = false)
 
 The steady state of the problem `pb` on the discretization `d`, by a Newton–Krylov method instead of
 steps in time: the state that `simulate` would settle into, found with far fewer solves, and also
@@ -183,7 +184,9 @@ those at the end of the problem's `ramp_time`.
 - `tol`: the residual to reach, max|Δu|/dt and the same for every scalar over one step of `RK3CN`'s
   default length, as `simulate` measures it;
 - `maxit`: the most Newton iterations;
-- `krylov`: the most vectors each iteration's linear solver (GMRES) keeps, each as large as the state;
+- `krylov`: the most vectors each iteration's linear solver (GMRES) keeps, each as large as the state.
+  It takes more of them the higher the Reynolds number and the finer the grid, and where it runs out
+  Newton's method converges slowly or not at all, of which a warning tells;
 - `verbose`: print the residual at every iteration.
 
 Takes a fluid of constant viscosity and density, with any scalars that are not phase fields or volume
@@ -203,7 +206,7 @@ a = steady_state(LidDrivenCavity(Re = 1000.0), d)
 b = steady_state(LidDrivenCavity(Re = 2000.0), d; from = a.state)
 ```
 """
-function steady_state(pb::Problem, d::Discretization; from = nothing, tol = 1e-9, maxit = 100, krylov = 200, verbose = false)
+function steady_state(pb::Problem, d::Discretization; from = nothing, tol = 1e-9, maxit = 100, krylov = 500, verbose = false)
     check_problem(d, pb)
     check_steppable(d, pb, "steady_state")
     has_solids(pb) && throw(ArgumentError("steady_state does not take solid blocks: it solves for the viscous term, " *
@@ -237,7 +240,7 @@ function newton!(x, m::StepMap, tol, maxit, krylov, dt0, verbose)
     T = flow_time(m.pb)
     a0 = T / max(velocity_scale(m.pb), floatmin())           # makes the residual one in flow units
     res = residual(x)
-    τ, it = T, 0
+    τ, it, short = T, 0, 0
     while res > tol && it < maxit && τ > 1e-6T
         it += 1
         dt = 1 / (1 / (STOKES_STEP * T) + 1 / τ)
@@ -249,7 +252,7 @@ function newton!(x, m::StepMap, tol, maxit, krylov, dt0, verbose)
             imex_step!(Fp, m, xp, dt, τ, x)
             @. w = (F - Fp) / ε
         end
-        gmres!(z, A!, F, V, clamp(res * a0, 1e-3, 0.05))
+        gmres!(z, A!, F, V, clamp(res * a0, 1e-3, 0.05)) || (short += 1)
         @. xp = x + z
         new = residual(xp)
         verbose && println("it=$it  steps=$(m.steps[])  time step=$τ  residual=$new", new <= 2res ? "" : "  (taken back)")
@@ -261,6 +264,8 @@ function newton!(x, m::StepMap, tol, maxit, krylov, dt0, verbose)
             τ /= 5
         end
     end
+    res <= tol || @warn "steady_state: the residual is $res after $it iterations, above tol = $tol" *
+                        (short > 0 ? "; in $short of them the linear solver ran out of its $krylov vectors: give it more (krylov)" : "")
     return it, res
 end
 
