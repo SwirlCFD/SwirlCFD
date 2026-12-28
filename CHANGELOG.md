@@ -42,6 +42,10 @@ the release notes.
 
 ### Changed
 
+- MAC4's operators run on vector instructions: each direction's stencil has a loop of its own, the
+  wall closures beside it. Convection is 6 to 12 times as fast on 64² to 256² cells, the Laplacian
+  and the divergence 5 to 11 times, and an RK3CN step 1.5 to 2.8 times (medians on GitHub's Linux
+  runners). Results are unchanged bit for bit. The benchmark suite times MAC4's kernels.
 - `TurbulentChannel`'s default step no longer follows the narrow cells at its walls: its flow is
   parallel to them, so the step follows the cells' widths along the channel, up to half its height.
   With Launder and Sharma's model at Re_τ = 1000 on 4 × 64 cells clustered at the walls, RK3-CN's

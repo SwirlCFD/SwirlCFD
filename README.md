@@ -1582,11 +1582,13 @@ Re = 1000 AB2 takes about five steps to RK3-CN's one, so the two cost about the 
 
 MAC4's pressure and viscous solves are direct too: fast diagonalization takes four N × N matrix
 products, which on four BLAS threads cost 1.1–1.2 times MAC2's cosine-transform solve at
-N = 128–256 (about four times on one thread). A MAC4 step costs 2.3–2.7 MAC2 steps with RK3-CN
-(2.8–4.6 with RK3; N = 32–256, four BLAS threads), and its default step is 0.6 times MAC2's, so a
-unit of simulated time costs about four times as much on the same grid. The accuracy more than
-pays for it: on the cavity at Re = 1000, MAC4 at N = 128 reaches the steady state in 70 s, against
-371 s for MAC2 with van Leer at N = 256, with a centreline error 7.5 times smaller.
+N = 128–256 (about four times on one thread). A MAC4 step with RK3-CN costs 1.2 MAC2 steps at
+N = 128 and 1.3 at N = 256 on four BLAS threads (1.3 and 2.1 on one; medians on GitHub's Linux
+runners), and its default step is 0.6 times MAC2's, so a unit of simulated time costs 2.0 to 2.2
+times as much on the same grid. The accuracy more than pays for it: on the cavity at Re = 1000,
+MAC4 at N = 128 reached the steady state in 70 s, against 371 s for MAC2 with van Leer at N = 256,
+with a centreline error 7.5 times smaller, before its loops ran on vector instructions, which about
+halved the time of its step.
 
 The timings and stability margins come from the `studies` environment:
 
@@ -1631,9 +1633,10 @@ after (medians on GitHub's Linux runners, each pair on the same machine):
 | 60 × 4, p = 8 | 4 | 16.9 ms | 7.2 ms | 2.4 |
 
 A BenchmarkTools suite in [benchmark/](benchmark/) times MAC2's kernels on the cavity's flow at
-Re = 1000 on 128² and 512² cells, the DGSEM's on long lines of elements, and one step of each kind
-of run: the time schemes, stretched cells, a scalar with buoyancy, a turbulence model, a volume of
-fluid, an immersed body, MAC2 in 3D alone and with the dynamic model, MAC4 and the DGSEM.
+Re = 1000 on 128² and 512² cells, MAC4's on 64² to 256², the DGSEM's on long lines of elements, and
+one step of each kind of run: the time schemes, stretched cells, a scalar with buoyancy, a
+turbulence model, a volume of fluid, an immersed body, MAC2 in 3D alone and with the dynamic model,
+MAC4 and the DGSEM.
 [benchmark/run.jl](benchmark/run.jl) runs it, saves the medians and compares them with an earlier
 run's; CI runs each benchmark once, so that the suite keeps working:
 
