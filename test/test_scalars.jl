@@ -344,12 +344,14 @@ end
     @test_throws "scalar diffusivities" simulate(with(0.0), d, Euler(); tend = 0.1)
     @test_throws "only if a TVD limiter convects it" simulate(with(0.0), d, AB2(); tend = 0.1)
     @test dt(with(0.0), RK3()) == dt(pb, RK3())
-    # A TVD limiter needs no diffusion, so with one Euler and AB2 take the velocity's step, unless
-    # the scalar's diffusion binds; at that step the limiter keeps the scalar within its bounds
+    # A TVD limiter needs no diffusion: with one Euler takes the velocity's step, and AB2, whose
+    # velocity's is longer here, the limiter's own, 0.7h/4U without diffusion, unless the scalar's
+    # diffusion binds; at that step the limiter keeps the scalar within its bounds
     # (from 1/32 to 31/32 here), which central differences overshoot (to -0.059 and -0.040).
     tvd = MAC2(16; scalar_scheme = VanLeer())
     for ts in (Euler(), AB2())
-        @test IncompressibleCFD.stable_dt(tvd, with(0.0), ts) == IncompressibleCFD.stable_dt(tvd, with(1e-4), ts) == dt(pb, ts)
+        free, weak = IncompressibleCFD.stable_dt(tvd, with(0.0), ts), IncompressibleCFD.stable_dt(tvd, with(1e-4), ts)
+        @test ts isa Euler ? free == weak == dt(pb, ts) : free ≈ 0.7 / 64 && 0.99free < weak < free < dt(pb, ts)
         @test IncompressibleCFD.stable_dt(tvd, with(1.0), ts) < dt(pb, ts)
         ramp = WithScalars(pb, (; c = Scalar(diffusivity = 0.0, bcs = INSULATED, initial = (x, y) -> x)))
         c = simulate(ramp, tvd, ts; tend = 2.0).state.C.c[2:end-1, 2:end-1]
