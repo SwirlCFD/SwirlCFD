@@ -45,6 +45,10 @@ the release notes.
 - The tests run Aqua.jl's checks of the package and look for exported names without a docstring.
 - The package has a licence, MIT. It does not cover the reference data that the examples compare
   with.
+- `OnDevice(MAC2(...), backend)` runs MAC2 on a GPU in 2D, through KernelAbstractions.jl: every
+  boundary condition, convection scheme, spacing and time scheme, for a fluid of constant viscosity
+  and density. It computes in Float64 where the GPU has it and in Float32 otherwise, as on Apple's.
+  KernelAbstractions.jl is an optional dependency, which the GPU's package loads.
 
 ### Changed
 

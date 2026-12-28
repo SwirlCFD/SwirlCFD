@@ -7,6 +7,13 @@ MAC4
 DGSEM
 ```
 
+## On a GPU
+
+```@docs
+OnDevice
+on_host
+```
+
 ## Convection schemes
 
 ```@docs
