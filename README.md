@@ -3,6 +3,7 @@
 [![CI](https://github.com/Yuvraj2710/IncompressibleCFD/actions/workflows/CI.yml/badge.svg?branch=master)](https://github.com/Yuvraj2710/IncompressibleCFD/actions/workflows/CI.yml)
 [![docs](https://img.shields.io/badge/docs-dev-blue.svg)](https://yuvraj2710.github.io/IncompressibleCFD/dev/)
 [![codecov](https://codecov.io/gh/Yuvraj2710/IncompressibleCFD/graph/badge.svg)](https://codecov.io/gh/Yuvraj2710/IncompressibleCFD)
+[![licence](https://img.shields.io/badge/licence-MIT-blue.svg)](LICENSE)
 
 A Julia framework for incompressible flow in 2D and 3D, growing from a lid-driven cavity solver into
 a collection of flow models (heat transfer, turbulence, multiphase) that each ship with verification
@@ -105,6 +106,9 @@ The scheme is a **projection (fractional-step) method** on a **staggered MAC gri
 - runs to **steady state** (iterate until the residual of the velocity, and of every scalar, drops below `tol`) or as a **transient** to `tend` with a smooth lid ramp-up
 - **rectangular domains**: a problem is posed on `Lx × Ly`, and `MAC2(Nx, Ny)` covers it with `Nx × Ny` cells and `DGSEM(Kx, Ky, p)` with `Kx × Ky` elements, which need not be square
 - **stretched grids** (MAC2 and the DGSEM): the cells, or the elements, along each direction uniform, clustered toward one side or both by a hyperbolic tangent (`ClusteredSpacing`), or laid out by a map of one's own (`MappedSpacing`); MAC2's direct solves take dense eigendecompositions along a stretched direction and keep the fast transforms along a uniform one
+
+The code is under the [MIT licence](LICENSE). The reference data in the examples' `data/` folders are
+not part of it: they come from the publications and databases that each example's README names.
 
 ## Quick start
 
@@ -2013,6 +2017,7 @@ Useful references: Kopriva, *Implementing Spectral Methods for Partial Different
 | [test/](test/) | the test suite, which also runs every example's check |
 | [ROADMAP.md](ROADMAP.md) | the plan, step by step |
 | [CHANGELOG.md](CHANGELOG.md) | the releases and their changes, how versions are numbered and released |
+| [LICENSE](LICENSE) | the MIT licence |
 | [.github/workflows/](.github/workflows/) | CI (tests, coverage and a run of each benchmark), the documentation site and the release workflow |
 | [codecov.yml](codecov.yml) | coverage checks on pull requests |
 
