@@ -523,6 +523,11 @@ relative_change(f, old, scale) = maxabsdiff(f, old) / max(maximum(f), NEGLIGIBLE
 # of their explicit part (turbulence_rate, wall_resolved_rate): none if the rate is not finite, the
 # model's residual then being NaN, at which simulate stops, and an error beyond MAX_SUBSTEPS, which
 # only a diverging run needs.
+#
+# Their sources, first order in time, need short substeps while the turbulence builds up, which a
+# flow uniform along a long channel's few cells would not ask for: the rates count no cell as wider
+# than half the domain's smaller side. On longer substeps Launder and Sharma's turbulence died away
+# in the channel at Re_τ = 587 (4 x 256 cells, 16 long), whatever the flow's step.
 const MAX_SUBSTEPS = 10^5
 function turbulence_substeps(rate, dt)
     n = dt * rate / 0.4
@@ -531,6 +536,8 @@ function turbulence_substeps(rate, dt)
         error("simulation diverged: at the rate $rate the turbulence model would take $n substeps in a step of $dt; use a smaller dt")
     return max(1, ceil(Int, n))
 end
+
+convective_width(Δ, g::Grid) = min(Δ, min(g.Lx, g.Ly) / 2)
 
 # The substep that keeps the explicit part of k's and ε's step stable and positive: 0.4 over the
 # largest rate (|u|/Δx + |v|/Δy + 2D (1/Δx² + 1/Δy²)) over the cells, D the larger diffusivity.
@@ -544,7 +551,7 @@ function turbulence_rate(tf::TurbulenceFields, U, V, m::AbstractKEpsilon, ν, g:
         u = max(abs(U[i-1, j]), abs(U[i, j]))
         v = max(abs(V[i, j-1]), abs(V[i, j]))
         D = ν + max(tf.νt[i, j], tf.νt[i-1, j], tf.νt[i+1, j], tf.νt[i, j-1], tf.νt[i, j+1]) / σ
-        λ = max(λ, u / dx + v / dy + 2D * (1 / dx^2 + 1 / dy^2))
+        λ = max(λ, u / convective_width(dx, g) + v / convective_width(dy, g) + 2D * (1 / dx^2 + 1 / dy^2))
     end
     return λ
 end
@@ -560,7 +567,7 @@ function turbulence_rate(tf::TurbulenceFields, U, V, m::LowReKEpsilon, ν, g::Gr
         u = max(abs(U[i-1, j]), abs(U[i, j]))
         v = max(abs(V[i, j-1]), abs(V[i, j]))
         D = ν + max(tf.νt[i, j], tf.νt[i-1, j], tf.νt[i+1, j]) / σ
-        λ = max(λ, u / dx + v / dy + 2D / dx^2)
+        λ = max(λ, u / convective_width(dx, g) + v / convective_width(dy, g) + 2D / dx^2)
     end
     return λ
 end

@@ -69,6 +69,10 @@ the release notes.
 
 ### Fixed
 
+- Launder and Sharma's turbulence no longer dies away in a long channel on few cells along it. The
+  turbulence models' substeps grew with the cells' length, too long for the turbulence to build up,
+  and the flow went laminar (Re_τ = 587, 4 × 256 cells, 16 long). They now count no cell as wider
+  than half the domain's smaller side. Runs on finer cells are unchanged bit for bit.
 - A steady run whose turbulence decays away, as in a laminar flow, stops once the flow is steady. The
   turbulence's residual was relative to its fields' own maxima, which shrink at a constant rate
   there, so it levelled off and the run went on to `maxit`. The maxima now have a floor of 10⁻⁶ of
