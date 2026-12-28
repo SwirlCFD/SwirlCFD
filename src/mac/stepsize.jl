@@ -27,13 +27,16 @@ end
 # Measured at Re = 1000 with van Leer they sit at least 48x (N = 32) to 6x (N = 128) below the
 # true AB2 limit (central: at least 64x to 12x), and that limit shrinks like h^1.5, so no fixed
 # CFL number is safe for AB2 on fine grids.
-stable_dt(g::Union{Grid, Grid3}, p::Params, ::Euler; safety = 0.5, hc = hconv(g)) =
-    safety * min(hc / abs(p.ulid), hvisc2(g) / (4p.nu), 2p.nu / p.ulid^2)
-stable_dt(g::Union{Grid, Grid3}, p::Params, ::AB2; safety = 0.5, hc = hconv(g)) =
-    safety * min(hc / abs(p.ulid), hvisc2(g) / (8p.nu), p.nu / p.ulid^2)
+#
+# They need no convective limit h_c/U of their own, since the smaller of a viscous limit a h_ν²/ν and
+# a limit bν/U² is at most their geometric mean √(ab) h_ν/U, whatever ν. With Euler's ab = 1/2 and
+# AB2's 1/8 that is at most h_c/U on every grid: h_ν ≤ h_c in 2D, h_ν ≤ √1.5 h_c in 3D and h_ν ≤ √2 h_c
+# where a parallel flow's h_c is Δx.
+stable_dt(g::Union{Grid, Grid3}, p::Params, ::Euler; safety = 0.5) = safety * min(hvisc2(g) / (4p.nu), 2p.nu / p.ulid^2)
+stable_dt(g::Union{Grid, Grid3}, p::Params, ::AB2; safety = 0.5) = safety * min(hvisc2(g) / (8p.nu), p.nu / p.ulid^2)
 
-# Schemes whose step does not depend on the convection scheme ignore it.
-stable_dt(g::Union{Grid, Grid3}, p::Params, ts::TimeScheme, ::ConvectionScheme; kw...) = stable_dt(g, p, ts; kw...)
+# Schemes whose step does not depend on the convection scheme or on h_c ignore them.
+stable_dt(g::Union{Grid, Grid3}, p::Params, ts::TimeScheme, ::ConvectionScheme; hc = nothing, kw...) = stable_dt(g, p, ts; kw...)
 
 # A scalar's step (MAC2's stable_dt), p.nu being its diffusivity. Convected by a TVD limiter, a
 # scalar needs no diffusion to be stable with Euler or AB2, so its step drops their last limit,

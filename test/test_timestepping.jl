@@ -31,6 +31,18 @@ end
     @test IncompressibleCFD.stable_dt(g, p, AB2(), VanLeer(); safety = 0.3) == IncompressibleCFD.stable_dt(g, p, AB2(); safety = 0.3)
 end
 
+# Euler's and AB2's steps have no convective limit, which their other two always keep: at the ν where
+# those meet the step is longest, and still within safety h_c/U.
+@testset "Euler's and AB2's default steps keep within the convective limit" begin
+    grids = (Grid(16), Grid(16, 8), Grid(4, 64), Grid(8, 32; y = ClusteredSpacing(2.5)), IncompressibleCFD.Grid3(8, 8, 8), IncompressibleCFD.Grid3(4, 8, 32))
+    for g in grids, U in (0.5, -20.0), (ts, a, b) in ((Euler(), 1 / 4, 2), (AB2(), 1 / 8, 1))
+        dt(ν) = IncompressibleCFD.stable_dt(g, IncompressibleCFD.Params(abs(U) / ν, U, ν), ts, Central())
+        ν = sqrt(a / b * IncompressibleCFD.hvisc2(g)) * abs(U)
+        @test dt(ν) ≈ 0.5 * sqrt(a * b * IncompressibleCFD.hvisc2(g)) / abs(U) && dt(ν) < 0.5 * IncompressibleCFD.hconv(g) / abs(U)
+        @test dt(2ν) ≈ dt(ν / 2) ≈ dt(ν) / 2                       # viscosity limits the one, convection the other
+    end
+end
+
 # On cells of Δx ≠ Δy the limits use h_c = 2 / (1/Δx + 1/Δy) and h_ν² = 2 / (1/Δx² + 1/Δy²).
 @testset "default steps on cells of Δx ≠ Δy" begin
     g = Grid(16, 8)                                               # Δx = 1/16, Δy = 1/8
