@@ -79,8 +79,8 @@ function stress_divergence!(S::Tuple, d::MAC2, ws::MAC3Workspace, st::Fields3, p
     return νmax
 end
 
-function add_forcing!(F::Tuple, d::MAC2, ws::MAC3Workspace, pb::Problem, t)
-    g = ws.grid
+add_forcing!(F::Tuple, d::MAC2, ws::MAC3Workspace, pb::Problem, t) = add_forcing!(F, ws.grid, pb, t)
+function add_forcing!(F::Tuple, g::Grid3, pb::Problem, t)
     @inbounds for k in 2:g.Nz+1, j in 2:g.Ny+1, i in u_unknowns(g)
         F[1][i, j, k] += forcing(pb, uface(g, i, j, k)..., t)[1]
     end
@@ -99,20 +99,20 @@ function project!(d::MAC2, ws::MAC3Workspace, st::Fields3, dt, pb::Problem, t)
 end
 
 function update_pressure!(d::MAC2, ws::MAC3Workspace, st::Fields3, nu_cn)
-    if iszero(nu_cn)
-        st.P .+= ws.Φ
-    else
-        @. st.P += ws.Φ - 0.5 * nu_cn * ws.solver.D
-    end
+    add_pressure_increment!(st.P, ws.Φ, ws.solver.D, nu_cn / 2)
     return nothing
 end
 
 # With an eddy viscosity, RK3CN's correction of the pressure takes 2ν at the cell centres, ν being
 # the last stress_divergence!'s (update_pressure_variable!, interface.jl).
 function update_pressure_variable!(d::MAC2, ws::MAC3Workspace, st::Fields3, pb::Problem)
-    P, Φ, D, νc = st.P, ws.Φ, ws.solver.D, ws.visc.νc
-    @inbounds for k in 1:st.grid.Nz, j in 1:st.grid.Ny, i in 1:st.grid.Nx
-        P[i, j, k] += Φ[i, j, k] - νc[i+1, j+1, k+1] * D[i, j, k]
+    add_pressure_increment!(st.P, ws.Φ, ws.solver.D, ws.visc)
+    return nothing
+end
+function add_pressure_increment!(P, Φ, D, ev::EddyViscosity3)
+    νc = ev.νc
+    each_cell(P, axes(P)...) do i, j, k
+        @inbounds P[i, j, k] += Φ[i, j, k] - νc[i+1, j+1, k+1] * D[i, j, k]
     end
     return nothing
 end
