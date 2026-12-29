@@ -16,6 +16,7 @@ the release notes.
 
 ### Added
 
+- A logo: a swirl drawn by the cells of a grid ([docs/logo.svg](docs/logo.svg)).
 - The DGSEM takes a variable viscosity and a variable density, as MAC2 does. The stress is built
   from the velocity's gradients with central fluxes and a penalty weighted by the viscosity, which
   makes it the interior-penalty viscous term where ν is constant, so that RK3-CN keeps its fast

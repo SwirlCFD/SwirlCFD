@@ -40,6 +40,7 @@ end
 # u*/ln(E y*), where GitHub's does not. A table's columns without an alignment go left, as on GitHub.
 function adapt(text, from, page)
     text = replace(text, r"^\[[^\]]+\]: http.*\n?"m => "")                      # the changelog's link definitions
+    text = replace(text, r"\A<img [^\n]*>\n+" => "")                          # the README's logo: the sidebar has it
     blocks = split(text, r"(?<=\n)(?=[ ]*```)")
     code = false
     for (k, block) in enumerate(blocks)
@@ -69,6 +70,12 @@ function write_page(page, text, from)
     write(file, "```@meta\nEditURL = \"https://github.com/$REPO/blob/master/$from\"\n```\n\n", adapt(text, from, page))
 end
 
+# the sidebar's logo, which Documenter finds by its name, and the browser tab's icon
+mkpath(joinpath(PAGES, "assets"))
+for file in ("logo.svg", "favicon.ico")
+    cp(joinpath(@__DIR__, file), joinpath(PAGES, "assets", file); force = true)
+end
+
 for (file, page) in FILES
     write_page(page, read(joinpath(ROOT, file), String), file)
 end
@@ -82,6 +89,7 @@ makedocs(;
     format = Documenter.HTML(;
         canonical = "https://$(lowercase(OWNER)).github.io/$NAME/stable",
         edit_link = "master",
+        assets = ["assets/favicon.ico"],
         size_threshold = 1_000_000,                     # the changelog is long
         size_threshold_warn = 500_000,
         search_size_threshold_warn = 1_000_000,
