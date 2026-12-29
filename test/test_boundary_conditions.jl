@@ -2,7 +2,7 @@
 # discretization refusing the conditions it does not impose, and MAC2's and the DGSEM's walls,
 # periodic sides, inflow and outflow, operator by operator and against manufactured solutions. The
 # flows with exact solutions are checked here to solve Navier–Stokes and meet their sides'
-# conditions; the convergence to them is checked in examples/exact_solutions/.
+# conditions; the convergence to them is checked in SwirlCFD-Verification's validation/exact_solutions/.
 using Random
 
 # The problem pb with the boundary conditions bcs in place of its own.
@@ -166,7 +166,7 @@ end
 # outflow: the faces beyond it continue linearly, so the outflow face's control volume balances mass
 # as the cell inside it does (convected_u and convected_v, boundary.jl). Taken as the mirror image
 # there, they lost u ∂u/∂x on the outflow faces, and at Re = 800 a checkerboard grew at the outflow
-# (examples/backward_facing_step/). The limiters, second order on smooth flows, are exact there too.
+# (SwirlCFD-Verification's validation/backward_facing_step/). The limiters, second order on smooth flows, are exact there too.
 @testset "convection is exact on a linear flow at an outflow" begin
     Nx, Ny, Lx, Ly = 10, 8, 2.0, 1.0
     a, b, c, d = 1.0, 0.3, -0.4, 0.2

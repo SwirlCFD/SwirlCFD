@@ -27,7 +27,7 @@
 # give too few, the columns widen to five here. On circles of radius 2 to 6 cells the three left
 # neither enough heights nor enough midpoints, so κ = 0, in a third of the crossed cells at a radius
 # of 2 cells and in 4% at 5; with five every cell had enough heights, and the fits' largest error
-# was 0.15, 0.078, 0.042 and 0.021 times κ at radii of 3 to 6 cells (studies/vof_curvature.jl). At
+# was 0.15, 0.078, 0.042 and 0.021 times κ at radii of 3 to 6 cells (SwirlCFD-Verification's convergence/vof_curvature.jl). At
 # a face the curvature is the mean of the two cells' if both have one, else that of the one which
 # does.
 #

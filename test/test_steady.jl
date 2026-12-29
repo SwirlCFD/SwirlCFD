@@ -62,7 +62,7 @@ end
 
 @testset "an unstable steady state" begin
     # On a 2:1 rectangle the steady manufactured flow is linearly unstable from Re ≈ 40 on
-    # (studies/mms_stability.jl, from the dense linearized operator), so that a run in time leaves it.
+    # (SwirlCFD-Verification's convergence/mms_stability.jl, from the dense linearized operator), so that a run in time leaves it.
     ns = (16, 32)
     errs = map(ns) do n
         pb, d = ManufacturedSolution(Re = 60.0, Lx = 2.0), MAC2(2n, n)
@@ -98,7 +98,7 @@ end
 @testset "the least stable modes" begin
     @testset "a fluid at rest" begin
         # the slowest Stokes mode, whose rates on these cells are the dense operator's
-        # (studies/stokes_eigenvalue.jl; the square's own is 52.3447, ν = 1)
+        # (SwirlCFD-Verification's convergence/stokes_eigenvalue.jl; the square's own is 52.3447, ν = 1)
         rate(n) = -leading_modes(StillSquare(), MAC2(n), E.initial_state(MAC2(n), StillSquare()); nev = 1, dt = 2e-4).values[1]
         r = rate.((16, 32))
         @test maximum(abs ∘ imag, r) < 1e-4
@@ -106,14 +106,14 @@ end
         @test real(r[2]) ≈ 52.16 atol = 6e-3
     end
     @testset "an unstable flow" begin
-        # the leading modes of the dense linearized operator (studies/mms_stability.jl's, about this
+        # the leading modes of the dense linearized operator (SwirlCFD-Verification's convergence/mms_stability.jl's, about this
         # discrete steady state rather than the exact solution)
         pb, d = ManufacturedSolution(Re = 60.0, Lx = 2.0), MAC2(32, 16)
         m = leading_modes(pb, d, steady_state(pb, d; tol = 1e-11).state; nev = 3, dt = 0.005)
         @test maximum(abs, m.values .- [0.3624020, -0.8526779, -1.8255376 + 3.8339388im]) < 5e-5
     end
     @testset "the onset of convection" begin
-        # the critical mode's rates on 32 × 16 cells, from runs in time (examples/rayleigh_benard)
+        # the critical mode's rates on 32 × 16 cells, from runs in time (SwirlCFD-Verification's validation/rayleigh_benard)
         for (Ra, σ) in ((1600.0, -0.015051), (1700.0, 0.005046), (1800.0, 0.023464))
             pb, d = RayleighBenard(; Ra, L = 2π / 3.117, periodic = true, perturbation = 0.0), MAC2(32, 16)
             m = leading_modes(pb, d, steady_state(pb, d).state; nev = 1)

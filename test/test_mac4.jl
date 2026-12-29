@@ -144,7 +144,7 @@ end
 end
 
 # RK3 covers the explicit pressure update and RK3CN the implicit viscous solve; AB2 and Euler share
-# RK3's path through MAC4 (studies/mms.jl measures all four). With the lid ramped up, boundary
+# RK3's path through MAC4 (SwirlCFD-Verification's convergence/mms.jl measures all four). With the lid ramped up, boundary
 # data taken at the wrong substep time would drop the order to 1.
 @testset "time schemes keep their order on MAC4" begin
     for (ts, p) in ((RK3(), 3), (RK3CN(), 2))
@@ -183,4 +183,4 @@ end
     @test maximum(abs, b.state.U[2:N, 2:N+1] .+ reverse(a.state.U[2:N, 2:N+1], dims = 1)) < 1e-10
     @test maximum(abs, b.state.V[2:N+1, 2:N] .- reverse(a.state.V[2:N+1, 2:N], dims = 1)) < 1e-10
 end
-# MAC4 against Botella & Peyret at Re = 1000 is checked in examples/lid_driven_cavity/test.jl.
+# MAC4 against Botella & Peyret at Re = 1000 is checked in SwirlCFD-Verification's validation/lid_driven_cavity/test.jl.

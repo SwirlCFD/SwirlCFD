@@ -174,7 +174,7 @@ and problems in 3D.
 - Around a cylinder at rest or turning in a fluid that turns rigidly far from it, an exact
   solution, MAC2 converges at second order in the velocity (3.27e-5 on 512² cells) and in the
   torque on the cylinder (within 0.012% there;
-  [studies/turning_cylinder.jl](studies/turning_cylinder.jl)).
+  [studies/turning_cylinder.jl](https://github.com/Yuvraj2710/SwirlCFD/blob/v0.9.0/studies/turning_cylinder.jl)).
 - `CylinderInChannel(; case)`: Schäfer & Turek's (1996) flow past a cylinder in a channel, its
   cases 1 (steady, Re = 20), 2 (periodic, Re = 100) and 3 (the inflow rising and falling over
   0 ≤ t ≤ 8).
@@ -228,7 +228,7 @@ and problems in 3D.
 - MAC2 in 3D repeats MAC2 in 2D to rounding on 2D flows extruded along z, and converges at second
   order on the Beltrami flow and the manufactured solution, on uniform and clustered cells, on a
   2:1:1.5 box and with a variable eddy viscosity: from 16³ to 32³ cells at orders 1.97 to 2.00 in
-  the velocity and 2.00 to 2.07 in the pressure ([studies/three_d_mms.jl](studies/three_d_mms.jl)).
+  the velocity and 2.00 to 2.07 in the pressure ([studies/three_d_mms.jl](https://github.com/Yuvraj2710/SwirlCFD/blob/v0.9.0/studies/three_d_mms.jl)).
 - The large-eddy simulation of the channel example, at Re_τ = 178.12 against Moser, Kim & Mansour's
   (1999) DNS: on 32 × 48 × 32 cells WALE, Vreman's model and the dynamic model put the bulk velocity
   8% to 11% above the DNS's and the peak of k⁺ 26% to 34% above it, without a model the bulk

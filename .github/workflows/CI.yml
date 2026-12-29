@@ -1,9 +1,8 @@
 name: CI
 
-# Pull requests run the test suite on Linux. Pushes to master, a weekly run and manual runs add
-# macOS, whose runners are scarce, and the long validations (THOROUGH=1), so Release.yml tags only a
-# commit that passed both. Coverage slows the tests twofold and more, so jobs of their own measure
-# it, and only with the test files and the few examples that reach lines of their own.
+# Pull requests run the test suite and SwirlCFD-Verification's quick checks on Linux. Pushes to master,
+# a weekly run and manual runs add macOS, whose runners are scarce, so Release.yml tags only a commit
+# that passed there too. Coverage slows the tests twofold and more, so jobs of their own measure it.
 on:
   push:
     branches: [master]
@@ -11,11 +10,6 @@ on:
   schedule:
     - cron: '17 4 * * 1'                # Mondays at 04:17 UTC
   workflow_dispatch:
-    inputs:
-      thorough:
-        description: Add the long validations (THOROUGH=1)
-        type: boolean
-        default: true
 
 # A newer run cancels an older one of the same event on the same ref, but a weekly or manual run on
 # master cancels no push's run, which Release.yml waits for.
@@ -36,7 +30,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
-      THOROUGH: ${{ !matrix.coverage && (github.event_name == 'push' || github.event_name == 'schedule' || inputs.thorough) && '1' || '' }}
       TEST_SET: ${{ matrix.set }}
       TEST_PART: ${{ matrix.part }}
       JULIA_NUM_THREADS: ${{ matrix.coverage && '1' || '2' }}
@@ -82,6 +75,14 @@ jobs:
           disable_search: true
           token: ${{ secrets.CODECOV_TOKEN }}
 
+  # Coarse versions of the flows with reference data in
+  # https://github.com/Yuvraj2710/SwirlCFD-Verification, run with this commit
+  verification:
+    name: Verification
+    uses: Yuvraj2710/SwirlCFD-Verification/.github/workflows/CI.yml@main
+    with:
+      swirlcfd: ${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+
   # The whole suite in one job per Julia version, on one thread, so that both paths of
   # src/threads.jl run. Not on pull requests: these jobs take twice as long as the others, and
   # GitHub often cancels them before they start for want of a runner.
@@ -91,7 +92,6 @@ jobs:
     runs-on: macos-latest
     timeout-minutes: 120
     env:
-      THOROUGH: ${{ (github.event_name == 'push' || github.event_name == 'schedule' || inputs.thorough) && '1' || '' }}
       JULIA_NUM_THREADS: '1'
     strategy:
       fail-fast: false

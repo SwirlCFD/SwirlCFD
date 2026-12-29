@@ -228,7 +228,7 @@ end
     end
 end
 
-# Second order in time but for Euler, the density travelling (studies/density_mms.jl): RK3 loses
+# Second order in time but for Euler, the density travelling (SwirlCFD-Verification's convergence/density_mms.jl): RK3 loses
 # its third order to the split of the pressure term, whose error is O(dt³) a substep. The explicit
 # schemes take a short time T, their steps being small for stability.
 @testset "time schemes are second order with a variable density" begin

@@ -207,7 +207,7 @@ end
 
 # Re = 10: on a 2:1 rectangle the steady manufactured flows lose linear stability at Re ≈ 40
 # (default) and Re ≈ 17 (generic; ≈ 19 on 1 x 2), and above that a steady run can settle on another
-# steady state without any warning (studies/mms_stability.jl).
+# steady state without any warning (SwirlCFD-Verification's convergence/mms_stability.jl).
 @testset "MAC2 is second order on 2:1 rectangles in both orientations" begin
     for (Lx, Ly) in ((2.0, 1.0), (1.0, 2.0)), generic in (false, true)
         pb = ManufacturedSolution(Re = 10.0, Lx = Lx, Ly = Ly, generic = generic)

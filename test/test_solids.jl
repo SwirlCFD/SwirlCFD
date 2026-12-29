@@ -3,8 +3,8 @@
 # match the narrower channels without one to rounding error, the block's side standing for a wall:
 # one projection, then steps, laminar, with the k-ε model and its wall functions, and with the k-ω
 # models and Spalart–Allmaras. And steps that allocate nothing. The laminar backward-facing step
-# with an inlet channel and the turbulent step are the examples examples/backward_facing_step and
-# examples/turbulent_backward_step.
+# with an inlet channel and the turbulent step are the examples SwirlCFD-Verification's validation/backward_facing_step and
+# SwirlCFD-Verification's validation/turbulent_backward_step.
 
 @testset "solid blocks and the problems that carry them" begin
     b = SolidBlock((0, 1), (0.5, 2.0))

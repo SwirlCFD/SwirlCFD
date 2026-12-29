@@ -236,7 +236,7 @@ end
 # scale, and the Laplacian's ν (ρvx + ρvy), the larger of u's and v's. RK3 is stable to √3 on the
 # imaginary axis and 2.51 on the negative real one; Euler and AB2 need ν/U² terms against
 # convection, as MAC2's do (stepsize.jl). The safety factors were measured on the cavity (impulsive
-# start, K = 4-16, p = 3-7, Re = 100 and 1000; studies/dgsem_stability.jl reruns the worst cases)
+# start, K = 4-16, p = 3-7, Re = 100 and 1000; SwirlCFD-Verification's convergence/dgsem_stability.jl reruns the worst cases)
 # and keep a margin of at least 1.4. Where viscosity limits the explicit schemes' steps (Re = 100),
 # they stay stable to 0.7 of the step above at p = 3 and to 1.0 at p = 5 and 7, where convection
 # limits them (Re = 1000), to 1.4 at least; RK3CN stays stable to 2.5 times its step at Re = 100
