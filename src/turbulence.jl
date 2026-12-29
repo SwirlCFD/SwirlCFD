@@ -12,8 +12,8 @@
 
 A closure of the Reynolds-averaged equations by an eddy viscosity `ν_t`, computed from fields that
 the flow carries: `KEpsilon`, `LaunderSharmaKEpsilon`, `ChienKEpsilon`, `KOmega`, `KOmegaSST` or
-`SpalartAllmaras`. `WithViscosity(pb, model)` gives any problem one, on `MAC2` in 2D, and the last
-three on the `DGSEM` too. `Euler`, `AB2` and `RK3` need `dt` with it; `RK3CN` does not.
+`SpalartAllmaras`. `WithViscosity(pb, model)` gives any problem one, on `MAC2` in 2D, and on the
+`DGSEM` too, but for `KEpsilon`'s wall functions. `Euler`, `AB2` and `RK3` need `dt` with it; `RK3CN` does not.
 """
 abstract type TurbulenceModel <: ViscosityModel end
 
@@ -563,6 +563,9 @@ function near_wall_source(m::ChienKEpsilon, mt, k, kx, ky, ε, νt, yp, x, y, t)
     return (2mt.ν * k / d^2, -2mt.ν * ε / d^2 * exp(-yp / 2), damping_2(m.damping, k^2 / (mt.ν * ε)))
 end
 
+# Whether y is that of a wall, up to rounding: the DGSEM has nodes there.
+on_channel_wall(pb, y) = (H = domain(pb)[2]; min(y, H - y) <= 1e-9 * H)
+
 # The sources of k (field = 1) and ε (field = 2) at (x, y, t).
 struct ManufacturedTurbulenceSource{T<:ManufacturedTurbulence}
     mt::T
@@ -573,6 +576,11 @@ function (s::ManufacturedTurbulenceSource)(x, y, t)
     m, ν, e = mt.model, mt.ν, mt.e
     k, kt, kx, ky, kl = mt.k0 .* mt.k(x, y, t)
     ε, εt, εx, εy, εl = mt.ε0 .* mt.ε(x, y, t)
+    if m isa LowReKEpsilon && on_channel_wall(mt.pb, y)
+        # the terms' limits, k and ε̃ growing as y²: D tends to ν ∇²k and Chien's E to -ν ∇²ε̃, which
+        # balance the diffusion, and the others vanish
+        return s.field == 1 ? kt : m isa ChienKEpsilon ? εt : εt - ν * εl
+    end
     νt = exact_eddy_viscosity(mt, x, y, t)
     νtx = (exact_eddy_viscosity(mt, x - 2e, y, t) - 8 * exact_eddy_viscosity(mt, x - e, y, t) +
            8 * exact_eddy_viscosity(mt, x + e, y, t) - exact_eddy_viscosity(mt, x + 2e, y, t)) / (12e)

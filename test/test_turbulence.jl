@@ -418,7 +418,72 @@ end
     @test_throws ArgumentError manufactured_turbulence(ManufacturedSolution(); model = ChienKEpsilon())   # not a channel
 end
 
-@testset "a MAC2 step with a k-ε model allocates nothing" begin
+# The DGSEM's k-ε models (src/dgsem/kepsilon.jl).
+@testset "the DGSEM is of order p + 1 with the k-ε models" begin
+    b = Buoyancy(expansion = 2.0, gravity = (0.6, -0.8), reference = 0.3)
+    for (model, buoyancy) in ((KEpsilon(wall_functions = false), b), (LaunderSharmaKEpsilon(), nothing), (ChienKEpsilon(), nothing))
+        r = mms_convergence(K -> DGSEM(K, 3), (4, 8); pb = manufactured_turbulence(; model, buoyancy), tend = 0.5)
+        @test r.order_u[end] > 3.7 && r.order_t.k[end] > 3.7 && r.order_t.ε[end] > 3.7
+    end
+end
+
+# Where a field falls below a thousandth of its mean in an element, its departure from the mean is scaled.
+@testset "the DGSEM's limiter of k and ε" begin
+    m = SCFD.mesh(DGSEM(2, 3), LidDrivenCavity())
+    w(C, Is, Js) = sum(m.x.ω[I] * m.y.ω[J] * C[I, J] for I in Is, J in Js)
+    C, d = [1.0 + I + J for I in 1:8, J in 1:8], ones(8, 8)
+    C0 = copy(C)
+    SCFD.limit_negative!(C, d, m)
+    @test C == C0                                                 # positive: left as it is
+    C[2, 3], C[5:8, 5:8] = -1.0, fill(-1.0, 4, 4)
+    before = w(C, 1:4, 1:4)
+    SCFD.limit_negative!(C, d, m)
+    @test w(C, 1:4, 1:4) ≈ before && minimum(C[1:4, 1:4]) ≈ 1e-3 * before / 0.25
+    @test C[5:8, 1:4] == C0[5:8, 1:4] && all(==(0), C[5:8, 5:8])
+    # a node on a wall held, where the field is zero, does not count
+    C, d = copy(C0), ones(8, 8)
+    C[:, 1] .= 0; d[:, 1] .= 0
+    C0 = copy(C)
+    SCFD.limit_negative!(C, d, m)
+    @test C == C0
+    @test allocs(SCFD.limit_negative!, C, d, m) == 0
+end
+
+@testset "the DGSEM holds k and ε̃ on the walls" begin
+    # on a cavity's four walls, but not on a free-slip side
+    for m in (LaunderSharmaKEpsilon(), ChienKEpsilon())
+        pb = WithViscosity(LidDrivenCavity(Re = 1e3), m)
+        s = simulate(pb, DGSEM(3, 3; x = ClusteredSpacing(1.5), y = ClusteredSpacing(1.5)), RK3CN(); maxit = 20)
+        (; k, ε) = s.state.T
+        for f in (k, ε)
+            @test all(==(0), f[1, :]) && all(==(0), f[end, :]) && all(==(0), f[:, 1]) && all(==(0), f[:, end])
+            @test all(isfinite, f) && maximum(f) > 0
+        end
+    end
+    open = WithViscosity(WithBCs(LidDrivenCavity(Re = 1e3), (south = NoSlip(), east = FreeSlip(), north = FreeSlip(), west = FreeSlip())),
+                         ChienKEpsilon())
+    k = simulate(open, DGSEM(3, 3), RK3CN(); maxit = 5).state.T.k
+    @test all(==(0), k[:, 1]) && all(>(0), k[2:end-1, end])
+    # a wall through which k has no flux is refused
+    N, Z = Neumann(), Dirichlet(0.0)
+    sides = (south = N, east = Z, north = Z, west = Z)
+    pb = WithViscosity(LidDrivenCavity(Re = 1e3), ChienKEpsilon(bcs = (k = sides, ε = sides)))
+    @test occursin("the south side has none", errmsg(() -> simulate(pb, DGSEM(2, 2), RK3CN(); maxit = 1)))
+end
+
+@testset "the DGSEM's turbulent channel with Chien's model" begin
+    pb = TurbulentChannel(Re_τ = 180.0, L = 0.2, model = ChienKEpsilon())
+    st = simulate(pb, DGSEM(1, 6, 4; y = ClusteredSpacing(2.0)), RK3CN(); tol = 1e-3).state
+    ref = simulate(pb, MAC2(4, 128; y = ClusteredSpacing(2.5)), RK3CN(); tol = 1e-3).state
+    for side in (:south, :north)
+        @test wall_shear_stress(st, pb, side) ≈ ones(5) rtol = 2e-3
+    end
+    @test maximum(st.U) ≈ maximum(ref.U) rtol = 0.01
+    @test maximum(st.T.k) ≈ maximum(ref.T.k) rtol = 0.05
+    @test maximum(SCFD.eddy_viscosity(st, pb)) ≈ maximum(SCFD.eddy_viscosity(ref, pb)) rtol = 0.05
+end
+
+@testset "a step with a k-ε model allocates nothing" begin
     function step_allocs(pb, d, ts)
         st, ws = SCFD.initial_state(d, pb), SCFD.workspace(d, pb, ts)
         tw = SCFD.TimeWorkspace(SCFD.velocity(st), SCFD.scalar_fields(st))
@@ -435,6 +500,12 @@ end
                     (WithViscosity(LidDrivenCavity(Re = 1e4), LaunderSharmaKEpsilon()), MAC2(8)))
         for ts in (RK3CN(), AB2())
             @test step_allocs(pb, d, ts) == 0
+        end
+    end
+    # nor does a step of the DGSEM
+    for model in (KEpsilon(wall_functions = false), LaunderSharmaKEpsilon(), ChienKEpsilon())
+        for ts in (RK3CN(), AB2())
+            @test step_allocs(manufactured_turbulence(; model), DGSEM(2, 3, 3; y = ClusteredSpacing(1.2)), ts) == 0
         end
     end
     # nor does simulate's loop: more steps, the same bytes
