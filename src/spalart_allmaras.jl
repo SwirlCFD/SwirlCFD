@@ -30,7 +30,10 @@ NamedTuple of `Dirichlet`, `Neumann` or `Periodic` for south, east, north and we
 ν̃ at t = 0, (ν̃ = f,) with f(x, y) or a number, by default the k-ε models' `ν_t`, uniform at
 k₀ = 1.5 (0.05 U)² and a length of 7% of the domain's smaller side ℓ: ν̃₀ = Cμ^(1/4) √k₀ 0.07 ℓ.
 `sources` adds (ν̃ = f,) with f(x, y, t) to its equation, and `exact` gives its exact solution, for
-manufactured solutions. `scheme` convects it, van Leer's limiter by default.
+manufactured solutions. `scheme` convects it on MAC2, van Leer's limiter by default.
+
+On the DGSEM a polynomial may undershoot zero: there ν̃ follows Allmaras, Johnson & Spalart's (2012)
+continuation of the model below zero, with `ν_t` = 0.
 """
 struct SpalartAllmaras{S, B, I, Q, X} <: TurbulenceModel
     cb1::Float64
@@ -142,6 +145,29 @@ function sa_slope(m::SpalartAllmaras, ν̃, Ω, d, ν)
     dfw = ((1 + c6) / (g^6 + c6))^(1 / 6) * c6 / (g^6 + c6) * (1 + m.cw2 * (6r^5 - 1)) * dr
     return m.cb1 * ((1 - ft2) * (S̃ + ν̃ * dS̃) - dft2 * S̃ * ν̃) -
            (m.cw1 * (dfw * ν̃ + 2fw) - m.cb1 / m.κ^2 * (dft2 * ν̃ + 2ft2)) * ν̃ / d^2
+end
+
+# The terms Q of ν̃'s equation besides its transport and (cb2/σ)|∇ν̃|², and the rate A of the linearly
+# implicit treatment of them, for a scheme that lets ν̃ fall below zero (dgsem/turbulence.jl). At
+# ν̃ ≥ 0 they are the model's, A being the larger of the rates that destroy ν̃ and of -dQ/dν̃, as on
+# MAC2 (mac/spalart_allmaras.jl). Below zero they are those of Allmaras, Johnson & Spalart's (2012)
+# continuation, cb1 (1 - ct3) Ω ν̃ + cw1 (ν̃/d)², both positive with ct3 > 1, and A = -dQ/dν̃. (They take
+# their own ct3 = 1.2 whatever the model's: with ct3 = 0 a negative ν̃ would grow.)
+function sa_terms(m::SpalartAllmaras, ν̃, Ω, d, ν)
+    if ν̃ >= 0
+        P, E = sa_rates(m, ν̃, Ω, d, ν)
+        return (P - E) * ν̃, max(max(-P, 0.0) + max(E, 0.0), -sa_slope(m, ν̃, Ω, d, ν))
+    end
+    a, b = m.cb1 * (max(m.ct3, 1.2) - 1) * Ω, m.cw1 / d^2
+    return (b * ν̃ - a) * ν̃, a - 2b * ν̃
+end
+
+# The diffusivity (ν + ν̃)/σ, below zero (ν + ν̃ fn)/σ with fn = (16 + χ³)/(16 - χ³) of the same paper,
+# which keeps it positive.
+function sa_diffusivity(m::SpalartAllmaras, ν̃, ν)
+    ν̃ >= 0 && return (ν + ν̃) / m.σ
+    χ3 = (ν̃ / ν)^3
+    return (ν + ν̃ * (16 + χ3) / (16 - χ3)) / m.σ
 end
 
 # The condition of ν̃ on each side: the model's, or the flow's own.

@@ -18,6 +18,8 @@ the release notes.
 
 - `OnDevice` takes 3D problems, with every model of large-eddy simulation: Smagorinsky, WALE, Vreman
   and the dynamic model.
+- The DGSEM takes the Spalart–Allmaras model, ν̃ being a polynomial of the velocity's degree, and
+  scalars in its turbulent flow. `wall_shear_stress` takes its states too.
 
 ### Changed
 

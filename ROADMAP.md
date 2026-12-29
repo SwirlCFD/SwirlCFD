@@ -980,6 +980,16 @@ merge, and each phase is released as a new minor version once all its steps have
     swapped, and every model of large-eddy simulation ([src/mac/device3.jl](src/mac/device3.jl)). In
     Float32 on the M3, six steps of the cavity, the Beltrami flow and the channel with each model give
     the CPU's velocities to 1.3 × 10⁻⁶ of the largest.
+- Spalart–Allmaras on the DGSEM: [src/dgsem/turbulence.jl](src/dgsem/turbulence.jl).
+  - **Method.** ν̃ is a polynomial of the velocity's degree, convected with upwind fluxes and diffused
+    with its own diffusivity at the nodes, central fluxes and a penalty, as a variable viscosity's
+    stress is. Each substep takes the destruction and a constant diffusivity implicitly. Polynomials
+    can fall below zero, so the model goes on there with its negative branch (Allmaras, Johnson &
+    Spalart 2012). On a wall, where d = 0, its terms take their limit.
+  - **Verification.** On the manufactured solution ν̃ converges at orders 2.8, 4.2 and 6.2 at p = 2, 3
+    and 4 from 8 to 16 elements a side, and the velocity at 4.8 and 5.2 at p = 3 and 4. In the channel
+    at Re_τ = 392, 8 elements of degree 5 across it give a bulk velocity of 17.636, against 17.632 on
+    512 of MAC2's cells.
 - Steady states and their linear stability: [src/steady.jl](src/steady.jl).
   - **Steady states.** `steady_state` solves G(x) = x by Newton's method, G a step of implicit–
     explicit Euler, whose length only preconditions the equations, and each linear system by GMRES

@@ -100,12 +100,13 @@ end
 # Each scalar's DGScalar, its lines the mesh m's where they end alike, as the scalars' own do.
 function scalar_lines(d::DGSEM, pb, m::DGMesh)
     (Lx, Ly), lines = domain(pb), DGLine[m.x, m.y, m.xt, m.yt]
-    return map(scalars(pb)) do s
-        b = s.bcs
-        x = find_line!(lines, d, d.Kx, Lx, (scalar_end(b.west), scalar_end(b.east)), element_faces(d.x, d.Kx, Lx, :west, :east))
-        y = find_line!(lines, d, d.Ky, Ly, (scalar_end(b.south), scalar_end(b.north)), element_faces(d.y, d.Ky, Ly, :south, :north))
-        DGScalar(x, y, zeros(x.N), zeros(y.N), zeros(x.N), zeros(y.N))
-    end
+    return map(s -> scalar_line(d, lines, Lx, Ly, s.bcs), scalars(pb))
+end
+# Those of the conditions b on each side.
+function scalar_line(d::DGSEM, lines, Lx, Ly, b)
+    x = find_line!(lines, d, d.Kx, Lx, (scalar_end(b.west), scalar_end(b.east)), element_faces(d.x, d.Kx, Lx, :west, :east))
+    y = find_line!(lines, d, d.Ky, Ly, (scalar_end(b.south), scalar_end(b.north)), element_faces(d.y, d.Ky, Ly, :south, :north))
+    return DGScalar(x, y, zeros(x.N), zeros(y.N), zeros(x.N), zeros(y.N))
 end
 
 # A velocity component holds one value per node: A[I, J] at the node (x.x[I], y.x[J]) of the mesh's
@@ -117,7 +118,7 @@ end
 # the products that take the pressure to the velocity nodes and back: add_pressure_gradient!
 # receives the state but no workspace. The transported scalars are laid out as a velocity
 # component, each with its DGScalar: its lines, and its data on the sides, which wall_gradient reads.
-struct DGState{C<:NamedTuple, S<:NamedTuple}
+struct DGState{C<:NamedTuple, S<:NamedTuple, F}
     U::Matrix{Float64}
     V::Matrix{Float64}
     P::Matrix{Float64}
@@ -125,9 +126,10 @@ struct DGState{C<:NamedTuple, S<:NamedTuple}
     mesh::DGMesh
     C::C                        # the scalars, named as scalars(pb)
     cs::S                       # and their lines and side data, named alike
+    T::F                        # with a turbulence model its fields (turbulence.jl), else nothing
 end
-DGState(m::DGMesh, cs::NamedTuple = (;)) =
-    DGState(field(m), field(m), pressure_field(m), zeros(m.x.Np, m.y.N), m, map(_ -> field(m), cs), cs)
+DGState(m::DGMesh, cs::NamedTuple = (;), T = nothing) =
+    DGState(field(m), field(m), pressure_field(m), zeros(m.x.Np, m.y.N), m, map(_ -> field(m), cs), cs, T)
 velocity(s::DGState) = (s.U, s.V)
 pressure(s::DGState) = s.P
 scalar_fields(s::DGState) = s.C
@@ -137,7 +139,7 @@ scalar_fields(s::DGState) = s.C
 # inverted by fast diagonalization (solvers.jl): each is symmetric in the weights of its line, so
 # DenseLine(A, ω) diagonalizes it with real eigenvalues. So is each scalar's Laplacian. A line of
 # many elements is eliminated instead (LineSolver, long_lines.jl).
-struct DGWorkspace{F, S, SC, SF, VF, DF}
+struct DGWorkspace{F, S, SC, SF, VF, DF, TF}
     mesh::DGMesh                # the run's mesh, for the methods that take no state
     Φ::Matrix{Float64}          # pressure increment, written by project!
     div::Matrix{Float64}        # divergence of u*, written by project!, read by update_pressure!
@@ -150,12 +152,13 @@ struct DGWorkspace{F, S, SC, SF, VF, DF}
     scalars::SC                 # the problem's scalars
     sd::SF                      # each scalar's diffusion solver, (I - c Lv ⊕ Lv)⁻¹ along its lines
     ur::Matrix{Float64}         # the velocity that carries the scalars (convecting_velocity!,
-    vr::Matrix{Float64}         # scalars.jl), with them, else empty
+    vr::Matrix{Float64}         # scalars.jl) and ν̃, with them, else empty
     tu::Matrix{Float64}         # x.N x y.Np, and
     tv::Matrix{Float64}         # x.Np x y.N: buffers of its projections
     legendre::NTuple{2, Vector{Float64}}    # L_{p-1} and L_p at the LGL nodes
     visc::VF                    # with a viscosity model its fields (DGViscosity, properties.jl), else nothing
     dens::DF                    # with a density model its fields (DGDensity), else nothing
+    turb::TF                    # with a turbulence model its fields (DGTurbulence, turbulence.jl), else nothing
 end
 
 # A side's velocity data at the nodes along it (x on the south and north sides, y on the west and
@@ -185,6 +188,7 @@ pressure_nodexy(m::DGMesh, I, J) = (m.x.xp[I], m.y.xp[J])
 function workspace(d::DGSEM, pb, ts)
     check_boundary_conditions(d, pb)
     check_scalars(d, pb)
+    check_turbulence(d, pb)
     m = mesh(d, pb)
     x, y, xt, yt = m.x, m.y, m.xt, m.yt
     memo(f) = (c = IdDict{DGLine, SolverLine}(); l -> get!(() -> f(l), c, l))
@@ -195,19 +199,21 @@ function workspace(d::DGSEM, pb, ts)
     sides = (south = DGSide(x, bcs.south), east = DGSide(y, bcs.east), north = DGSide(x, bcs.north),
              west = DGSide(y, bcs.west))
     sd = map(c -> LineSolver(viscous(c.x), viscous(c.y)), scalar_lines(d, pb, m))
-    sized(a, b) = has_scalars(pb) ? zeros(a, b) : zeros(0, 0)
+    sized(a, b) = has_scalars(pb) || has_turbulence(pb) ? zeros(a, b) : zeros(0, 0)
     ws = DGWorkspace(m, pressure_field(m), pressure_field(m), pressure_field(m), field(m),
                      LineSolver(pressure(x), pressure(y)), vu, vv, sides, scalars(pb), sd,
                      sized(x.N, y.N), sized(x.N, y.N), sized(x.N, y.Np), sized(x.Np, y.N),
                      (legendre.(d.p - 1, d.ξ), legendre.(d.p, d.ξ)),
-                     has_variable_viscosity(pb) ? DGViscosity(m) : nothing, has_variable_density(pb) ? DGDensity(m) : nothing)
+                     has_variable_viscosity(pb) ? DGViscosity(m) : nothing, has_variable_density(pb) ? DGDensity(m) : nothing,
+                     has_turbulence(pb) ? DGTurbulence(d, pb, m, c -> LineSolver(viscous(c.x), viscous(c.y))) : nothing)
     side_data!(ws, pb, 0.0)
     return ws
 end
 
 function initial_state(d::DGSEM, pb)
     m = mesh(d, pb)
-    st = DGState(m, scalar_lines(d, pb, m))
+    st = DGState(m, scalar_lines(d, pb, m), has_turbulence(pb) ? turbulence_arrays(m, viscosity_model(pb)) : nothing)
+    has_turbulence(pb) && initial_turbulence!(st, pb)
     if has_initial_velocity(pb)
         for I in CartesianIndices(st.U)
             st.U[I], st.V[I] = initial_velocity(pb, nodexy(m, Tuple(I)...)...)

@@ -895,9 +895,10 @@ end
     wall_shear_stress(state, pb, side)
     wall_shear_stress(state, pb, n, side)
 
-The shear stress of the fluid on a no-slip wall along it, per unit density, on MAC2: on a `side` of
-the domain, or of the `n`-th solid block of `solids(pb)`. It is given at the grid lines that end on
-the wall, those at its two ends left out, and with a model's wall functions it is theirs.
+The shear stress of the fluid on a no-slip wall along it, per unit density: on a `side` of the domain,
+or on MAC2 of the `n`-th solid block of `solids(pb)`. MAC2 gives it at the grid lines that end on the
+wall, those at its two ends left out, and with a model's wall functions it is theirs; the DGSEM gives
+it at the nodes along the side.
 """
 function wall_shear_stress(st::Fields, pb::Problem, side::Symbol)
     m, ν, g = viscosity_model(pb), viscosity(pb), st.grid
