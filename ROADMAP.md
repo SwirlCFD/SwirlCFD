@@ -930,7 +930,7 @@ merge, and each phase is released as a new minor version once all its steps have
     the interior-penalty Laplacian times ν plus ν∇(∇·u), so RK3-CN splits it as on MAC2: its
     eigenvalues against the implicit part's lie between 0.30 and 1.63.
   - **Density.** At the velocity nodes, the pressure term split as on MAC2 (Dodd & Ferrante 2014),
-    the run's first projection settled by repetitions.
+    the run's first projection settled by conjugate gradients.
   - **Verification.** On MAC2's manufactured solutions through every kind of side, at p = 3 from 4
     to 16 elements a side, the velocity converges at orders 3.80 to 5.36 from K = 8, about p + 1.
     The Carreau fluid's Kovasznay flow and Stokes layer approach it more slowly (3.21 and 3.54;
@@ -1012,6 +1012,22 @@ merge, and each phase is released as a new minor version once all its steps have
     In the channel at Re_τ = 178, 6 elements of degree 4 give Chien's model a bulk velocity of 16.342 and 8
     of degree 5 16.344, against 16.338 on 256 of MAC2's cells. Launder and Sharma's, which needs finer
     cells on MAC2 too, gives 16.719 on 8 elements of degree 5 and 16.875 on 12, MAC2 16.842.
+- Phase fields and two fluids on the DGSEM: [src/dgsem/phase_field.jl](src/dgsem/phase_field.jl).
+  - **Method.** φ is a polynomial of the velocity's degree, convected as a scalar, ∇⁴φ the
+    interior-penalty Laplacian twice, which its lines' diagonalization inverts. The capillary force
+    is ∇(μφ) − φ∇μ, the first term with the pressure's gradient of μφ at the pressure's degree. μ∇φ
+    at the nodes is the gradient of no discrete pressure, and would stir a drop at rest.
+  - **Density ratios.** At 1000:1 two details decide whether a run holds. The pressure update takes
+    ν/ρ to the pressure nodes as one field, kept within its nodal range: μ and ρ taken there apart
+    can pass zero across the interface. And RK3-CN's implicit viscosity counts the largest μ of the
+    neighbouring nodes over a node's ρ, as MAC2's counts the cells either side of a face. The default
+    step is the limits' own, without the factor of 1.4 that the DGSEM's other flows allow.
+  - **Verification.** On the manufactured phase field at p = 3, from 8 to 16 elements a side, the
+    velocity converges at orders 4.93 (one fluid) and 4.89 (densities 3:1), the pressure at 5.99 and
+    5.83 and φ at 7.62 and 7.48. A drop at rest keeps speeds of 10⁻¹², with densities 10:1 too.
+    Hysing's bubbles on 16 × 32 and 24 × 48 elements of degree 4, with MAC2's interface on 128 × 256
+    cells: the first rises at 0.2326 at most and ends at y = 1.0557, MAC2's at 0.2328 and 1.0589, and
+    the second, of density ratio 1000, at 0.2464 and 1.0985, MAC2's at 0.2474 and 1.0906.
 - Steady states and their linear stability: [src/steady.jl](src/steady.jl).
   - **Steady states.** `steady_state` solves G(x) = x by Newton's method, G a step of implicit–
     explicit Euler, whose length only preconditions the equations, and each linear system by GMRES

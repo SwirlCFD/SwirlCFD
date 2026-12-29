@@ -242,11 +242,12 @@ function scalar_laplacian!(A, C, c::DGScalar)
 end
 
 # (I - c L) C = C for each scalar, c its coefficient (named as the scalars), the sides' data at t:
-# C += δ with (I - c L₀) δ = c L(C), as implicit_viscous! does (operators.jl).
+# C += δ with (I - c L₀) δ = c L(C), as implicit_viscous! does (operators.jl). A phase field's diffusion
+# is part of its own solve (implicit_phase_field!, phase_field.jl).
 function implicit_scalar_diffusion!(d::DGSEM, ws::DGWorkspace, st::DGState, c, pb, t)
     scalar_side_data!(st, ws.scalars, t)
-    each_scalar(st.C, st.cs, ws.sd, c) do C, cs, fd, ck
-        ck == 0 || add_increment!(C, scalar_laplacian!(ws.R, C, cs), fd, ck)
+    each_scalar(st.C, st.cs, ws.sd, ws.scalars, c) do C, cs, fd, s, ck
+        (ck == 0 || s.cahn_hilliard !== nothing) || add_increment!(C, scalar_laplacian!(ws.R, C, cs), fd, ck)
         return nothing
     end
     return nothing

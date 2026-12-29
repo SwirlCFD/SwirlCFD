@@ -241,10 +241,7 @@ end
 # the pressure nodes along both lines.
 function divergence!(D, m::DGMesh, U, V, T, s)
     x, y = m.x, m.y
-    along_x!(T, x.Dv, U)
-    along_y!(D, T, y.R)
-    along_x!(T, x.R, V)
-    along_y!(D, T, y.Dv, 1.0, 1.0)
+    divergence!(D, m, U, V, T)
     fw, fe = along_x!(s.west.f, y.R, s.west.n), along_x!(s.east.f, y.R, s.east.n)
     fs, fn = along_x!(s.south.f, x.R, s.south.n), along_x!(s.north.f, x.R, s.north.n)
     cw, ce, cs, cn = -1 / x.ω[1], 1 / x.ω[x.N], -1 / y.ω[1], 1 / y.ω[y.N]
@@ -253,6 +250,16 @@ function divergence!(D, m::DGMesh, U, V, T, s)
             D[I, J] += x.R[I, 1] * cw * fw[J] + x.R[I, x.N] * ce * fe[J] + fs[I] * cs * y.R[J, 1] + fn[I] * cn * y.R[J, y.N]
         end
     end
+    return D
+end
+
+# Without the sides' data: the divergence of a velocity whose given normal velocities are zero.
+function divergence!(D::Matrix{Float64}, m::DGMesh, U, V, T)
+    x, y = m.x, m.y
+    along_x!(T, x.Dv, U)
+    along_y!(D, T, y.R)
+    along_x!(T, x.R, V)
+    along_y!(D, T, y.Dv, 1.0, 1.0)
     return D
 end
 

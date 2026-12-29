@@ -42,10 +42,16 @@ struct DGDensity
     ρ0::Base.RefValue{Float64}
     gu::Matrix{Float64}         # buffers of the pressure term's gradient
     gv::Matrix{Float64}
-    ρp::Matrix{Float64}         # ρ at the pressure nodes, for update_pressure_variable!
+    θp::Matrix{Float64}         # ν/ρ or 2ν/ρ at the pressure nodes, for update_pressure_variable!
+    w::Matrix{Float64}          # the pressure nodes' weights,
+    e::Matrix{Float64}          # and the vectors of settle_pressure_cg!
+    r::Matrix{Float64}
+    z::Matrix{Float64}
+    q::Matrix{Float64}
+    Aq::Matrix{Float64}
 end
 DGDensity(m::DGMesh) = DGDensity(ones(m.x.N, m.y.N), ones(m.x.N, m.y.N), ones(m.x.N, m.y.N), Ref(1.0), field(m), field(m),
-                                 pressure_field(m))
+                                 pressure_field(m), m.x.ωp .* m.y.ωp', (pressure_field(m) for _ in 1:5)...)
 
 supports_variable_viscosity(::DGSEM, pb) = true
 supports_variable_density(::DGSEM, pb) = true
@@ -264,17 +270,21 @@ end
 add_pressure_acceleration!(d::DGSEM, ws::DGWorkspace, st::DGState, c) =
     add_pressure_acceleration!(st.U, st.V, st.mesh, st.P, c, ws.dens, st.buf)
 
-# As MAC2's (mac/mac2.jl): repeat the projection, the velocity taking the last increment over the
-# density 1/ρ̄ rather than over ρ0, until the increments vanish, to rtol of the pressure or of the
-# pressure ρ0 |u| δ/dt whose increment moves the velocity by about |u|, δ the least distance between
-# nodes; returns the repetitions.
+# As MAC2's (mac/mac2.jl): conjugate gradients first find nearly the projection with the coefficient 1/ρ̄
+# (settle_pressure_cg!), and repetitions of the projection finish it, the velocity taking the last
+# increment over the density 1/ρ̄ rather than over ρ0, until the increments vanish, to rtol of the
+# pressure or of the pressure ρ0 |u| δ/dt whose increment moves the velocity by about |u|, δ the least
+# distance between nodes; returns the iterations and repetitions.
 function settle_pressure!(d::DGSEM, ws::DGWorkspace, st::DGState, dt, pb, t; rtol = 1e-11, maxit = 2000)
     df, m = ws.dens, st.mesh
     ρ0 = df.ρ0[]
     δ = min(minimum(m.x.jac), minimum(m.y.jac)) * (m.x.ξ[2] - m.x.ξ[1])              # the LGL nodes are closest at the ends
     scale = ρ0 * max(maximum(abs, st.U), maximum(abs, st.V)) * δ / dt
+    its = settle_pressure_cg!(ws, st, dt; rtol, scale)
+    project!(d, ws, st, dt, pb, t)
+    @. st.P += ρ0 * ws.Φ
     for k in 1:maxit
-        ρ0 * maximum(abs, ws.Φ) <= rtol * max(maximum(abs, st.P), scale) && return k - 1
+        ρ0 * maximum(abs, ws.Φ) <= rtol * max(maximum(abs, st.P), scale) && return its + k - 1
         add_gradient!(st.U, st.V, m, ws.Φ, dt, st.buf)
         add_pressure_acceleration!(st.U, st.V, m, ws.Φ, -dt * ρ0, df, st.buf)
         project!(d, ws, st, dt, pb, t)
@@ -282,24 +292,91 @@ function settle_pressure!(d::DGSEM, ws::DGWorkspace, st::DGState, dt, pb, t; rto
     end
     @warn "a projection did not settle in $maxit repetitions, each shrinking its error by at least " *
           "1 - ρmin/ρmax: with so large a density ratio the step it ends is first-order accurate in time"
-    return maxit
+    return its + maxit
 end
 
-# The viscous term's coefficient on a gradient at the pressure nodes: 2ν/ρ for the stress, ν being
-# the last stress_divergence!'s, and ν/ρ for (ν/ρ)∇²u, ρ being the last update_density!'s, both
-# taken to the pressure nodes by R (line.jl).
-function update_pressure_variable!(d::DGSEM, ws::DGWorkspace, st::DGState, pb)
-    m, P, Φ, D = st.mesh, st.P, ws.Φ, ws.div
-    ρ0 = ws.dens === nothing ? 1.0 : ws.dens.ρ0[]
-    ws.visc === nothing || to_pressure_nodes!(ws.visc.νp, ws.visc.ν, m, st.buf)
-    ws.dens === nothing || to_pressure_nodes!(ws.dens.ρp, ws.dens.ρ, m, st.buf)
-    ν = viscosity(pb)
-    @inbounds for J in axes(P, 2), I in axes(P, 1)
-        θ = ws.visc === nothing ? ν : 2 * ws.visc.νp[I, J]
-        ws.dens === nothing || (θ /= ws.dens.ρp[I, J])
-        P[I, J] += ρ0 * (Φ[I, J] - 0.5 * θ * D[I, J])
+# MAC2's settle_pressure_cg! (mac/density.jl) at the pressure nodes: with u* the velocity before the
+# projection just made, solves ∇·(β∇p) = ∇·u*/dt, β = 1/ρ̄, and sets u = u* - dt β∇p, from p = ρ0Φ, which is
+# in st.P already. As ωp Dv = -(ω G)ᵀ (line.jl), the operator -∇·(β∇·) is symmetric in the pressure nodes'
+# weights and positive, and the fast solve of -∇²/ρ0 preconditions it. Without an outflow the
+# constants are its null space, and the residual's mean is taken out.
+function settle_pressure_cg!(ws::DGWorkspace, st::DGState, dt; rtol, scale, maxit = 5000)
+    df, m = ws.dens, st.mesh
+    (; w, e, r, z, q, Aq) = df
+    ρ0 = df.ρ0[]
+    add_gradient!(st.U, st.V, m, ws.Φ, dt, st.buf)                                # back to u*
+    add_pressure_acceleration!(st.U, st.V, m, ws.Φ, -dt * ρ0, df, st.buf)
+    divergence!(r, m, st.U, st.V, st.buf, ws.sides)
+    @. r = -r / dt
+    fixed = :neumann in m.x.ends || :neumann in m.y.ends
+    fixed || (r .-= weighted_dot(w, r) / sum(w))
+    fill!(e, 0.0)
+    settle_precondition!(z, r, ws, ρ0)
+    copyto!(q, z)
+    rz, k = weighted_dot(w, r, z), 0
+    while k < maxit && maximum(abs, z) > rtol * max(maximum(abs, st.P), scale)
+        k += 1
+        settle_operator!(Aq, q, m, df, st.buf)
+        cg_update!(e, r, q, Aq, rz / weighted_dot(w, q, Aq))
+        settle_precondition!(z, r, ws, ρ0)
+        rz, old = weighted_dot(w, r, z), rz
+        cg_direction!(q, z, rz / old)
     end
+    k == maxit && @warn "a projection did not settle in $maxit conjugate-gradient iterations"
+    st.P .+= e
+    add_pressure_acceleration!(st.U, st.V, m, e, -dt, df, st.buf)
+    return k
+end
+
+# -∇·(β∇x)
+function settle_operator!(out, x, m::DGMesh, df::DGDensity, T)
+    (; gu, gv, iρ) = df
+    fill!(gu, 0.0)
+    fill!(gv, 0.0)
+    add_gradient!(gu, gv, m, x, -1.0, T)
+    gu .*= iρ
+    gv .*= iρ
+    divergence!(out, m, gu, gv, T)
     return nothing
+end
+
+# -ρ0 ∇⁻² x, through ws.b
+function settle_precondition!(out, x, ws::DGWorkspace, ρ0)
+    copyto!(ws.b, x)
+    solve_poisson!(out, ws.b, ws.p)
+    out .*= -ρ0
+    return nothing
+end
+
+# P += ρ0 (Φ - θ ∇·u*/2) at the pressure nodes, θ the viscous term's coefficient on a gradient: 2ν/ρ for
+# the stress, ν being the last stress_divergence!'s, and ν/ρ for (ν/ρ)∇²u, ρ being the last
+# update_density!'s, taken to the pressure nodes by R (line.jl).
+function update_pressure_variable!(d::DGSEM, ws::DGWorkspace, st::DGState, pb)
+    P, ρ0 = st.P, ws.dens === nothing ? 1.0 : ws.dens.ρ0[]
+    θ = viscous_coefficient!(ws.visc, ws.dens, viscosity(pb), st)
+    @. P += ρ0 * (ws.Φ - 0.5 * θ * ws.div)
+    return nothing
+end
+
+viscous_coefficient!(::Nothing, ::Nothing, ν, st) = ν
+function viscous_coefficient!(vf::DGViscosity, ::Nothing, ν, st)
+    to_pressure_nodes!(vf.νp, vf.ν, st.mesh, st.buf)
+    vf.νp .*= 2
+    return vf.νp
+end
+# With a density the quotient is projected, not its two fields: across a thin interface the projected ρ
+# may pass zero. The projected quotient keeps to the range of the nodes'.
+function viscous_coefficient!(vf, df::DGDensity, ν, st)
+    θ = df.gu
+    if vf === nothing
+        @. θ = ν / df.ρ
+    else
+        @. θ = 2 * vf.ν / df.ρ
+    end
+    lo, hi = extrema(θ)
+    to_pressure_nodes!(df.θp, θ, st.mesh, st.buf)
+    @. df.θp = clamp(df.θp, lo, hi)
+    return df.θp
 end
 
 # B = x.R A y.Rᵀ, A at the velocity nodes, B at the pressure nodes, through T (x.Np x y.N).

@@ -16,7 +16,7 @@
 #
 # A phase field is a Scalar with a CahnHilliard (scalars.jl), whose sides are Neumann(), through
 # which neither φ nor μ flows (the interface meets a wall at right angles), or Periodic. MAC2
-# carries it (mac/phase_field.jl): RK3CN takes its φ³ term in a predictor–corrector and the rest of
+# and the DGSEM carry it (mac/phase_field.jl, dgsem/phase_field.jl): RK3CN takes its φ³ term in a predictor–corrector and the rest of
 # its Cahn–Hilliard term with Crank–Nicolson, second order in time; Euler, AB2 and RK3 take the φ³
 # term explicitly and the rest by backward Euler over each (sub)step, first order (timestepping.jl).
 

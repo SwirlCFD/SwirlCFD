@@ -241,7 +241,7 @@ function check_scalars(d::Discretization, pb)
               "buoyancy: a discretization applies it only if it extends SwirlCFD.supports_buoyancy (MAC2 and the DGSEM do)")
     supports_phase_field(d, pb) ||
         error("$(nameof(typeof(d))) does not carry phase fields, but a scalar of $(nameof(typeof(pb))) is one: a ",
-              "discretization carries them only if it extends SwirlCFD.supports_phase_field (MAC2 does)")
+              "discretization carries them only if it extends SwirlCFD.supports_phase_field (MAC2 and the DGSEM do)")
     supports_volume_of_fluid(d, pb) ||
         error("$(nameof(typeof(d))) does not track volumes of fluid, but a scalar of $(nameof(typeof(pb))) is a volume ",
               "fraction: a discretization tracks them only if it extends SwirlCFD.supports_volume_of_fluid (MAC2 does)")

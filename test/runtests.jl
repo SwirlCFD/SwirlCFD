@@ -40,6 +40,7 @@ const FILES = [
     "test_buoyant_turbulence.jl" => (75, 70),
     "test_phase_field.jl" => (27, 36),
     "test_two_fluids.jl" => (46, 60),
+    "test_dgsem_phase_field.jl" => (90, 120),
     "test_volume_of_fluid.jl" => (51, 82),
     "test_level_set.jl" => (48, 324),
     "test_stretched.jl" => (172, 154),
