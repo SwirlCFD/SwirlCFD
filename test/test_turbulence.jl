@@ -4,7 +4,7 @@
 # manufactured solution (second order in space). The low-Reynolds-number models: their constants and
 # damping functions, conditions, ghosts at a wall, implicit diffusion across y, Chien's y⁺, a laminar
 # cavity, and manufactured solutions on uniform and stretched grids. And steps that allocate nothing. The
-# channel against the DNS is the example examples/turbulent_channel.
+# channel against the DNS is the example SwirlCFD-Verification's validation/turbulent_channel.
 
 @testset "the k-ε model" begin
     m = KEpsilon()

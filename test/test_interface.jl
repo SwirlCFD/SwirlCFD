@@ -164,15 +164,3 @@ end
         @test abs(r.order_p[end] - min(p, 2)) < 0.15     # 1.05, 2.00, 2.01 and 2.01 observed
     end
 end
-
-# A figure a README links must be in the repository: a script's own output in results/ is not.
-@testset "the READMEs' figures are in the repository" begin
-    root = pkgdir(SwirlCFD)
-    readmes = [joinpath(root, "README.md"); filter(isfile, joinpath.(readdir(joinpath(root, "examples"); join = true), "README.md"))]
-    images = [(file, m[1]) for file in readmes for m in eachmatch(r"!\[[^\]]*\]\((?!https?:)([^)\s]+)\)", read(file, String))]
-    @test length(images) >= 5
-    for (file, image) in images
-        path = relpath(normpath(joinpath(dirname(file), image)), root)
-        @test isfile(joinpath(root, path)) && first(splitpath(path)) != "results"
-    end
-end

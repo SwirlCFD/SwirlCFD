@@ -42,7 +42,8 @@ stable_dt(g::Union{Grid, Grid3}, p::Params, ts::TimeScheme, ::ConvectionScheme; 
 # Blend, between the two, keeps both. These follow the exact limit of the linear problem at u = v = U
 # (the second to three digits, the first within 20%). On the impulsively started cavity (N = 32 to
 # 128, Re = 30 to 10⁴) AB2 stayed stable to 1.0 times them at worst, at Re ≤ 100, and to 2 to 4
-# times them at Re = 1000; the safety factor keeps a margin of 1.4 (studies/ab2_stability.jl). The step half the smaller of h_ν²/8ν and ν/U², which
+# times them at Re = 1000; the safety factor keeps a margin of 1.4
+# (SwirlCFD-Verification's convergence/ab2_stability.jl). The step half the smaller of h_ν²/8ν and ν/U², which
 # earlier versions took, is as safe on the cavity and longer in places where viscosity and convection
 # limit a limiter's step alike, so the longer of the two is taken.
 const AB2_SAFETY = 0.7
@@ -72,7 +73,7 @@ limiter_dt(g::Grid, p::Params, ::Euler; safety = 0.5, hc = hconv(g)) = safety * 
 # reaching -2(|u| / Δx + |v| / Δy), which lowers RK3's linear limit to (|u| + |v|) dt / h <= 1.26
 # on square cells, about 0.73 of the central one. The safety factors were measured on the cavity
 # (impulsive start, N = 32-256, Re = 100-1000, cell Reynolds number 0.4-31;
-# studies/rk3_stability.jl reruns the worst cases) and keep a margin of at least 1.4x (1.3x for
+# SwirlCFD-Verification's convergence/rk3_stability.jl reruns the worst cases) and keep a margin of at least 1.4x (1.3x for
 # Minmod). RK3CN ignores the viscous limit, so at Re << 1, where Crank–Nicolson barely damps the
 # stiffest modes, AB2 converges faster.
 rk_safety(::RK3,   ::Central)          = 0.7

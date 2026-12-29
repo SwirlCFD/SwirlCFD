@@ -359,7 +359,7 @@ end
     end
 end
 
-# Second order through every kind of side, the flow's velocity known exactly (examples/exact_solutions/).
+# Second order through every kind of side, the flow's velocity known exactly (SwirlCFD-Verification's validation/exact_solutions/).
 @testset "MAC2 is second order on manufactured scalars through each kind of side" begin
     ms, po = ManufacturedSolution(generic = true), PoiseuilleFlow(periodic = false)
     cases = ((ms, scalar_sides(:dirichlet, :dirichlet, :dirichlet, :dirichlet), n -> (n, n)),

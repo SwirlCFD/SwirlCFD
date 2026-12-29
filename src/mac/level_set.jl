@@ -17,11 +17,11 @@
 # LS_SMOOTHING times by the density's 4-2-1 filter (smoothed_fraction!), held fixed over τ. With n
 # from ψ itself the compression gathers what the advection leaves behind the interface into
 # droplets (flotsam, as Desjardins, Moureau & Pitsch 2008 found too): Rider & Kothe's single vortex
-# (examples/interface_advection) then comes back within only 0.35, 0.36 and 0.22 of the circle on
+# (SwirlCFD-Verification's validation/interface_advection) then comes back within only 0.35, 0.36 and 0.22 of the circle on
 # 64², 128² and 256² cells, against 0.15, 0.046 and 0.017. τ = max(|u|, |v|) h/2, half the largest
 # distance that a fluid moves in the half-step, so that fluids at rest are not reinitialized: the
 # reinitialization's discrete steady state is not the profile above, and reinitialized as if the
-# fluids moved at unit speed at least, the drop at rest of examples/static_drop keeps currents of
+# fluids moved at unit speed at least, the drop at rest of SwirlCFD-Verification's validation/static_drop keeps currents of
 # 4.6e-4 on 128² cells, and its pressure jump stops converging, 0.091% off σ/R against 0.0032%.
 #
 # Curvature. κ = -∇·(∇d/|∇d|) by central differences, d = ε ln(ψ/(1 - ψ)) being the profile

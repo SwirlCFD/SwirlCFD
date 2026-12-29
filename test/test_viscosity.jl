@@ -175,7 +175,7 @@ end
 # Carreau fluid whose viscosity varies tenfold. The pressure is checked too, but for Poiseuille's
 # and Couette's: in the corners where an inflow meets another side it is first order, as with a
 # constant viscosity, and Couette's, which changes in time, shows its order only with a step well
-# below the default (studies/viscosity_mms.jl).
+# below the default (SwirlCFD-Verification's convergence/viscosity_mms.jl).
 @testset "MAC2 is second order with a variable viscosity through each kind of side" begin
     carreau(pb) = (ν = SCFD.viscosity(pb); Carreau(zero_shear = 2ν, infinite_shear = 0.2ν,
                                                   time = minimum(SCFD.domain(pb)) / SCFD.velocity_scale(pb), index = 0.5))

@@ -3,7 +3,7 @@
 # Wilcox's k-ω, Menter's SST and Spalart–Allmaras. Their constants and point functions, the slope of
 # Spalart–Allmaras's terms, their conditions, the wall distances and ω's wall values, manufactured
 # solutions (second order in space), and steps that allocate nothing. The channel against the DNS is
-# the example examples/turbulent_channel.
+# the example SwirlCFD-Verification's validation/turbulent_channel.
 
 # Conditions of k and ω for a channel without the wall treatment.
 function own_bcs_channel()

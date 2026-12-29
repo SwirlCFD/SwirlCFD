@@ -2,7 +2,7 @@
 # MAC2's forcing points and the projection that holds them, and two exact solutions around a
 # cylinder, at rest and turning, against which the velocity and the torque converge at second
 # order. The steady state does not depend on the time scheme, and a step allocates nothing.
-# Schäfer and Turek's cylinder in a channel is examples/cylinder_channel.
+# Schäfer and Turek's cylinder in a channel is SwirlCFD-Verification's validation/cylinder_channel.
 
 using Random
 const SCFD = SwirlCFD

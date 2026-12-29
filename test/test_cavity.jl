@@ -1,4 +1,4 @@
-# The cavity against published data is checked in examples/lid_driven_cavity/test.jl.
+# The cavity against published data is checked in SwirlCFD-Verification's validation/lid_driven_cavity/test.jl.
 @testset "a lid moving the other way gives the mirror-image flow" begin
     # The unit square, a deep cavity and a shallow one, the last two with cells of Δx ≠ Δy.
     for (Nx, Ny, Lx, Ly) in ((16, 16, 1.0, 1.0), (12, 20, 1.0, 2.0), (24, 12, 2.0, 0.8))

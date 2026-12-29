@@ -3,7 +3,7 @@
 # diffusivity κ + ν_t/σ_t, the buoyancy's production of k and its terms in ε and ω, steps that
 # allocate nothing, and manufactured solutions with a buoyant scalar for every model (second order
 # in space). The tall cavity against Betts & Bokhari's measurements is the example
-# examples/turbulent_tall_cavity.
+# SwirlCFD-Verification's validation/turbulent_tall_cavity.
 
 @testset "a scalar's turbulent Prandtl number" begin
     sides = (south = Neumann(), east = Neumann(), north = Neumann(), west = Neumann())

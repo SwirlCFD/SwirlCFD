@@ -186,7 +186,7 @@ end
 # Second order through every kind of side on grids clustered toward both sides or one, or laid out
 # by a map of one's own: walls, an inflow with an outflow, inflow on every side, periodic and
 # free-slip sides, with a transported scalar under Dirichlet and Neumann sides diffused implicitly
-# through the dense lines, and with a variable viscosity and density (studies/stretched_mms.jl).
+# through the dense lines, and with a variable viscosity and density (SwirlCFD-Verification's convergence/stretched_mms.jl).
 @testset "MAC2 is second order on stretched grids through each kind of side" begin
     ms = ManufacturedSolution(generic = true)
     sc = WithScalars(ms, (; c = manufactured_scalar(ms; sides = (south = :neumann, east = :dirichlet, north = :neumann, west = :dirichlet))))
@@ -270,7 +270,7 @@ end
 # Order p + 1 at p = 3 on elements clustered toward both sides or laid out by a map of one's own:
 # walls with a transported scalar under Dirichlet and Neumann sides, a variable viscosity and
 # density, an inflow with an outflow (Poiseuille's flow, to rounding) and inflow on every side
-# (studies/stretched_mms.jl). Elements clustered strongly toward one side take more of them to
+# (SwirlCFD-Verification's convergence/stretched_mms.jl). Elements clustered strongly toward one side take more of them to
 # show their order: β = 2 toward the west and north gives 2.98 from 8 to 16 elements on the
 # Taylor–Green vortex between free-slip walls, and 4.01 from 16 to 32 (uniform: 4.10).
 @testset "the DGSEM converges at p + 1 on unequal elements" begin

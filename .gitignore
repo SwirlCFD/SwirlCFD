@@ -1,12 +1,8 @@
 .DS_Store
 *.log
-results/*.png
-!results/.gitkeep
 /Manifest.toml
 /test/Manifest.toml
 /benchmark/results.json
-examples/turbulent_tall_cavity/data/
-examples/rising_bubble/data/
 /docs/build/
 /docs/src/*
 !/docs/src/api/

@@ -4,8 +4,8 @@
 #   julia --project=docs docs/make.jl                                                    # into docs/build/
 #
 # The pages of docs/src/api/ list the docstrings. The others are written here, next to them in
-# docs/src/, where git ignores them, from the READMEs, ROADMAP.md and CHANGELOG.md, so that nothing is
-# said twice: each section of README.md is a page, and so is each example's README.
+# docs/src/, where git ignores them, from README.md, ROADMAP.md and CHANGELOG.md, so that nothing is
+# said twice: each section of README.md is a page.
 using Documenter, SwirlCFD
 
 const ROOT = dirname(@__DIR__)
@@ -14,12 +14,10 @@ const OWNER, NAME = split(REPO, '/')
 const PAGES = joinpath(@__DIR__, "src")
 
 # The pages from README.md's sections, by their headings, and those from whole files.
-const SECTIONS = ["Quick start" => "quick_start.md", "Examples" => "examples.md", "Verification" => "verification.md",
+const SECTIONS = ["Quick start" => "quick_start.md", "Verification" => "verification.md",
                   "Performance" => "performance.md", "Architecture" => "architecture.md",
                   "Adding a discretization" => "adding_a_discretization.md", "Layout" => "layout.md", "Tests" => "tests.md"]
-const CASES = filter(c -> isfile(joinpath(ROOT, "examples", c, "README.md")), readdir(joinpath(ROOT, "examples")))
-const FILES = Dict("README.md" => "index.md", "ROADMAP.md" => "roadmap.md", "CHANGELOG.md" => "changelog.md",
-                   ("examples/$c/README.md" => "examples/$c.md" for c in CASES)...)
+const FILES = Dict("README.md" => "index.md", "ROADMAP.md" => "roadmap.md", "CHANGELOG.md" => "changelog.md")
 
 anchor(heading) = replace(filter(c -> isletter(c) || isdigit(c) || c in "-_ ", lowercase(heading)), ' ' => '-')
 
@@ -38,10 +36,7 @@ function target(url, from, page)
     end
     file = rstrip(normpath(joinpath(dirname(from), path)), '/')
     ispath(joinpath(ROOT, file)) || error("$from links to $path, which does not exist")
-    for f in (file, "$file/README.md")
-        haskey(FILES, f) && return up * FILES[f] * (isempty(fragment) ? "" : "#" * fragment)
-    end
-    file == "examples" && return up * "examples.md"
+    haskey(FILES, file) && return up * FILES[file] * (isempty(fragment) ? "" : "#" * fragment)
     if endswith(file, ".png")
         mkpath(joinpath(PAGES, "assets"))
         cp(joinpath(ROOT, file), joinpath(PAGES, "assets", basename(file)); force = true)
@@ -96,7 +91,6 @@ for (file, page) in FILES
     file == "README.md" || write_page(page, read(joinpath(ROOT, file), String), file)
 end
 
-title(case) = String(strip(first(eachline(joinpath(ROOT, "examples", case, "README.md")))[3:end]))
 makedocs(;
     sitename = "SwirlCFD",
     authors = "Yuvraj Rathore",
@@ -113,7 +107,6 @@ makedocs(;
     pages = [
         "Home" => "index.md",
         "Quick start" => "quick_start.md",
-        "Examples" => ["Overview" => "examples.md"; [title(c) => "examples/$c.md" for c in CASES]],
         "API" => ["Running" => "api/running.md", "Discretizations" => "api/discretizations.md", "Problems" => "api/problems.md",
                   "Boundary conditions, solids and bodies" => "api/boundaries.md", "Scalars and buoyancy" => "api/scalars.md",
                   "Variable viscosity and density" => "api/fluids.md", "Two fluids" => "api/two_fluids.md",
