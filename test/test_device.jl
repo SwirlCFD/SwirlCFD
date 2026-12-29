@@ -55,21 +55,36 @@ const DEVICE_CASES = (
         WithScalars(TaylorGreenVortex(), (; a = manufactured_scalar(TaylorGreenVortex()),
                                           b = manufactured_scalar(TaylorGreenVortex(); diffusivity = 0.02, transient = true))),
         MAC2(16; scalar_scheme = Blend(0.3)), RK3CN()),
+    "3D, walls, ramped, AB2" => (LidDrivenCavity3D(Re = 200.0, tramp = 0.1), MAC2(8), AB2()),
+    "3D, walls, stretched, RK3-CN" => (LidDrivenCavity3D(Re = 200.0),
+        MAC2(12, 10, 8; x = ClusteredSpacing(1.5), y = ClusteredSpacing(1.2; toward = :south)), RK3CN()),
+    "3D, periodic, RK3-CN" => (BeltramiFlow(), MAC2(8, 10, 6), RK3CN()),
+    "3D, a forcing in time, stretched, RK3" => (ManufacturedSolution3D(Re = 20.0, transient = true),
+        MAC2(8, 10, 12; z = ClusteredSpacing(1.5)), RK3()),
+    ("3D, large-eddy simulation, $name" => (WithViscosity(TurbulentChannel3D(), m), MAC2(8, 12, 6; y = ClusteredSpacing(2.0)), ts)
+     for (name, m, ts) in (("Smagorinsky, Euler", Smagorinsky(), Euler()),
+                           ("Smagorinsky damped at the walls, RK3-CN", Smagorinsky(damping = (x, y, z) -> min(1.0, 20min(y, 2 - y))), RK3CN()),
+                           ("WALE, AB2", WALE(), AB2()), ("Vreman, RK3", Vreman(), RK3()),
+                           ("dynamic, AB2", DynamicSmagorinsky(), AB2()),
+                           ("dynamic, averaged along the walls, RK3-CN", DynamicSmagorinsky(average = (:x, :z)), RK3CN())))...,
 )
 
 @testset "a run on a device is the CPU's: $name" for (name, (pb, d, ts)) in DEVICE_CASES
-    dt = SwirlCFD.stable_dt(d, pb, ts)
+    # an eddy viscosity has no bounds known beforehand, and so the explicit schemes no default step
+    dt = SwirlCFD.has_variable_viscosity(pb) ? 2e-4 : SwirlCFD.stable_dt(d, pb, ts)
     a = simulate(pb, d, ts; dt, tend = 6dt)
+    N = ndims(a.state.U)
     for (T, tol) in ((Float64, 1e-12), (Float32, 1e-4))
         seen = 0
-        b = simulate(pb, OnDevice(d, JLBackend(); precision = T), ts; dt, tend = 6dt, callback = (st, t, it) -> seen += st.U isa JLArray{T, 2})
+        b = simulate(pb, OnDevice(d, JLBackend(); precision = T), ts; dt, tend = 6dt, callback = (st, t, it) -> seen += st.U isa JLArray{T, N})
         h = on_host(b.state)
         @test seen == b.iters == a.iters == 6
         scale = maximum(abs, a.state.U)
-        @test maximum(abs, h.U - a.state.U) < tol * scale && maximum(abs, h.V - a.state.V) < tol * scale
+        @test all(((X, Y),) -> maximum(abs, X - Y) < tol * scale, zip(SwirlCFD.velocity(h), SwirlCFD.velocity(a.state)))
         @test maximum(abs, h.P - a.state.P) <= 100tol * maximum(abs, a.state.P)
-        @test keys(h.C) == keys(a.state.C) && all(C -> C isa JLArray{T, 2}, b.state.C)
-        for (C, A) in zip(h.C, a.state.C)                  # but the corners, which nothing reads
+        scalars, expected = map(SwirlCFD.scalar_fields, (h, a.state))
+        @test length(scalars) == length(expected) && all(C -> C isa JLArray{T, 2}, SwirlCFD.scalar_fields(b.state))
+        for (C, A) in zip(scalars, expected)                  # but the corners, which nothing reads
             inner = CartesianIndices(A)[2:end-1, :] ∪ CartesianIndices(A)[:, 2:end-1]
             @test maximum(abs, C[inner] - A[inner]) < tol * maximum(abs, A[inner])
         end
@@ -132,12 +147,50 @@ end
     @test maximum(abs, Array(X) - R) < 2eps(Float32)
 end
 
+# In 3D the forcing by a problem that holds an array, and a wall whose velocity varies along it and in
+# time: its copy on the device follows the problem's function, and is left alone while that stands still.
+struct Swept <: SwirlCFD.Problem3D
+    amplitude::Vector{Float64}
+end
+SwirlCFD.viscosity(::Swept) = 0.05
+SwirlCFD.velocity_scale(::Swept) = 1.0
+SwirlCFD.has_forcing(::Swept) = true
+SwirlCFD.forcing(pb::Swept, x, y, z, t) = (pb.amplitude[1] * sinpi(y) * cos(t), pb.amplitude[1] * x, z)
+sweep(a, b, t) = (sinpi(a)^2 * sinpi(b) * min(t, 0.05), a * (1 - a) * b * min(t, 0.05))
+SwirlCFD.boundary_conditions(::Swept) = (west = NoSlip(sweep), east = NoSlip(), south = NoSlip(), north = NoSlip(sweep),
+                                         back = NoSlip(sweep), front = NoSlip())
+
+@testset "a forcing by the CPU and walls that vary, in 3D" begin
+    pb, d = Swept([2.0]), MAC2(8, 10, 6; x = ClusteredSpacing(1.2))
+    D = OnDevice(d, JLBackend())
+    ws = SwirlCFD.workspace(D, pb, RK3CN())
+    @test ws.forcing isa SwirlCFD.HostForcing
+    a, b = (simulate(pb, m, RK3CN(); dt = 0.01, tend = 0.1).state for m in (d, D))
+    for (X, Y) in zip(SwirlCFD.velocity(on_host(b)), SwirlCFD.velocity(a))
+        @test maximum(abs, X - Y) < 1e-12
+    end
+    wall = ws.walls.device.north.wall_velocity.values
+    g = SwirlCFD.grid3(d, pb)
+    SwirlCFD.set_walls!(ws.walls, g, 0.02)
+    @test Array(wall[1])[4, 3] ≈ sweep(SwirlCFD.face_at(g.xaxis, 4), SwirlCFD.cell_at(g.zaxis, 3), 0.02)[1]
+    @test Array(wall[2])[4, 3] ≈ sweep(SwirlCFD.cell_at(g.xaxis, 4), SwirlCFD.face_at(g.zaxis, 3), 0.02)[2]
+    SwirlCFD.set_walls!(ws.walls, g, 0.06)
+    fill!(wall[1], 7)
+    SwirlCFD.set_walls!(ws.walls, g, 0.07)                 # the walls no longer change: nothing is copied
+    @test all(==(7), Array(wall[1]))
+end
+
 @testset "the errors against an exact solution" begin
     pb, d = KovasznayFlow(), MAC2(16)
     D = OnDevice(d, JLBackend())
     a, b = simulate(pb, d, RK3CN(); tend = 0.2), simulate(pb, D, RK3CN(); tend = 0.2)
     @test SwirlCFD.velocity_error(D, b.state, pb, 0.2) ≈ SwirlCFD.velocity_error(d, a.state, pb, 0.2) rtol = 1e-10
     @test SwirlCFD.pressure_error(D, b.state, pb, 0.2) ≈ SwirlCFD.pressure_error(d, a.state, pb, 0.2) rtol = 1e-8
+    pb, d = BeltramiFlow(), MAC2(8)
+    D = OnDevice(d, JLBackend())
+    a, b = simulate(pb, d, RK3CN(); tend = 0.1), simulate(pb, D, RK3CN(); tend = 0.1)
+    @test SwirlCFD.velocity_error(D, b.state, pb, 0.1) ≈ SwirlCFD.velocity_error(d, a.state, pb, 0.1) rtol = 1e-10
+    @test SwirlCFD.pressure_error(D, b.state, pb, 0.1) ≈ SwirlCFD.pressure_error(d, a.state, pb, 0.1) rtol = 1e-8
 end
 
 @testset "a run that diverges stops" begin
@@ -158,7 +211,6 @@ end
     @test_throws "on the CPU only" steady_state(LidDrivenCavity(), D)
     @test_throws "on the CPU only" leading_modes(LidDrivenCavity(), D, nothing)
     @test_throws "viscosity" simulate(WithViscosity(LidDrivenCavity(), PowerLaw(consistency = 0.01, index = 1.5)), D)
-    @test_throws "3D" simulate(LidDrivenCavity3D(), D)
     @test_throws "solid blocks" simulate(BackwardFacingStep(Re = 100.0, L = 10.0, inlet = 2.0), OnDevice(MAC2(96, 8), JLBackend()))
     @test_throws "bodies" simulate(CylinderInChannel(), OnDevice(MAC2(66, 48), JLBackend()))
 end

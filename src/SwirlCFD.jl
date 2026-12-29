@@ -58,6 +58,7 @@ include("mac/stencils.jl")       # MAC4: fourth-order staggered finite differenc
 include("mac/mac4.jl")
 include("mac/device_transforms.jl") # MAC2 on a GPU: its fast transforms,
 include("mac/device.jl")            # and the discretization OnDevice
+include("mac/device3.jl")           # with its 3D part
 
 include("dgsem/basis.jl")        # DGSEM: nodal discontinuous Galerkin spectral elements
 include("dgsem/long_lines.jl")

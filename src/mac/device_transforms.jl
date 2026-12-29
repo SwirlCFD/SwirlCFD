@@ -75,12 +75,16 @@ struct LineTransform{K, D, V, Z, P}
     plan::P
 end
 
-function LineTransform(backend, ::Type{T}, kind, D, nx, ny) where {T}
+# Transforms of the same size may share Z and the plan, kept in `buffers`, as one ends before the next.
+function LineTransform(backend, ::Type{T}, kind, D, nx, ny, buffers = Dict{Any, Any}()) where {T}
     N = D == 1 ? nx : ny
     M = fft_points(kind, N)
-    Z = device_zeros(backend, Complex{T}, D == 1 ? (M, ny) : (nx, M))
     w = on_device(backend, Vector{Complex{T}}(twiddles(kind, N)))
-    plan = FFTW.plan_fft!(Z, D)
+    n = D == 1 ? (M, ny) : (nx, M)
+    Z, plan = get!(buffers, (T, D, n)) do
+        A = device_zeros(backend, Complex{T}, n)
+        (A, FFTW.plan_fft!(A, D))
+    end
     return LineTransform{kind, D, typeof(w), typeof(Z), typeof(plan)}(N, w, Z, plan)
 end
 
