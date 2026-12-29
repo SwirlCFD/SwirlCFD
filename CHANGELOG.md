@@ -14,6 +14,26 @@ the release notes.
 
 ## [Unreleased]
 
+## [0.10.0-alpha] - 2026-12-29
+
+The first release under the name SwirlCFD, ahead of 0.10.0 so that the changes can be tried before
+they are final. MAC2 runs on GPUs in 2D; the DGSEM takes a variable viscosity, a variable density and
+elements of unequal sizes, and is faster on long channels; steady flows, unstable ones too, are found
+by a Newton–Krylov method, with the modes that grow on them; and there is a documentation site. The
+examples and studies have moved to
+[SwirlCFD-Verification](https://github.com/SwirlCFD/SwirlCFD-Verification).
+
+To switch from 0.9.0, remove the package under its old name before adding it under the new one, since
+both have the same UUID:
+
+```julia
+using Pkg
+Pkg.rm("IncompressibleCFD")
+Pkg.add(url = "https://github.com/SwirlCFD/SwirlCFD-Core", rev = "v0.10.0-alpha")
+```
+
+Then replace `IncompressibleCFD` by `SwirlCFD` in the code that uses it.
+
 ### Added
 
 - A logo: a swirl drawn by the cells of a grid ([docs/logo.svg](docs/logo.svg)).
@@ -893,7 +913,8 @@ later.
   Botella & Peyret (1998) at Re = 1000, with its reference data and a CI check; numerical studies
   in `studies/`.
 
-[Unreleased]: https://github.com/SwirlCFD/SwirlCFD-Core/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/SwirlCFD/SwirlCFD-Core/compare/v0.10.0-alpha...HEAD
+[0.10.0-alpha]: https://github.com/SwirlCFD/SwirlCFD-Core/compare/v0.9.0...v0.10.0-alpha
 [0.9.0]: https://github.com/SwirlCFD/SwirlCFD-Core/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/SwirlCFD/SwirlCFD-Core/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/SwirlCFD/SwirlCFD-Core/compare/v0.6.0...v0.7.0
