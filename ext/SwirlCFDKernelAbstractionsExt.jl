@@ -2,7 +2,7 @@
 # kernels, for arrays other than the CPU's, and the device's arrays.
 module SwirlCFDKernelAbstractionsExt
 using SwirlCFD, KernelAbstractions
-using KernelAbstractions: Backend, get_backend, supports_float64
+using KernelAbstractions: Backend, get_backend, supports_float64, synchronize
 using Adapt: Adapt, adapt
 
 @kernel inbounds = true function cell_kernel!(f)
@@ -26,6 +26,7 @@ function SwirlCFD.each_entry(f::F, A::AbstractArray) where {F}
 end
 
 SwirlCFD.default_precision(b::Backend) = supports_float64(b) ? Float64 : Float32
+SwirlCFD.device_wait(b::Backend) = synchronize(b)
 SwirlCFD.device_zeros(b::Backend, ::Type{T}, dims) where {T} = KernelAbstractions.zeros(b, T, dims...)
 function SwirlCFD.on_device(b::Backend, A::Array)
     B = KernelAbstractions.allocate(b, eltype(A), size(A)...)

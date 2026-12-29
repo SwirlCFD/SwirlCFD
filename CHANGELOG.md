@@ -51,6 +51,7 @@ the release notes.
 - `OnDevice(MAC2(...), backend)` runs MAC2 on a GPU in 2D, through KernelAbstractions.jl: every
   boundary condition, convection scheme, spacing and time scheme, for a fluid of constant viscosity
   and density. It computes in Float64 where the GPU has it and in Float32 otherwise, as on Apple's.
+  A problem's forcing is evaluated on the GPU too where its function can run there.
   KernelAbstractions.jl is an optional dependency, which the GPU's package loads.
 - `steady_state(pb, d)` finds a steady flow by a Newton–Krylov method instead of stepping in time,
   unstable ones too, and `leading_modes(pb, d, state)` the least stable modes of the flow linearized
