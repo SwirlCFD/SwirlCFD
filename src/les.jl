@@ -15,11 +15,13 @@ schemes need `dt` with it.
 """
 abstract type LESModel <: ViscosityModel end
 
-filter_width(h) = cbrt(h[1] * h[2] * h[3])
+filter_width(h) = cube_root(h[1] * h[2] * h[3])
+cube_root(v::Float64) = cbrt(v)
+cube_root(v::Float32) = v^(1.0f0 / 3)               # Julia's cbrt takes it through Float64, which some GPUs lack
 
 # S:S = S_ab S_ab, S = (G + Gᵀ)/2 being the rate of strain.
 function strain_squared(G)
-    s = 0.0
+    s = zero(G[1][1])
     for a in 1:3, b in 1:3
         s += ((G[a][b] + G[b][a]) / 2)^2
     end
@@ -41,12 +43,12 @@ not vanish, and too much eddy viscosity there can relaminarize a wall-bounded fl
 function f(x, y, z) between 0 and 1, then multiplies `C_s` Δ at each cell's centre
 (a van Driest damping, say, which needs the distance to the walls in wall units).
 """
-struct Smagorinsky{F} <: LESModel
-    constant::Float64
+struct Smagorinsky{F, T<:AbstractFloat} <: LESModel
+    constant::T
     damping::F
 end
 Smagorinsky(; constant::Real = 0.18, damping = nothing) = Smagorinsky(check_constant("Smagorinsky model", constant), damping)
-damping_factor(::Nothing, x) = 1.0
+damping_factor(::Nothing, x) = true
 damping_factor(f, x) = f(x...)
 eddy_viscosity(m::Smagorinsky, G, h, x) = (m.constant * damping_factor(m.damping, x) * filter_width(h))^2 * sqrt(2 * strain_squared(G))
 
@@ -64,19 +66,20 @@ velocity gradient. It vanishes in a pure shear, and near a wall `ν_t` grows as 
 distance to it, without damping. By their estimate `C_w²` ≈ 10.6 `C_s²`, so `C_w` = 0.586 by
 default, from `C_s` = 0.18.
 """
-struct WALE <: LESModel
-    constant::Float64
+struct WALE{T<:AbstractFloat} <: LESModel
+    constant::T
 end
 WALE(; constant::Real = sqrt(10.6) * 0.18) = WALE(check_constant("WALE model", constant))
 function eddy_viscosity(m::WALE, G, h, x)
     g2 = ntuple(a -> ntuple(b -> G[a][1] * G[1][b] + G[a][2] * G[2][b] + G[a][3] * G[3][b], 3), 3)
     trace = (g2[1][1] + g2[2][2] + g2[3][3]) / 3
-    SdSd = 0.0
+    T = typeof(trace)
+    SdSd = zero(T)
     for a in 1:3, b in 1:3
-        SdSd += ((g2[a][b] + g2[b][a]) / 2 - (a == b ? trace : 0.0))^2
+        SdSd += ((g2[a][b] + g2[b][a]) / 2 - (a == b ? trace : zero(T)))^2
     end
-    den = strain_squared(G)^2.5 + SdSd^1.25
-    return den > 0 ? (m.constant * filter_width(h))^2 * SdSd^1.5 / den : 0.0
+    den = strain_squared(G)^T(2.5) + SdSd^T(1.25)
+    return den > 0 ? (m.constant * filter_width(h))^2 * SdSd^T(1.5) / den : zero(T)
 end
 
 """
@@ -93,21 +96,21 @@ B_β = β11β22 - β12² + β11β33 - β13² + β22β33 - β23²,
 Vreman takes c = 0.07, from `C_s` = 0.17, for a mixing layer and a channel flow alike. It vanishes
 in a pure shear and at a wall, without damping.
 """
-struct Vreman <: LESModel
-    constant::Float64
+struct Vreman{T<:AbstractFloat} <: LESModel
+    constant::T
 end
 Vreman(; constant::Real = 0.07) = Vreman(check_constant("Vreman model", constant))
 function eddy_viscosity(m::Vreman, G, h, x)
-    aa = 0.0
+    aa = zero(G[1][1])
     for a in 1:3, b in 1:3
         aa += G[a][b]^2
     end
-    aa > 0 || return 0.0
+    aa > 0 || return zero(aa)
     h1, h2, h3 = h[1]^2, h[2]^2, h[3]^2
     β(i, j) = h1 * G[i][1] * G[j][1] + h2 * G[i][2] * G[j][2] + h3 * G[i][3] * G[j][3]
     b11, b22, b33, b12, b13, b23 = β(1, 1), β(2, 2), β(3, 3), β(1, 2), β(1, 3), β(2, 3)
     B = b11 * b22 - b12^2 + b11 * b33 - b13^2 + b22 * b33 - b23^2
-    return B > 0 ? m.constant * sqrt(B / aa) : 0.0
+    return B > 0 ? m.constant * sqrt(B / aa) : zero(aa)
 end
 
 """
@@ -126,9 +129,9 @@ so it is clipped to `[0, max_coefficient]`, 0.18² by default as theirs is. `ave
 directions in which the flow is homogeneous, (:x, :z) in a channel along x, say; then M:L^d and M:M
 are first averaged over them, which steadies C.
 """
-struct DynamicSmagorinsky <: LESModel
+struct DynamicSmagorinsky{T<:AbstractFloat} <: LESModel
     averaged::NTuple{3, Bool}
-    max_coefficient::Float64
+    max_coefficient::T
 end
 function DynamicSmagorinsky(; average = (), max_coefficient::Real = 0.18^2)
     average isa Tuple && all(in((:x, :y, :z)), average) && allunique(average) ||

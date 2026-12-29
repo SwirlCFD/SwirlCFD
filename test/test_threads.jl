@@ -6,7 +6,7 @@
 # cells and cells stretched along x, y or both (the fast transforms in blocks along both directions,
 # one or neither), the fast and the conjugate-gradient pressure solvers, RK3, RK3CN and AB2, walls,
 # an inflow and an outflow, periodic ends, and two fluids, whose density varies. In 3D the kernels
-# keep to one thread, but the time schemes' updates spread, with a constant and an eddy viscosity.
+# spread by planes, with a constant viscosity and with the eddy viscosities.
 const THREAD_CASES = [
     "cavity, RK3CN" => (LidDrivenCavity(Re = 1000.0), MAC2(384), RK3CN()),
     "cavity, van Leer, RK3" => (LidDrivenCavity(Re = 5000.0), MAC2(384; scheme = VanLeer()), RK3()),
@@ -21,6 +21,8 @@ const THREAD_CASES = [
     "dam break, RK3CN" => (DamBreak(), MAC2(576, 288; scheme = VanLeer()), RK3CN()),
     "cubic cavity, RK3CN" => (LidDrivenCavity3D(Re = 1000.0), MAC2(52), RK3CN()),
     "cubic cavity with WALE's model, RK3CN" => (WithViscosity(LidDrivenCavity3D(Re = 5000.0), WALE()), MAC2(52), RK3CN()),
+    "cubic cavity with the dynamic model, stretched cells, RK3CN" =>
+        (WithViscosity(LidDrivenCavity3D(Re = 5000.0), DynamicSmagorinsky()), MAC2(52; y = ClusteredSpacing(1.5)), RK3CN()),
 ]
 
 # The velocity, the pressure and the scalars after 5 steps, on the threads in use (on = true) or

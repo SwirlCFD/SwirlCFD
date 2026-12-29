@@ -273,7 +273,7 @@ end
 function explicit_rhs!(tw, nu, pb)
     if variable_viscous(pb)
         for (F, C, S) in zip(tw.F, tw.C, tw.S)
-            @. F = -C + S
+            each_entry(e -> (@inbounds F[e] = -C[e] + S[e]; nothing), F)
         end
     else
         for (F, C, L) in zip(tw.F, tw.C, tw.L)
@@ -311,6 +311,13 @@ function add_terms!(X, dt, a, F, b, G, c, L)
     each_entry(X) do e
         @inbounds X[e] += dt * (a * F[e] + b * G[e] + c * L[e])
     end
+    return nothing
+end
+
+# X = R + c (S - ν₀ L).
+function add_split!(X, R, c, S, ν0, L)
+    c, ν0 = convert(eltype(X), c), convert(eltype(X), ν0)
+    each_entry(e -> (@inbounds X[e] = R[e] + c * (S[e] - ν0 * L[e]); nothing), X)
     return nothing
 end
 
@@ -450,7 +457,7 @@ function advance!(st, tw::TimeWorkspace, ws, d::Discretization, pb::Problem, ts:
             has_capillary_force(pb) && add_capillary_force!(tw.F, d, ws, st, pb, t)
             if variable
                 for (X, F, Fp, S) in zip(u, tw.F, tw.Fprev, tw.S)
-                    @. X += dt * (γ * F + ρ * Fp + α * S)
+                    add_terms!(X, dt, γ, F, ρ, Fp, α, S)
                 end
             else
                 for (X, F, Fp, L) in zip(u, tw.F, tw.Fprev, tw.L)
@@ -559,14 +566,14 @@ function predict_viscous!(st, tw, ws, d, pb, t, c, ν0)
     u = velocity(st)
     for (R, X, S, L) in zip(tw.C, u, tw.S, tw.L)
         R .= X
-        @. X += c * (S - ν0 * L)
+        add_split!(X, X, c, S, ν0, L)
     end
     implicit_viscous!(d, ws, st, c * ν0, pb, t)
     apply_bc!(d, ws, st, pb, t)
     variable_viscous!(tw, d, ws, st, pb, t)
     laplacian!(tw.L, d, ws, st, pb, t)
     for (X, R, S, L) in zip(u, tw.C, tw.S, tw.L)
-        @. X = R + c * (S - ν0 * L)
+        add_split!(X, R, c, S, ν0, L)
     end
     return nothing
 end
