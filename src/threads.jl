@@ -60,5 +60,15 @@ end
     return nothing
 end
 
+# each_cell for an f that calls the problem's own functions, which need not be safe to call from
+# several threads at once: on the CPU in order on this one.
+@inline function each_cell_in_order(f::F, A::Array, is, js) where {F}
+    for j in js, i in is
+        @inline f(i, j)
+    end
+    return nothing
+end
+each_cell_in_order(f::F, A::AbstractArray, is, js) where {F} = each_cell(f, A, is, js)
+
 # f(k) for every linear index k of A, likewise.
 @inline each_entry(f::F, A::Array) where {F} = threaded_entries(f, length(A))

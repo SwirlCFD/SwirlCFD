@@ -21,24 +21,29 @@ scalar_fastdiag(g::Grid, bcs) =
 @inline ghost(bc::Neumann, c, h, s, t) = c + h * bc.derivative(s, t)
 @inline ghost(::Periodic, c, h, s, t) = c
 @inline side_value(bc::Dirichlet, c, h, s, t) = bc.value(s, t)
-@inline side_value(bc::Neumann, c, h, s, t) = c + 0.5 * h * bc.derivative(s, t)
+@inline side_value(bc::Neumann, c, h, s, t) = c + h * bc.derivative(s, t) / 2
 @inline side_value(::Periodic, c, h, s, t) = c
 @inline ghost_source(bc::Dirichlet, h, w, s, t) = 2 * bc.value(s, t) / (w * h)
 @inline ghost_source(bc::Neumann, h, w, s, t) = bc.derivative(s, t) / w
-@inline ghost_source(::Periodic, h, w, s, t) = 0.0
+@inline ghost_source(::Periodic, h, w, s, t) = zero(h)
+# The position s along a side at the centre of cell k of the axis it lies along. The data of a side on
+# a device are an array, and s the index in it (SideValues, device.jl).
+Base.@propagate_inbounds side_position(bc, a, k) = cell_at(a, k)
 
 function scalar_bc!(C, g::Grid, bcs, t)
     Nx, Ny, ax, ay = g.Nx, g.Ny, g.xaxis, g.yaxis
     (; west, east, south, north) = bcs
-    @inbounds for j in 2:Ny+1
-        y = cell_at(ay, j)
-        C[1, j] = west isa Periodic ? C[Nx+1, j] : ghost(west, C[2, j], gap(ax, 1), y, t)
-        C[Nx+2, j] = east isa Periodic ? C[2, j] : ghost(east, C[Nx+1, j], gap(ax, Nx + 1), y, t)
+    each_cell_in_order(C, 1:1, 2:Ny+1) do _, j
+        @inbounds begin
+            C[1, j] = west isa Periodic ? C[Nx+1, j] : ghost(west, C[2, j], gap(ax, 1), side_position(west, ay, j), t)
+            C[Nx+2, j] = east isa Periodic ? C[2, j] : ghost(east, C[Nx+1, j], gap(ax, Nx + 1), side_position(east, ay, j), t)
+        end
     end
-    @inbounds for i in 2:Nx+1
-        x = cell_at(ax, i)
-        C[i, 1] = south isa Periodic ? C[i, Ny+1] : ghost(south, C[i, 2], gap(ay, 1), x, t)
-        C[i, Ny+2] = north isa Periodic ? C[i, 2] : ghost(north, C[i, Ny+1], gap(ay, Ny + 1), x, t)
+    each_cell_in_order(C, 2:Nx+1, 1:1) do i, _
+        @inbounds begin
+            C[i, 1] = south isa Periodic ? C[i, Ny+1] : ghost(south, C[i, 2], gap(ay, 1), side_position(south, ax, i), t)
+            C[i, Ny+2] = north isa Periodic ? C[i, 2] : ghost(north, C[i, Ny+1], gap(ay, Ny + 1), side_position(north, ax, i), t)
+        end
     end
     return nothing
 end
@@ -56,17 +61,19 @@ end
 # elsewhere the scheme's face value. A wall's flux is zero, its normal velocity being zero.
 Base.@propagate_inbounds function flux_x(C, U, g::Grid, bcs, s, f, j, t)
     u, Nx, ax = U[f, j], g.Nx, g.xaxis
-    f == 1 && !(bcs.west isa Periodic) && return u * side_value(bcs.west, C[2, j], gap(ax, 1), cell_at(g.yaxis, j), t)
+    f == 1 && !(bcs.west isa Periodic) &&
+        return u * side_value(bcs.west, C[2, j], gap(ax, 1), side_position(bcs.west, g.yaxis, j), t)
     f == Nx + 1 && !(bcs.east isa Periodic) &&
-        return u * side_value(bcs.east, C[Nx+1, j], gap(ax, Nx + 1), cell_at(g.yaxis, j), t)
+        return u * side_value(bcs.east, C[Nx+1, j], gap(ax, Nx + 1), side_position(bcs.east, g.yaxis, j), t)
     return u * scalar_face(s, scalar_along_x(C, g, f - 1, j), C[f, j], C[f+1, j], scalar_along_x(C, g, f + 2, j), u,
                            cell_distances(ax, g.ends.west, g.ends.east, Nx, f))
 end
 Base.@propagate_inbounds function flux_y(C, V, g::Grid, bcs, s, i, f, t)
     v, Ny, ay = V[i, f], g.Ny, g.yaxis
-    f == 1 && !(bcs.south isa Periodic) && return v * side_value(bcs.south, C[i, 2], gap(ay, 1), cell_at(g.xaxis, i), t)
+    f == 1 && !(bcs.south isa Periodic) &&
+        return v * side_value(bcs.south, C[i, 2], gap(ay, 1), side_position(bcs.south, g.xaxis, i), t)
     f == Ny + 1 && !(bcs.north isa Periodic) &&
-        return v * side_value(bcs.north, C[i, Ny+1], gap(ay, Ny + 1), cell_at(g.xaxis, i), t)
+        return v * side_value(bcs.north, C[i, Ny+1], gap(ay, Ny + 1), side_position(bcs.north, g.xaxis, i), t)
     return v * scalar_face(s, scalar_along_y(C, g, i, f - 1), C[i, f], C[i, f+1], scalar_along_y(C, g, i, f + 2), v,
                            cell_distances(ay, g.ends.south, g.ends.north, Ny, f))
 end
@@ -80,13 +87,15 @@ end
 # grid the face values are the velocity's (convection.jl): plain means, but for the limiters.
 function scalar_convection!(K, C, U, V, g::Grid, bcs, s::ConvectionScheme, t)
     Nx, Ny, ax, ay = g.Nx, g.Ny, g.xaxis, g.yaxis
-    @inbounds for j in 2:Ny+1, i in 2:Nx+1
-        fe, fw = flux_x(C, U, g, bcs, s, i, j, t), flux_x(C, U, g, bcs, s, i - 1, j, t)
-        fn, fs = flux_y(C, V, g, bcs, s, i, j, t), flux_y(C, V, g, bcs, s, i, j - 1, t)
-        dx = width(ax, i)
-        r = dx / width(ay, j)
-        div = U[i, j] - U[i-1, j] + r * V[i, j] - r * V[i, j-1]
-        K[i, j] = (fe - fw + r * fn - r * fs - C[i, j] * div) / dx
+    each_cell_in_order(K, 2:Nx+1, 2:Ny+1) do i, j
+        @inbounds begin
+            fe, fw = flux_x(C, U, g, bcs, s, i, j, t), flux_x(C, U, g, bcs, s, i - 1, j, t)
+            fn, fs = flux_y(C, V, g, bcs, s, i, j, t), flux_y(C, V, g, bcs, s, i, j - 1, t)
+            dx = width(ax, i)
+            r = dx / width(ay, j)
+            div = U[i, j] - U[i-1, j] + r * V[i, j] - r * V[i, j-1]
+            K[i, j] = (fe - fw + r * fn - r * fs - C[i, j] * div) / dx
+        end
     end
     return nothing
 end
@@ -94,11 +103,11 @@ end
 # Five-point Laplacian on the cells, as for the velocity (diffusion.jl), the ghosts in place.
 function scalar_laplacian!(L, C, g::UniformGrid)
     Nx, Ny = g.Nx, g.Ny
-    ih2 = 1.0 / g.dx^2
+    ih2 = 1 / g.dx^2
     r2 = (g.dx / g.dy)^2
     c0 = 2 + 2r2
-    @inbounds for j in 2:Ny+1, i in 2:Nx+1
-        L[i, j] = (C[i+1, j] + C[i-1, j] + r2 * C[i, j+1] + r2 * C[i, j-1] - c0 * C[i, j]) * ih2
+    each_cell(L, 2:Nx+1, 2:Ny+1) do i, j
+        @inbounds L[i, j] = (C[i+1, j] + C[i-1, j] + r2 * C[i, j+1] + r2 * C[i, j-1] - c0 * C[i, j]) * ih2
     end
     return nothing
 end
@@ -106,10 +115,12 @@ end
 # On a stretched grid, the divergence of the gradient over each cell, as for the velocity.
 function scalar_laplacian!(L, C, g::Grid)
     Nx, Ny, ax, ay = g.Nx, g.Ny, g.xaxis, g.yaxis
-    @inbounds for j in 2:Ny+1, i in 2:Nx+1
-        lx = ((C[i+1, j] - C[i, j]) / gap(ax, i) - (C[i, j] - C[i-1, j]) / gap(ax, i - 1)) / width(ax, i)
-        ly = ((C[i, j+1] - C[i, j]) / gap(ay, j) - (C[i, j] - C[i, j-1]) / gap(ay, j - 1)) / width(ay, j)
-        L[i, j] = lx + ly
+    each_cell(L, 2:Nx+1, 2:Ny+1) do i, j
+        @inbounds begin
+            lx = ((C[i+1, j] - C[i, j]) / gap(ax, i) - (C[i, j] - C[i-1, j]) / gap(ax, i - 1)) / width(ax, i)
+            ly = ((C[i, j+1] - C[i, j]) / gap(ay, j) - (C[i, j] - C[i, j-1]) / gap(ay, j - 1)) / width(ay, j)
+            L[i, j] = lx + ly
+        end
     end
     return nothing
 end
@@ -146,23 +157,22 @@ end
 # (I - c L) C = r, the boundary data taken at t. The ghosts are not updated: call scalar_bc!.
 function scalar_implicit!(C, fd, R, g::Grid, bcs, c, t)
     Nx, Ny, ax, ay = g.Nx, g.Ny, g.xaxis, g.yaxis
-    @inbounds for j in 1:Ny, i in 1:Nx
-        R[i, j] = C[i+1, j+1]
+    (; west, east, south, north) = bcs
+    each_cell((i, j) -> (@inbounds R[i, j] = C[i+1, j+1]; nothing), R, 1:Nx, 1:Ny)
+    each_cell_in_order(R, 1:1, 1:Ny) do _, j
+        @inbounds begin
+            R[1, j] += c * ghost_source(west, gap(ax, 1), width(ax, 2), side_position(west, ay, j + 1), t)
+            R[Nx, j] += c * ghost_source(east, gap(ax, Nx + 1), width(ax, Nx + 1), side_position(east, ay, j + 1), t)
+        end
     end
-    @inbounds for j in 1:Ny
-        y = cell_at(ay, j + 1)
-        R[1, j] += c * ghost_source(bcs.west, gap(ax, 1), width(ax, 2), y, t)
-        R[Nx, j] += c * ghost_source(bcs.east, gap(ax, Nx + 1), width(ax, Nx + 1), y, t)
-    end
-    @inbounds for i in 1:Nx
-        x = cell_at(ax, i + 1)
-        R[i, 1] += c * ghost_source(bcs.south, gap(ay, 1), width(ay, 2), x, t)
-        R[i, Ny] += c * ghost_source(bcs.north, gap(ay, Ny + 1), width(ay, Ny + 1), x, t)
+    each_cell_in_order(R, 1:Nx, 1:1) do i, _
+        @inbounds begin
+            R[i, 1] += c * ghost_source(south, gap(ay, 1), width(ay, 2), side_position(south, ax, i + 1), t)
+            R[i, Ny] += c * ghost_source(north, gap(ay, Ny + 1), width(ay, Ny + 1), side_position(north, ax, i + 1), t)
+        end
     end
     solve_helmholtz!(R, R, fd, c)
-    @inbounds for j in 1:Ny, i in 1:Nx
-        C[i+1, j+1] = R[i, j]
-    end
+    each_cell((i, j) -> (@inbounds C[i+1, j+1] = R[i, j]; nothing), R, 1:Nx, 1:Ny)
     return nothing
 end
 
@@ -170,17 +180,12 @@ end
 # the two cells either side of the face: second order, and next to a side that is not periodic one
 # of them is the ghost, so the mean is the side's own value there (scalar_bc! must have run).
 function add_buoyancy!(Fu, Fv, C, g::Grid, b::Buoyancy)
-    bx, by = buoyancy_vector(b)
-    c0 = b.reference
+    bx, by, c0 = map(q -> convert(eltype(C), q), (buoyancy_vector(b)..., b.reference))
     if bx != 0
-        @inbounds for j in 2:g.Ny+1, i in u_unknowns(g)
-            Fu[i, j] += bx * (0.5 * (C[i, j] + C[i+1, j]) - c0)
-        end
+        each_cell((i, j) -> (@inbounds Fu[i, j] += bx * ((C[i, j] + C[i+1, j]) / 2 - c0); nothing), Fu, u_unknowns(g), 2:g.Ny+1)
     end
     if by != 0
-        @inbounds for j in v_unknowns(g), i in 2:g.Nx+1
-            Fv[i, j] += by * (0.5 * (C[i, j] + C[i, j+1]) - c0)
-        end
+        each_cell((i, j) -> (@inbounds Fv[i, j] += by * ((C[i, j] + C[i, j+1]) / 2 - c0); nothing), Fv, 2:g.Nx+1, v_unknowns(g))
     end
     return nothing
 end
