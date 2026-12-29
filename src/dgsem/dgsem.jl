@@ -158,7 +158,7 @@ struct DGWorkspace{F, S, SC, SF, VF, DF, TF}
     legendre::NTuple{2, Vector{Float64}}    # L_{p-1} and L_p at the LGL nodes
     visc::VF                    # with a viscosity model its fields (DGViscosity, properties.jl), else nothing
     dens::DF                    # with a density model its fields (DGDensity), else nothing
-    turb::TF                    # with a turbulence model its fields (DGTurbulence, turbulence.jl), else nothing
+    turb::TF                    # with a turbulence model its fields (turbulence.jl, komega.jl), else nothing
 end
 
 # A side's velocity data at the nodes along it (x on the south and north sides, y on the west and
@@ -176,6 +176,8 @@ struct DGSide
     st::Float64
     ct::Float64
 end
+flow_sides(m, bcs) = (south = DGSide(m.x, bcs.south), east = DGSide(m.y, bcs.east), north = DGSide(m.x, bcs.north),
+                      west = DGSide(m.y, bcs.west))
 DGSide(l::DGLine, bc) = DGSide(zeros(l.N), zeros(l.N), zeros(l.Np), exterior_coefficients(bc)...)
 
 field(m::DGMesh) = zeros(m.x.N, m.y.N)
@@ -196,8 +198,7 @@ function workspace(d::DGSEM, pb, ts)
     vu = LineSolver(viscous(x), viscous(yt))
     vv = xt === x && yt === y ? vu : LineSolver(viscous(xt), viscous(y))
     bcs = boundary_conditions(pb)
-    sides = (south = DGSide(x, bcs.south), east = DGSide(y, bcs.east), north = DGSide(x, bcs.north),
-             west = DGSide(y, bcs.west))
+    sides = flow_sides(m, bcs)
     sd = map(c -> LineSolver(viscous(c.x), viscous(c.y)), scalar_lines(d, pb, m))
     sized(a, b) = has_scalars(pb) || has_turbulence(pb) ? zeros(a, b) : zeros(0, 0)
     ws = DGWorkspace(m, pressure_field(m), pressure_field(m), pressure_field(m), field(m),
@@ -205,7 +206,7 @@ function workspace(d::DGSEM, pb, ts)
                      sized(x.N, y.N), sized(x.N, y.N), sized(x.N, y.Np), sized(x.Np, y.N),
                      (legendre.(d.p - 1, d.ξ), legendre.(d.p, d.ξ)),
                      has_variable_viscosity(pb) ? DGViscosity(m) : nothing, has_variable_density(pb) ? DGDensity(m) : nothing,
-                     has_turbulence(pb) ? DGTurbulence(d, pb, m, c -> LineSolver(viscous(c.x), viscous(c.y))) : nothing)
+                     has_turbulence(pb) ? turbulence_workspace(d, viscosity_model(pb), pb, m, c -> LineSolver(viscous(c.x), viscous(c.y))) : nothing)
     side_data!(ws, pb, 0.0)
     return ws
 end

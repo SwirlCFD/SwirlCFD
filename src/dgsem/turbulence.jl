@@ -25,7 +25,7 @@
 # the rate at which the terms destroy ν̃, as MAC2 takes it (mac/spalart_allmaras.jl). Each factor
 # damps, whatever h, and where the right-hand side vanishes nothing changes, so that the steady state
 # does not depend on the step. In time the substeps are first order, as MAC2's are.
-struct DGTurbulence{B, F}
+struct DGSpalartAllmaras{B, F}
     bcs::B                      # ν̃'s conditions on each side
     c::DGScalar                 # its lines and side data
     fd::F                       # the solver (I - c Lv ⊕ Lv)⁻¹ along its lines
@@ -43,11 +43,11 @@ struct DGTurbulence{B, F}
     old::Matrix{Float64}        # ν̃ before the step, for the residual
 end
 
-function DGTurbulence(d::DGSEM, pb, m::DGMesh, solver)
+function turbulence_workspace(d::DGSEM, model::SpalartAllmaras, pb, m::DGMesh, solver)
     flow = boundary_conditions(pb)
-    b = turbulence_bcs(viscosity_model(pb), flow).ν̃
+    b = turbulence_bcs(model, flow).ν̃
     c = scalar_line(d, DGLine[m.x, m.y, m.xt, m.yt], domain(pb)..., b)
-    return DGTurbulence(b, c, solver(c), wall_distances(m, flow, wall_distance(pb)), (field(m) for _ in 1:11)...)
+    return DGSpalartAllmaras(b, c, solver(c), wall_distances(m, flow, wall_distance(pb)), (field(m) for _ in 1:11)...)
 end
 
 # The distance from each node to the nearest no-slip side, Inf without one, or the problem's own.
@@ -59,49 +59,65 @@ function wall_distances(m::DGMesh, flow, f)
 end
 
 # --- The interface --------------------------------------------------------------------------------
-supports_turbulence(::DGSEM, pb) = !has_turbulence(pb) || viscosity_model(pb) isa SpalartAllmaras
+supports_turbulence(::DGSEM, pb) = !has_turbulence(pb) || viscosity_model(pb) isa Union{SpalartAllmaras, AbstractKOmega}
 
 turbulence_arrays(m::DGMesh, ::SpalartAllmaras) = (ν̃ = field(m),)
 
 function initial_turbulence!(st::DGState, pb)
-    f, = initial_turbulence(viscosity_model(pb), pb)
-    for I in CartesianIndices(st.T.ν̃)
-        st.T.ν̃[I] = f(nodexy(st.mesh, Tuple(I)...)...)
+    for (F, f) in zip(st.T, initial_turbulence(viscosity_model(pb), pb)), I in CartesianIndices(F)
+        F[I] = f(nodexy(st.mesh, Tuple(I)...)...)
     end
     return nothing
 end
 
 function advance_turbulence!(d::DGSEM, ws::DGWorkspace, st::DGState, pb, t, dt)
-    m, tf, ν̃, ν = viscosity_model(pb), ws.turb, st.T.ν̃, viscosity(pb)
-    copyto!(tf.old, ν̃)
+    m = viscosity_model(pb)
     side_data!(ws, pb, t)
     convecting_velocity!(ws, st)
-    vorticity!(tf.Ω, tf.qx, tf.qy, st, ws.sides)
+    start_turbulence!(ws.turb, m, ws, st, pb, t - dt)
     # the convection's substeps, each at most RK3CN's step at the velocity reached
     x, y = st.mesh.x, st.mesh.y
     rate = maximum(abs, ws.ur) * x.ρc + maximum(abs, ws.vr) * y.ρc
     n = turbulence_substeps(0.4 * rate / (dg_safety(RK3CN()) * dg_dt(RK3CN(), 1.0, 0.0, 0.0)), dt)
     n == 0 && return NaN
-    h, t0 = dt / n, t - dt
-    fill!(tf.R, 0.0)
-    m.sources === nothing || add_nodal_source!(tf.R, st.mesh, m.sources.ν̃, t0)
+    h = dt / n
     for q in 1:n
-        turbulence_substep!(ν̃, ws, st.mesh, m, ν, h, t0 + (q - 1) * h)
+        turbulence_substep!(st, ws.turb, ws, m, viscosity(pb), h, t - dt + (q - 1) * h)
     end
-    return velocity_scale(pb) * relative_change(ν̃, tf.old, 1000ν) / dt
+    return velocity_scale(pb) * turbulence_change(ws.turb, st, pb) / dt
 end
 
-function add_nodal_source!(F, m::DGMesh, source, t)
+function nodal_source!(F, m::DGMesh, source, t)
     for I in CartesianIndices(F)
-        F[I] += source(nodexy(m, Tuple(I)...)..., t)
+        F[I] = source(nodexy(m, Tuple(I)...)..., t)
     end
     return nothing
 end
 
+# X += δ, the stage of length α h with the increment δ of (1 + h A) (I - h D₀ Lv) δ = h (α S + r), S X's
+# diffusion, r its other terms and a = 1 + h A.
+function increment!(X, S, r, a, fd, h, α, D0)
+    @inbounds for I in eachindex(X)
+        S[I] = h * (α * S[I] + r[I]) / a[I]
+    end
+    solve_helmholtz!(S, S, fd, α * h * D0)
+    X .+= S
+    return nothing
+end
+
+# What the substeps take from the step's flow, and ν̃ and its source at the step's start t.
+function start_turbulence!(tf::DGSpalartAllmaras, m, ws::DGWorkspace, st::DGState, pb, t)
+    copyto!(tf.old, st.T.ν̃)
+    vorticity!(tf.Ω, tf.qx, tf.qy, st, ws.sides)
+    m.sources === nothing || nodal_source!(tf.R, st.mesh, m.sources.ν̃, t)
+    return nothing
+end
+turbulence_change(tf::DGSpalartAllmaras, st, pb) = relative_change(st.T.ν̃, tf.old, 1000viscosity(pb))
+
 # A step h of ν̃ from the time t. The stages' lengths α h add up to h, and the sides' data are those at
 # each stage's end.
-function turbulence_substep!(ν̃, ws::DGWorkspace, mesh::DGMesh, m::SpalartAllmaras, ν, h, t)
-    tf = ws.turb
+function turbulence_substep!(st::DGState, tf::DGSpalartAllmaras, ws::DGWorkspace, m::SpalartAllmaras, ν, h, t)
+    ν̃ = st.T.ν̃
     (; c, d, Ω, D, qx, qy, K, Kold, S, R, r, a) = tf
     for (γ, ρ) in zip(RK3_γ, RK3_ρ)
         α = γ + ρ
@@ -120,11 +136,7 @@ function turbulence_substep!(ν̃, ws::DGWorkspace, mesh::DGMesh, m::SpalartAllm
             D0 = max(D0, D[I])
         end
         diffusion!(S, ν̃, D, qx, qy, c)
-        @inbounds for I in eachindex(ν̃)
-            S[I] = h * (α * S[I] + r[I]) / a[I]
-        end
-        solve_helmholtz!(S, S, tf.fd, α * h * D0)
-        ν̃ .+= S
+        increment!(ν̃, S, r, a, tf.fd, h, α, D0)
     end
     return nothing
 end
@@ -164,11 +176,13 @@ function diffusion!(S, C, D, qx, qy, c::DGScalar)
     return S
 end
 
+diffusion_buffers(tf::DGSpalartAllmaras) = (tf.D, tf.qx, tf.qy)
+
 # The scalars' in a turbulent flow (scalars.jl), of the diffusivity κ + ν_t/σ_t, ν_t = ν - ν(pb) being
 # the last stress_divergence!'s.
 function scalar_diffusion!(S, d::DGSEM, ws::DGWorkspace, st::DGState, pb, t)
     scalar_side_data!(st, ws.scalars, t)
-    (; D, qx, qy) = ws.turb
+    D, qx, qy = diffusion_buffers(ws.turb)
     νm, ν = ws.visc.ν, viscosity(pb)
     return map(S, st.C, st.cs, ws.scalars) do Sc, C, c, s
         κ, σt = s.diffusivity, s.turbulent_prandtl
@@ -192,7 +206,8 @@ function vorticity!(Ω, vx, uy, st::DGState, s)
 end
 
 # ν_t at the velocity nodes.
-eddy_viscosity(st::DGState, pb::Problem) = map(ν̃ -> eddy_viscosity(viscosity_model(pb), ν̃, viscosity(pb)), st.T.ν̃)
+eddy_viscosity(st::DGState, pb::Problem) = nodal_eddy_viscosity(st, viscosity_model(pb), pb)
+nodal_eddy_viscosity(st::DGState, m::SpalartAllmaras, pb) = map(ν̃ -> eddy_viscosity(m, ν̃, viscosity(pb)), st.T.ν̃)
 
 # Max errors of the model's fields at the nodes, as MAC2's (mac/turbulence.jl).
 function turbulence_error(d::DGSEM, st::DGState, pb, t)

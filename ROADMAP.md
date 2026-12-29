@@ -990,6 +990,16 @@ merge, and each phase is released as a new minor version once all its steps have
     and 4 from 8 to 16 elements a side, and the velocity at 4.8 and 5.2 at p = 3 and 4. In the channel
     at Re_τ = 392, 8 elements of degree 5 across it give a bulk velocity of 17.636, against 17.632 on
     512 of MAC2's cells.
+- The k-ω models on the DGSEM: [src/dgsem/komega.jl](src/dgsem/komega.jl).
+  - **Method.** k and ln ω are transported as ν̃ is. The nodes next to a no-slip wall keep ω's sublayer
+    value, and the wall takes the value extrapolated to it: with the first node's value on the wall
+    alone, ω at that node came out at a third of it and the channel's bulk velocity a tenth too low. Buoyancy
+    takes the walls' own velocity at their nodes, as the direction of the slip that the weak condition
+    leaves there means nothing.
+  - **Verification.** On the manufactured solution at p = 2, 3 and 4, k converges at orders 3.0, 4.1 and
+    5.2 and ω at 3.2, 4.2 and 5.0, and with a buoyant scalar at p = 3 both at 4.0 to 4.2. In the channel at
+    Re_τ = 392, 12 elements of degree 5 give a bulk velocity of 17.576 with Wilcox's model, against
+    17.540 on 256 of MAC2's cells and 17.463 on 512.
 - Steady states and their linear stability: [src/steady.jl](src/steady.jl).
   - **Steady states.** `steady_state` solves G(x) = x by Newton's method, G a step of implicit–
     explicit Euler, whose length only preconditions the equations, and each linear system by GMRES

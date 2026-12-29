@@ -57,16 +57,8 @@ function stress_divergence!(S::Tuple, d::DGSEM, ws::DGWorkspace, st::DGState, pb
     x, y, xt, yt = m.x, m.y, m.xt, m.yt
     U, V = st.U, st.V
     (; ν, ux, uy, vx, vy, sxy) = vf
-    # the gradients, with the sides' data where the lines end in :dirichlet
-    along_x!(ux, x.Dc, U)
-    end_data_x!(ux, U, x, s.west.n, s.east.n)
-    along_y!(uy, U, yt.Dc)
-    end_data_y!(uy, U, yt, s.south.t, s.north.t)
-    along_x!(vx, xt.Dc, V)
-    end_data_x!(vx, V, xt, s.west.t, s.east.t)
-    along_y!(vy, V, y.Dc)
-    end_data_y!(vy, V, y, s.south.n, s.north.n)
-    νmax = nodal_viscosity!(ν, st, ux, uy, vx, vy, viscosity_model(pb), pb, t)
+    velocity_gradient!(ux, uy, vx, vy, st, s)
+    νmax = nodal_viscosity!(ν, st, ux, uy, vx, vy, viscosity_model(pb), pb, t, ws.turb)
     @inbounds for J in 1:y.N, I in 1:x.N
         a, b, c, e = ux[I, J], vy[I, J], uy[I, J], vx[I, J]
         n = ν[I, J]
@@ -93,9 +85,24 @@ function stress_divergence!(S::Tuple, d::DGSEM, ws::DGWorkspace, st::DGState, pb
     return νmax
 end
 
+# The velocity's gradient at the nodes, with the sides' data where the lines end in :dirichlet.
+function velocity_gradient!(ux, uy, vx, vy, st::DGState, s)
+    U, V = st.U, st.V
+    (; x, y, xt, yt) = st.mesh
+    along_x!(ux, x.Dc, U)
+    end_data_x!(ux, U, x, s.west.n, s.east.n)
+    along_y!(uy, U, yt.Dc)
+    end_data_y!(uy, U, yt, s.south.t, s.north.t)
+    along_x!(vx, xt.Dc, V)
+    end_data_x!(vx, V, xt, s.west.t, s.east.t)
+    along_y!(vy, V, y.Dc)
+    end_data_y!(vy, V, y, s.south.n, s.north.n)
+    return nothing
+end
+
 # ν at the nodes from the velocity's gradient, and the largest: the model's at the strain rate there, or
 # with a turbulence model ν + ν_t of its fields as the state has them.
-function nodal_viscosity!(ν, st::DGState, ux, uy, vx, vy, model, pb, t)
+function nodal_viscosity!(ν, st::DGState, ux, uy, vx, vy, model, pb, t, tf)
     x, y, νmax = st.mesh.x, st.mesh.y, 0.0
     @inbounds for J in 1:y.N, I in 1:x.N
         n = model(x.x[I], y.x[J], t, sqrt(2ux[I, J]^2 + 2vy[I, J]^2 + (uy[I, J] + vx[I, J])^2))
@@ -103,10 +110,20 @@ function nodal_viscosity!(ν, st::DGState, ux, uy, vx, vy, model, pb, t)
     end
     return νmax
 end
-function nodal_viscosity!(ν, st::DGState, ux, uy, vx, vy, model::SpalartAllmaras, pb, t)
+function nodal_viscosity!(ν, st::DGState, ux, uy, vx, vy, model::SpalartAllmaras, pb, t, tf)
     ν̃, ν0, νmax = st.T.ν̃, viscosity(pb), 0.0
     @inbounds for I in eachindex(ν)
         n = ν0 + eddy_viscosity(model, ν̃[I], ν0)
+        ν[I], νmax = n, max(νmax, n)
+    end
+    return νmax
+end
+
+function nodal_viscosity!(ν, st::DGState, ux, uy, vx, vy, model::AbstractKOmega, pb, t, tf)
+    (; k, ω), ν0, νmax = st.T, viscosity(pb), 0.0
+    @inbounds for I in eachindex(ν)
+        G = 2ux[I]^2 + 2vy[I]^2 + (uy[I] + vx[I])^2
+        n = ν0 + nodal_eddy_viscosity(model, k[I], ω[I], G, abs(vx[I] - uy[I]), tf.d[I], ν0)
         ν[I], νmax = n, max(νmax, n)
     end
     return νmax
