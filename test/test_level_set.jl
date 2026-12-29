@@ -64,6 +64,23 @@ end
 
 # The largest |κR - 1| over the cells within two of a circle of radius 10, 20 and 40 cells, at 10
 # random centres within a cell each: 0.0031, 0.00069 and 0.00016, second order.
+@testset "the contour where four cells form a saddle" begin
+    # high at two opposite cells and low at the other two: the segments of the square between their
+    # centres cut off the low corners if its middle is high, and the high ones if it is low
+    bcs = (south = Neumann(), east = Neumann(), north = Neumann(), west = Neumann())
+    for (high, low) in ((0.9, 0.3), (0.7, 0.1)), swapped in (false, true)
+        C = zeros(6, 6)
+        C[3, 3] = C[4, 4] = swapped ? low : high
+        C[4, 3] = C[3, 4] = swapped ? high : low
+        segs = filter(s -> all(p -> all(x -> 0.374 < x < 0.626, p), s), interface_segments(C, SCFD.Grid(4, 4), bcs, SCFD.LevelSet()))
+        @test length(segs) == 2
+        for (p, q) in segs
+            x, y = (p .+ q) ./ 2 .- 0.5                     # positive x*y towards the cells (3, 3) and (4, 4)
+            @test ((x * y > 0) == swapped) == (high + low > 1)
+        end
+    end
+end
+
 @testset "the curvature of circles" begin
     rng = MersenneTwister(1)
     bcs = map(_ -> Neumann(), SCFD.SIDE_NAMES)
