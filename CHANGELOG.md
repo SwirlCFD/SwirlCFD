@@ -21,14 +21,14 @@ the release notes.
   implicit solve; the density lives at the velocity nodes, with MAC2's split of the pressure term
   and a settled first projection. On MAC2's manufactured solutions through every kind of side the
   velocity converges at about order p + 1, and the time schemes keep their orders.
-  `studies/viscosity_mms.jl` and `studies/density_mms.jl` run the DGSEM's part with the argument
+  `convergence/viscosity_mms.jl` and `convergence/density_mms.jl` run the DGSEM's part with the argument
   `dgsem` (MAC2's with `mac2`).
 - The DGSEM's elements may have unequal sizes: `DGSEM(Kx, Ky, p; x, y)` takes MAC2's spacings
   (`ClusteredSpacing`, `MappedSpacing`), so elements can cluster toward walls. Each element has its
   own Jacobian, and the interior penalty between neighbours of sizes h₁ and h₂ is
   (p + 1)²(1/h₁ + 1/h₂)/2. On equal elements the arithmetic is unchanged bit for bit. On MAC2's
   manufactured solutions through every kind of side the velocity converges at about order p + 1,
-  with scalars and a variable viscosity and density too; `studies/stretched_mms.jl` runs the
+  with scalars and a variable viscosity and density too; `convergence/stretched_mms.jl` runs the
   DGSEM's part with the argument `dgsem` (MAC2's with `mac2`).
 - `benchmark/run.jl --only=text` runs the benchmarks whose group or step names the text, the suite
   times the DGSEM's kernels on long lines, and the Timings workflow, run by hand, times a branch
@@ -56,6 +56,11 @@ the release notes.
 
 ### Changed
 
+- The examples and the studies are now in a repository of their own,
+  [SwirlCFD-Verification](https://github.com/Yuvraj2710/SwirlCFD-Verification), with their history:
+  `examples/` is `validation/` there and `studies/` is `convergence/`. It runs the full studies on
+  GitHub Actions in parallel and compares their tables with recorded ones, and CI here runs its quick
+  checks on every pull request.
 - The package is called SwirlCFD; it was IncompressibleCFD. Code that uses it loads it with
   `using SwirlCFD`, and extends its functions as `SwirlCFD.viscosity(pb)` and the like. Its UUID is
   the same, so an environment that has it under the old name must remove it before adding it anew.
@@ -73,7 +78,7 @@ the release notes.
   a limit of Euler's; it now follows AB2's own linear stability limit, with a margin of at least 1.4
   on the cavity: at Re = 1000 with van Leer's limiter 5.1e-3 instead of 5e-4 on 32 × 32 cells and
   1.1e-3 on 128 × 128, where a steady state takes 69,416 steps instead of some 150,000. The
-  velocity's is nowhere shorter than before. `studies/ab2_stability.jl` measures the margins.
+  velocity's is nowhere shorter than before. `convergence/ab2_stability.jl` measures the margins.
 - MAC2's default step for Euler no longer lists a convective limit, which never acted: the viscous
   limit and the one in ν/U² always keep within it. No step of Euler's changes.
 - CI on a pull request takes about a quarter of an hour, where it took up to 54 minutes. The suite
@@ -103,9 +108,10 @@ the release notes.
 
 ### Fixed
 
-- The figures of the README and of the examples' READMEs show on GitHub. They were in `results/`, which
-  git ignores; copies are now in `docs/assets/`, and a test checks that every image a README links is
-  there.
+- The contour that `interface_segments` draws of a conservative level set joins the right corners in a
+  cell where two opposite corners are inside the fluid and two outside: it cut off the pair on the
+  centre's side. No flow used it, only measurements of the interface, such as its length, where thin
+  filaments or gaps cross such cells.
 - The velocity's TVD limiters keep their accuracy next to an inflow and a free-slip wall, where they
   fell back to upwind for want of a value beyond the side. They now continue the normal velocity
   there by continuity, from the velocity along the side, and take the side's own velocity on its
