@@ -208,6 +208,23 @@ end
     @test maximum(abs, st.V .- V) < 1e-4 * maximum(abs, V)
 end
 
+# The column [0, 1] × [0, 2] falls: its front runs out along the floor while the water's volume stays
+# (the level set's to its profile's width), by t = 0.2 to x = 1.040 and 1.031.
+@testset "a dam break starts to fall" begin
+    f = SCFD.WaterColumn()
+    @test f(0.5, 1.0) == 0.5 && f(0.9, 1.0) ≈ 0.1 && f(1.5, 1.0) == -0.5 && f(4.0, 6.0) == -5.0
+    for level_set in (false, true)
+        pb = DamBreak(; level_set)
+        name, d = level_set ? :ψ : :c, MAC2(40, 20)
+        volume(st) = sum(@view st.C[name][2:end-1, 2:end-1]) * st.grid.dx * st.grid.dy
+        s = simulate(pb, d, RK3CN(); tend = 0.2)
+        @test abs(volume(SCFD.initial_state(d, pb)) - 2) < (level_set ? 0.05 : 1e-6)
+        @test volume(s.state) ≈ volume(SCFD.initial_state(d, pb)) rtol = 1e-12
+        points = [p for seg in interface_segments(s.state, pb) for p in seg]
+        @test 1.02 < maximum(first, points) < 1.06 && 1.95 < maximum(last, points) < 2.01
+    end
+end
+
 @testset "a MAC2 step with a level set allocates nothing" begin
     function step_allocs(pb, d, ts)
         st, ws = SCFD.initial_state(d, pb), SCFD.workspace(d, pb, ts)

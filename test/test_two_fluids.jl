@@ -78,6 +78,17 @@ end
     end
 end
 
+# A heavier fluid over a lighter one: the wave grows from rest, more slowly than the cosh(nt) of two
+# fluids without viscosity or an interface's width, n² = Agk (1.15 against 1.26 at t = 0.4).
+@testset "the Rayleigh–Taylor instability starts to grow" begin
+    pb, d = RayleighTaylor(width = 2 / 32), MAC2(32, 128)
+    amplitude(φ) = -sum(φ[i, j] * cospi((2i - 1) / 32) for i in 1:32, j in 1:128) / (32 * 32)
+    φ0, s = SCFD.initial_state(d, pb).C.φ[2:end-1, 2:end-1], simulate(pb, d, RK3CN(); tend = 0.4)
+    φ = s.state.C.φ[2:end-1, 2:end-1]
+    @test 1.1 < amplitude(φ) / amplitude(φ0) < cosh(sqrt(0.5 * 2π) * 0.4)
+    @test abs(sum(φ) - sum(φ0)) < 1e-10 && φ ≈ reverse(φ; dims = 1) && s.divmax < 1e-12
+end
+
 @testset "a MAC2 step with two fluids allocates nothing" begin
     function step_allocs(pb, d, ts)
         st, ws = SCFD.initial_state(d, pb), SCFD.workspace(d, pb, ts)

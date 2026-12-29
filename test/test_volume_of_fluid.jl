@@ -117,6 +117,34 @@ end
     @test log2(errs[1] / errs[2]) > 1.9 && log2(errs[2] / errs[3]) > 1.9
 end
 
+# Where a drop is too small for the height functions the curvature comes from the midpoints of the
+# segments around the cell, and is zero if they are fewer than three.
+@testset "the curvature of drops of a few cells" begin
+    N, g = 12, SCFD.Grid(12, 12)
+    bcs = (south = Neumann(), east = Neumann(), north = Neumann(), west = Neumann())
+    column(v) = (C = zeros(N + 2, N + 2); C[5, 2:9] .= v; [SCFD.column_height(C, g, false, false, 5, 5, 2, σ) for σ in (1, -1)])
+    @test isequal(column([1, 1, 1, 0.5, 0, 0, 0, 0]), [0.0, NaN])
+    @test all(isnan, column([1, 1, 1, 0.5, 0.5, 1, 0, 0]))     # full again beyond the interface
+    rng = MersenneTwister(5)
+    for (R, tol) in ((1.3, 0.08), (2.0, 0.05))                 # in cells
+        e = maximum(1:100) do _
+            x0, y0 = 6 + rand(rng), 6 + rand(rng)
+            C = zeros(N + 2, N + 2)
+            SCFD.initial_fractions!(C, g, SCFD.Disk(x0 / N, y0 / N, R / N))
+            A = SCFD.VOFArrays(g)
+            SCFD.reconstruct!(A, C, g)
+            maximum(I for I in CartesianIndices(C) if 0 < C[I] < 1) do I
+                n = SCFD.segment_midpoints!(A, C, g, false, false, Tuple(I)...)
+                maximum(k -> abs(hypot(I[1] - 1.5 + A.px[k] - x0, I[2] - 1.5 + A.py[k] - y0) - R), 1:n)
+            end
+        end
+        @test e < tol                                          # the midpoints lie near the circle
+    end
+    C = zeros(N + 2, N + 2)
+    C[5, 5] = 0.3                                              # a drop inside one cell
+    @test filter(!isnan, interface_curvature(C, g, bcs)) == [0.0]
+end
+
 # The largest distance of the interface's segments, ends and midpoints, from the exact interface.
 interface_error(r, dist) = maximum(max(abs(dist(p...)), abs(dist(q...)), abs(dist(((p .+ q) ./ 2)...)))
                                    for (p, q) in interface_segments(r.final, r.grid, r.bcs))
