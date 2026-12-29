@@ -43,6 +43,18 @@ const DEVICE_CASES = (
         MAC2(16, 12; x = ClusteredSpacing(1.2), y = MappedSpacing(ξ -> ξ + sinpi(2ξ) / 20)), RK3()),
     "a constant forcing, periodic, RK3-CN" => (PoiseuilleFlow(periodic = true), MAC2(16, 8), RK3CN()),
     "inflow on all sides, RK3-CN" => (KovasznayFlow(), MAC2(16), RK3CN()),
+    "a heated cavity, RK3-CN" => (DifferentiallyHeatedCavity(Ra = 1e4), MAC2(16), RK3CN()),
+    "a heated cavity, stretched, van Leer, RK3" => (DifferentiallyHeatedCavity(Ra = 1e4),
+        MAC2(16, 12; scalar_scheme = VanLeer(), x = ClusteredSpacing(1.5), y = ClusteredSpacing(1.2; toward = :south)), RK3()),
+    "convection between plates, Koren, AB2" => (RayleighBenard(), MAC2(16, 8; scalar_scheme = Koren()), AB2()),
+    "oblique buoyancy, a source, mixed sides in time, RK3-CN" => (
+        manufactured_buoyancy(ManufacturedSolution(Re = 20.0, transient = true); transient = true,
+                              sides = (; south = :neumann, east = :dirichlet, north = :dirichlet, west = :neumann)),
+        MAC2(16, 12; x = ClusteredSpacing(1.2)), RK3CN()),
+    "two scalars, periodic, a blend, RK3-CN" => (
+        WithScalars(TaylorGreenVortex(), (; a = manufactured_scalar(TaylorGreenVortex()),
+                                          b = manufactured_scalar(TaylorGreenVortex(); diffusivity = 0.02, transient = true))),
+        MAC2(16; scalar_scheme = Blend(0.3)), RK3CN()),
 )
 
 @testset "a run on a device is the CPU's: $name" for (name, (pb, d, ts)) in DEVICE_CASES
@@ -56,6 +68,11 @@ const DEVICE_CASES = (
         scale = maximum(abs, a.state.U)
         @test maximum(abs, h.U - a.state.U) < tol * scale && maximum(abs, h.V - a.state.V) < tol * scale
         @test maximum(abs, h.P - a.state.P) <= 100tol * maximum(abs, a.state.P)
+        @test keys(h.C) == keys(a.state.C) && all(C -> C isa JLArray{T, 2}, b.state.C)
+        for (C, A) in zip(h.C, a.state.C)                  # but the corners, which nothing reads
+            inner = CartesianIndices(A)[2:end-1, :] ∪ CartesianIndices(A)[:, 2:end-1]
+            @test maximum(abs, C[inner] - A[inner]) < tol * maximum(abs, A[inner])
+        end
         @test b.u_cl ≈ a.u_cl rtol = tol
         @test b.divmax < (T === Float64 ? 1e-11 : 1e-2)
     end
@@ -138,7 +155,6 @@ end
     @test_throws "only MAC2" OnDevice(MAC4(8), JLBackend())
     @test_throws "not a backend" OnDevice(MAC2(8), :gpu)
     D = OnDevice(MAC2(8), JLBackend())
-    @test_throws "scalars" simulate(DifferentiallyHeatedCavity(), D)
     @test_throws "on the CPU only" steady_state(LidDrivenCavity(), D)
     @test_throws "on the CPU only" leading_modes(LidDrivenCavity(), D, nothing)
     @test_throws "viscosity" simulate(WithViscosity(LidDrivenCavity(), PowerLaw(consistency = 0.01, index = 1.5)), D)
