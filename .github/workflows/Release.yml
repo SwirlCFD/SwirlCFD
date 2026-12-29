@@ -48,5 +48,7 @@ jobs:
             echo "CHANGELOG.md has no section for $version"
             exit 1
           fi
-          gh release create "$tag" --target "$SHA" --title "$tag" --notes-file notes.md
+          # a version with a hyphen, such as 0.10.0-alpha, comes before the version it names
+          case "$version" in *-*) kind=--prerelease ;; *) kind=--latest ;; esac
+          gh release create "$tag" --target "$SHA" --title "$tag" --notes-file notes.md "$kind"
           gh workflow run Docs.yml --ref "$tag"
