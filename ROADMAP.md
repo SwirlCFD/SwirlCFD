@@ -995,7 +995,7 @@ merge, and each phase is released as a new minor version once all its steps have
   - **Layout.** The cases with reference data, the studies of the orders and the stability, and the
     tables each prints, recorded. The full studies run on GitHub Actions on demand, the long ones split
     into runs that compute in parallel, and their tables are compared with the recorded ones number by
-    number. Its quick checks run in this repository's CI on every pull request.
+    number. Its quick checks run in this repository's CI on every push to master.
   - **Documentation.** The README keeps to what the package is and how to start; the user guide, the
     methods and the pages for developers are in [docs/pages/](docs/pages/).
 
