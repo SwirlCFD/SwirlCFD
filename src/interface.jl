@@ -3,7 +3,7 @@
 #   Discretization  (this file)       how space is discretized: resolution, state, operators, projection, solvers
 #   TimeScheme      (timestepping.jl) how time advances, written only against the methods below
 # A new discretization (a DGSEM, say) subtypes Discretization and implements these methods; the time
-# schemes, `simulate` and the verification helpers then work unchanged. The README section "Adding a
+# schemes, `simulate` and the verification helpers then work unchanged. The page "Adding a
 # discretization" gives each method's contract in full. Only `d` is typed in the fallbacks below, so
 # an implementation may type its other arguments as it likes without creating method ambiguities.
 """
@@ -38,7 +38,7 @@ How time advances: `Euler`, `AB2`, `RK3` or `RK3CN`.
 abstract type TimeScheme end
 
 missing_method(f, x) = error("$(nameof(typeof(x))) does not implement `$f`; ",
-                             "see the README section \"Adding a discretization\"")
+                             "see docs/pages/adding_a_discretization.md")
 
 # The state is whatever initial_state returns; the time schemes reach into it only through these.
 # velocity must return the state's own arrays (or views of them), never copies: the time schemes

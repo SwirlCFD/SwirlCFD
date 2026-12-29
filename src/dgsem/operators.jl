@@ -1,6 +1,6 @@
 # The DGSEM's operators. Conventions (time derivatives with the mass matrix applied, boundary data
-# at the time passed, arrays shaped like the state's) are in interface.jl and the README section
-# "Adding a discretization". Every linear operator is a 1D operator of line.jl along x plus one
+# at the time passed, arrays shaped like the state's) are in interface.jl and the page
+# docs/pages/adding_a_discretization.md. Every linear operator is a 1D operator of line.jl along x plus one
 # along y: with the state's layout, A[I, J] at (x.x[I], y.x[J]) for the mesh's lines x and y
 # (dgsem.jl), the one along x multiplies A from the left and the one along y from the right, by its
 # transpose. The operators take the mesh from the state, and the methods that get no state from the

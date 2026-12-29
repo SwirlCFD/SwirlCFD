@@ -4,8 +4,8 @@
 #   julia --project=docs docs/make.jl                                                    # into docs/build/
 #
 # The pages of docs/src/api/ list the docstrings. The others are written here, next to them in
-# docs/src/, where git ignores them, from README.md, ROADMAP.md and CHANGELOG.md, so that nothing is
-# said twice: each section of README.md is a page.
+# docs/src/, where git ignores them, from docs/pages/, README.md, ROADMAP.md and CHANGELOG.md, whose
+# links lead to files so that they work on GitHub too.
 using Documenter, SwirlCFD
 
 const ROOT = dirname(@__DIR__)
@@ -13,13 +13,9 @@ const REPO = get(ENV, "GITHUB_REPOSITORY", "Yuvraj2710/SwirlCFD")
 const OWNER, NAME = split(REPO, '/')
 const PAGES = joinpath(@__DIR__, "src")
 
-# The pages from README.md's sections, by their headings, and those from whole files.
-const SECTIONS = ["Quick start" => "quick_start.md", "Verification" => "verification.md",
-                  "Performance" => "performance.md", "Architecture" => "architecture.md",
-                  "Adding a discretization" => "adding_a_discretization.md", "Layout" => "layout.md", "Tests" => "tests.md"]
-const FILES = Dict("README.md" => "index.md", "ROADMAP.md" => "roadmap.md", "CHANGELOG.md" => "changelog.md")
-
-anchor(heading) = replace(filter(c -> isletter(c) || isdigit(c) || c in "-_ ", lowercase(heading)), ' ' => '-')
+# The files the pages are made from.
+const FILES = Dict("README.md" => "index.md", "ROADMAP.md" => "roadmap.md", "CHANGELOG.md" => "changelog.md",
+                   ("docs/pages/$f" => f for f in readdir(joinpath(@__DIR__, "pages")))...)
 
 # The target of a link in the file `from` (a path from ROOT), for the page `page`: another page, a
 # figure copied next to them, or the file on GitHub. A link to a file that does not exist is an error.
@@ -27,13 +23,7 @@ function target(url, from, page)
     occursin(r"^(https?|mailto):", url) && return url
     path, fragment = match(r"^([^#]*)#?(.*)$", url).captures
     up = "../"^count('/', page)
-    if isempty(path)                                    # a heading of the same file
-        from == "README.md" || return url
-        for (heading, p) in SECTIONS
-            anchor(heading) == fragment && return up * p
-        end
-        error("$from links to #$fragment, which is no section of it")
-    end
+    isempty(path) && return url                          # a heading of the same page
     file = rstrip(normpath(joinpath(dirname(from), path)), '/')
     ispath(joinpath(ROOT, file)) || error("$from links to $path, which does not exist")
     haskey(FILES, file) && return up * FILES[file] * (isempty(fragment) ? "" : "#" * fragment)
@@ -79,16 +69,8 @@ function write_page(page, text, from)
     write(file, "```@meta\nEditURL = \"https://github.com/$REPO/blob/master/$from\"\n```\n\n", adapt(text, from, page))
 end
 
-let parts = split(read(joinpath(ROOT, "README.md"), String), r"^(?=## )"m)
-    headings = [strip(first(split(p, '\n'))[4:end]) for p in parts[2:end]]
-    headings == first.(SECTIONS) || error("README.md's sections are $headings, not those of docs/make.jl")
-    write_page("index.md", first(parts), "README.md")
-    for ((_, page), part) in zip(SECTIONS, parts[2:end])
-        write_page(page, part[2:end], "README.md")                              # its heading now the page's, #
-    end
-end
 for (file, page) in FILES
-    file == "README.md" || write_page(page, read(joinpath(ROOT, file), String), file)
+    write_page(page, read(joinpath(ROOT, file), String), file)
 end
 
 makedocs(;
@@ -100,18 +82,18 @@ makedocs(;
     format = Documenter.HTML(;
         canonical = "https://$(lowercase(OWNER)).github.io/$NAME/stable",
         edit_link = "master",
-        size_threshold = 1_000_000,                     # the README's verification section is long
+        size_threshold = 1_000_000,                     # the changelog is long
         size_threshold_warn = 500_000,
         search_size_threshold_warn = 1_000_000,
         prettyurls = get(ENV, "CI", "") == "true"),
     pages = [
         "Home" => "index.md",
-        "Quick start" => "quick_start.md",
+        "User guide" => "user_guide.md",
+        "Methods" => "methods.md",
         "API" => ["Running" => "api/running.md", "Discretizations" => "api/discretizations.md", "Problems" => "api/problems.md",
                   "Boundary conditions, solids and bodies" => "api/boundaries.md", "Scalars and buoyancy" => "api/scalars.md",
                   "Variable viscosity and density" => "api/fluids.md", "Two fluids" => "api/two_fluids.md",
                   "Turbulence" => "api/turbulence.md", "Verification" => "api/verification.md"],
-        "Verification and validation" => "verification.md",
         "Development" => ["Performance" => "performance.md", "Architecture" => "architecture.md",
                           "Adding a discretization" => "adding_a_discretization.md",
                           "Layout" => "layout.md", "Tests" => "tests.md",

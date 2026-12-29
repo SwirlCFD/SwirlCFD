@@ -961,8 +961,8 @@ merge, and each phase is released as a new minor version once all its steps have
 - A documentation site and checks of the package: [docs/make.jl](docs/make.jl) and
   [test/test_quality.jl](test/test_quality.jl).
   - **Site.** Documenter.jl builds it from the docstrings, which every exported name now has, and
-    from the READMEs, this roadmap and the changelog, so that nothing is written twice. A link to a
-    file that does not exist, or an exported name on no page, fails the build, which runs on pull
+    from docs/pages/, the README, this roadmap and the changelog, so that nothing is written twice.
+    A link to a file that does not exist, or an exported name on no page, fails the build, which runs on pull
     requests too.
   - **Checks.** Aqua.jl's, on ambiguities, exports, dependencies and their bounds, with the tests.
 - MAC2 on GPUs: [src/mac/device.jl](src/mac/device.jl).
@@ -990,6 +990,14 @@ merge, and each phase is released as a new minor version once all its steps have
     about an unstable manufactured flow, formed as a matrix. The cavity's Hopf point on 256² cells,
     computed directly ([cavity_hopf](https://github.com/Yuvraj2710/SwirlCFD-Verification/tree/main/validation/cavity_hopf)): Re_c = 8225.5 against 8228.3
     from step 21's runs.
+- The verification and validation in a repository of its own,
+  [SwirlCFD-Verification](https://github.com/Yuvraj2710/SwirlCFD-Verification).
+  - **Layout.** The cases with reference data, the studies of the orders and the stability, and the
+    tables each prints, recorded. The full studies run on GitHub Actions on demand, the long ones split
+    into runs that compute in parallel, and their tables are compared with the recorded ones number by
+    number. Its quick checks run in this repository's CI on every pull request.
+  - **Documentation.** The README keeps to what the package is and how to start; the user guide, the
+    methods and the pages for developers are in [docs/pages/](docs/pages/).
 
 ## DGSEM phase (before Phase 4)
 

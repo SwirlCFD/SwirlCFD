@@ -1,7 +1,7 @@
 # Verification against the manufactured solution (problems.jl), or any problem with an exact
 # solution, for any discretization: the helpers build discretizations with `make(n)` (n = cells per
 # side, or elements per side for a DGSEM) and use only the interface, so the same calls check every
-# discretization (see the README).
+# discretization (see docs/pages/adding_a_discretization.md).
 
 order_of(e, ns) = [log(e[k-1] / e[k]) / log(ns[k] / ns[k-1]) for k in 2:length(ns)]
 
