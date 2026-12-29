@@ -19,8 +19,7 @@ This repository is one of the three parts of the [SwirlCFD project](https://gith
 
 ## Installation
 
-SwirlCFD needs Julia 1.10 or later and is not in Julia's General registry yet, so install it from this
-repository:
+SwirlCFD needs Julia 1.10 or later and is installed from this repository:
 
 ```julia
 using Pkg
