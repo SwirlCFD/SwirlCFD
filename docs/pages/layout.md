@@ -63,10 +63,11 @@
 | [src/dgsem/dgsem.jl](../../src/dgsem/dgsem.jl) | DGSEM: type (its elements' spacings), mesh (its lines ending as the boundary conditions say), state, workspace with the sides' data, problem data, default steps, centrelines and `point_value` |
 | [src/dgsem/operators.jl](../../src/dgsem/operators.jl) | DGSEM: the sides' data, convection, viscous terms and solves, pressure gradient and projection |
 | [src/dgsem/scalars.jl](../../src/dgsem/scalars.jl) | DGSEM: transported scalars (their sides' data, the velocity that carries them, upwind convection, SIPG diffusion and its implicit solve, sources), buoyancy at the nodes, `wall_gradient` |
-| [src/dgsem/properties.jl](../../src/dgsem/properties.jl) | DGSEM: a variable viscosity (the stress from the velocity's gradients with central fluxes and a penalty) and a variable density (at the nodes, the pressure term's split, the settled first projection) |
+| [src/dgsem/properties.jl](../../src/dgsem/properties.jl) | DGSEM: a variable viscosity (the stress from the velocity's gradients with central fluxes and a penalty) and a variable density (at the nodes, the pressure term's split, the first projection settled by conjugate gradients) |
 | [src/dgsem/turbulence.jl](../../src/dgsem/turbulence.jl) | DGSEM: the step of the turbulence models' fields, Spalart–Allmaras (ν̃'s transport, terms and linearly implicit substeps), the scalars' diffusion with ν_t, `wall_shear_stress` |
 | [src/dgsem/komega.jl](../../src/dgsem/komega.jl) | DGSEM: the k-ω models (k and ln ω, their terms, ω held next to the walls, the buoyancy's production) |
 | [src/dgsem/kepsilon.jl](../../src/dgsem/kepsilon.jl) | DGSEM: the k-ε models without wall functions (their terms near a wall, k and ε̃ held on it) |
+| [src/dgsem/phase_field.jl](../../src/dgsem/phase_field.jl) | DGSEM: phase fields and two fluids (the chemical potential, the Cahn–Hilliard terms and their implicit solve, the capillary force, the viscosity from φ, the mass flux's term) |
 | [docs/](../../docs/) | the documentation site: [docs/make.jl](../../docs/make.jl) builds it with Documenter.jl from the docstrings, listed in `docs/src/api/`, and from `docs/pages/`, the README, the roadmap and the changelog |
 | [benchmark/](../../benchmark/) | the BenchmarkTools suite and the script that runs it and compares two runs |
 | [test/](../../test/) | the test suite |

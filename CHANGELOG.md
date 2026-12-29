@@ -24,9 +24,13 @@ the release notes.
   that ω stays positive.
 - The DGSEM takes the k-ε models, but for the standard one's wall functions: `LaunderSharmaKEpsilon`,
   `ChienKEpsilon` and `KEpsilon(wall_functions = false)`, with buoyancy too.
+- The DGSEM carries phase fields, of one density or with `TwoFluids`, and `chemical_potential` takes its
+  states.
 
 ### Changed
 
+- The DGSEM settles the first projection of a run with a variable density by preconditioned conjugate
+  gradients, as MAC2 does, in far fewer solves.
 - MAC2's loops in 3D, and those of large-eddy simulation, spread over several threads, as they did in
   2D. The results do not change.
 - CI runs SwirlCFD-Verification's quick checks on pushes to master, weekly and on demand, no longer on

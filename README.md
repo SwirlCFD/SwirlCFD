@@ -76,7 +76,8 @@ The [user guide](docs/pages/user_guide.md) goes on from here, model by model.
 | **Hardware** | several threads, with the same bits on any number of them; GPUs through KernelAbstractions.jl |
 
 Not every discretization takes every model. MAC2 has them all; the DGSEM has scalars, buoyancy, variable
-viscosity and density and stretched elements; MAC4 solves the cavity's walls on the unit square.
+viscosity and density, turbulence models without wall functions, phase fields with one fluid or two and
+stretched elements; MAC4 solves the cavity's walls on the unit square.
 GPUs run MAC2 with constant density, in 2D with constant viscosity too. A combination that is not supported stops with an
 error that names what is missing. The [methods page](docs/pages/methods.md) says how each model is
 discretized.

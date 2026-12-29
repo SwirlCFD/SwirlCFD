@@ -37,7 +37,6 @@ end
     drop = StaticDrop(width = 0.1)
     @test_throws "turbulent" run(WithViscosity(drop, KEpsilon()))
     @test_throws "same density" run(WithDensity(drop, PrescribedDensity((x, y, t) -> 1.0)))
-    @test_throws "does not carry phase fields" run(drop, DGSEM(2, 3))
     @test_throws "does not transport scalars" run(drop, MAC4(8))
     @test_throws ArgumentError StaticDrop(R = 0.5)
     @test_throws ArgumentError StaticDrop(viscosity = 0.0)

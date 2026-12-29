@@ -20,7 +20,7 @@ end
 density_bounds(m::PhaseDensity) = extrema(m.densities)
 
 # μ(φ) of the phase field named N; MAC2 takes φ at the cells, and at the nodes the mean of the four
-# cells around them (mac/two_fluids.jl).
+# cells around them (mac/two_fluids.jl), the DGSEM at its nodes (dgsem/phase_field.jl).
 struct PhaseViscosity{N} <: ViscosityModel
     viscosities::NTuple{2, Float64}
 end
@@ -83,7 +83,8 @@ capillary_viscosity(i::Interface{TwoFluids}, ν) = minimum(i.fluids.viscosities 
 # kinematic viscosity μ/ρ: a ratio of two functions linear in φ, monotone in it, so the fluids' own
 # are its extremes. A volume fraction's cells that the interface crosses can lie beyond them (μ
 # harmonic in c, ρ linear in the smoothed c), but the default step takes the fluids' own, and
-# RK3CN's implicit part the largest at the faces (largest_kinematic_viscosity, mac/two_fluids.jl).
+# RK3CN's implicit part the largest at the faces (largest_kinematic_viscosity, mac/two_fluids.jl) or
+# nodes (dgsem/phase_field.jl).
 two_fluids(pb) = density_model(pb) isa Union{PhaseDensity, FractionDensity}
 kinematic_bounds(ρ::PhaseDensity, μ::PhaseViscosity) = extrema(μ.viscosities ./ ρ.densities)
 kinematic_bounds(ρ::FractionDensity, μ::FractionViscosity) = extrema(μ.viscosities ./ ρ.densities)

@@ -139,7 +139,7 @@ scalar_fields(s::DGState) = s.C
 # inverted by fast diagonalization (solvers.jl): each is symmetric in the weights of its line, so
 # DenseLine(A, ω) diagonalizes it with real eigenvalues. So is each scalar's Laplacian. A line of
 # many elements is eliminated instead (LineSolver, long_lines.jl).
-struct DGWorkspace{F, S, SC, SF, VF, DF, TF}
+struct DGWorkspace{F, S, SC, SF, VF, DF, TF, PF}
     mesh::DGMesh                # the run's mesh, for the methods that take no state
     Φ::Matrix{Float64}          # pressure increment, written by project!
     div::Matrix{Float64}        # divergence of u*, written by project!, read by update_pressure!
@@ -159,6 +159,7 @@ struct DGWorkspace{F, S, SC, SF, VF, DF, TF}
     visc::VF                    # with a viscosity model its fields (DGViscosity, properties.jl), else nothing
     dens::DF                    # with a density model its fields (DGDensity), else nothing
     turb::TF                    # with a turbulence model its fields (turbulence.jl, komega.jl), else nothing
+    phase::PF                   # with a phase field its work arrays (DGPhase, phase_field.jl), else nothing
 end
 
 # A side's velocity data at the nodes along it (x on the south and north sides, y on the west and
@@ -206,7 +207,8 @@ function workspace(d::DGSEM, pb, ts)
                      sized(x.N, y.N), sized(x.N, y.N), sized(x.N, y.Np), sized(x.Np, y.N),
                      (legendre.(d.p - 1, d.ξ), legendre.(d.p, d.ξ)),
                      has_variable_viscosity(pb) ? DGViscosity(m) : nothing, has_variable_density(pb) ? DGDensity(m) : nothing,
-                     has_turbulence(pb) ? turbulence_workspace(d, viscosity_model(pb), pb, m, c -> LineSolver(viscous(c.x), viscous(c.y))) : nothing)
+                     has_turbulence(pb) ? turbulence_workspace(d, viscosity_model(pb), pb, m, c -> LineSolver(viscous(c.x), viscous(c.y))) : nothing,
+                     has_phase_field(pb) ? DGPhase(m) : nothing)
     side_data!(ws, pb, 0.0)
     return ws
 end
@@ -252,7 +254,9 @@ end
 # is taken: so with Euler and AB2 a small κ binds as a large one does, and κ = 0 leaves no stable
 # step, as on MAC2 with central convection. With a viscosity model the Laplacian's radius takes
 # twice its largest viscosity, the stress 2ν S(u) being 2ν∇²u on a gradient, and the ν/U² terms its
-# least; with a variable density, those of ν/ρ.
+# least; with a variable density, those of ν/ρ. With a phase field RK3CN takes the limits themselves,
+# without its factor of 1.4: Hysing's second bubble, of density ratio 1000, diverges with it on 12 x 24
+# elements at p = 4 and runs without.
 function stable_dt(d::DGSEM, pb, ts)
     m = mesh(d, pb)
     U, (νlo, νhi) = velocity_scale(pb), viscosity_bounds(pb)
@@ -265,9 +269,10 @@ function stable_dt(d::DGSEM, pb, ts)
     dt = dg_dt(ts, λc, λv, νlo / U^2)
     for (s, c) in zip(scalars(pb), scalar_lines(d, pb, m))
         κ = s.diffusivity
-        dt = min(dt, dg_dt(ts, λc, κ * (c.x.ρv + c.y.ρv), κ / U^2))
+        dt = min(dt, s.cahn_hilliard === nothing ? dg_dt(ts, λc, κ * (c.x.ρv + c.y.ρv), κ / U^2) :
+                     phase_field_dt(d, c, s, U, λc, νlo, ts))
     end
-    return dg_safety(ts) * dt
+    return (has_phase_field(pb) ? min(dg_safety(ts), 1.0) : dg_safety(ts)) * dt
 end
 dg_dt(::Euler, λc, λv, νU) = min(1 / λc, 2 / λv, 2νU)
 dg_dt(::AB2, λc, λv, νU) = min(1 / λc, 1 / λv, νU)

@@ -114,7 +114,7 @@ Conventions a discretization must respect:
   (MAC2); for the others `simulate` refuses a problem whose scalars have one. The time schemes call
   `add_buoyancy!` with the other explicit terms, from the scalars at the (sub)step's start.
 - Phase fields are optional too. A discretization that carries them says so with
-  `supports_phase_field` (MAC2); for the others `simulate` refuses a problem with one.
+  `supports_phase_field` (MAC2 and the DGSEM); for the others `simulate` refuses a problem with one.
   `phase_field_terms!` gives the part of the Cahn–Hilliard term that is not linear, M∇²(λφ³/ε²),
   and ∇⁴φ, returning the first's largest diffusivity; `implicit_phase_field!` solves
   (I − h(a − Mλ/ε²)∇² + hMλ∇⁴)φ = φ for the rest; and `add_capillary_force!` adds μ∇φ to the

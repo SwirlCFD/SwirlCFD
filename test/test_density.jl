@@ -264,8 +264,7 @@ end
     end
 end
 
-# The DGSEM's first projection settles as MAC2's does, through every kind of side, the error
-# shrinking at least by 2/3 a repetition: 46 to 53 observed.
+# The DGSEM's first projection settles as MAC2's does, by conjugate gradients, through every kind of side.
 @testset "the DGSEM's first projection settles to the one with the coefficient 1/ρ" begin
     model = PrescribedDensity((x, y, t) -> 1 + 0.5 * sin(2π * x + 0.5) * cos(2π * y + 0.9); bounds = (0.5, 1.5))
     d = DGSEM(3, 2, 3)

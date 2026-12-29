@@ -302,7 +302,7 @@ other schemes are second order, RK3 included. A run without a density repeats th
 arithmetic bit for bit. The run's first projection settles by conjugate gradients preconditioned by
 the fast solve, which a repetition of the projection then checks, or with the conjugate-gradient
 pressure solver by repetitions alone. The DGSEM takes the density at its nodes, with the same
-split, and settles its first projection by repetitions. MAC4 refuses a variable density.
+split, and settles its first projection alike. MAC4 refuses a variable density.
 
 ## Turbulence models
 
@@ -473,7 +473,10 @@ cells' μ times the difference of their φ: at rest μ is uniform, and the force
 gradient of μφ, which the pressure takes up exactly, so a drop at rest stays at rest to rounding.
 The default step keeps within the capillary waves' limit, for RK3-CN √3/ω with ω = √(σk³/2) at
 the grid's shortest wave, k = π/h, and for the explicit schemes within the Cahn–Hilliard term's
-too ([static_drop](https://github.com/SwirlCFD/SwirlCFD-Verification/tree/main/validation/static_drop), [capillary_wave](https://github.com/SwirlCFD/SwirlCFD-Verification/tree/main/validation/capillary_wave)):
+too. The DGSEM carries φ at the velocity's nodes, with the same schemes and its interior-penalty
+Laplacian twice, and takes the force as ∇(μφ) − φ∇μ, the first with the pressure's gradient, so that
+a drop at rest stays at rest there too. The interface needs nodes enough: ε about twice their
+mean spacing h/(p + 1) ([static_drop](https://github.com/SwirlCFD/SwirlCFD-Verification/tree/main/validation/static_drop), [capillary_wave](https://github.com/SwirlCFD/SwirlCFD-Verification/tree/main/validation/capillary_wave)):
 
 ```julia
 pb = StaticDrop(width = 2 / 64, mobility = 0.01)     # R = 0.25 in the unit box, σ = 1, ν = 0.1
@@ -503,6 +506,9 @@ density ratio 1000 a mobility of 1e-4 blows up on 256 × 512 cells, with the ste
 1e-5 runs. `RisingBubble(; case, width, mobility)` sets up the two cases of Hysing et al.'s (2009)
 benchmark and `RayleighTaylor(; atwood, reynolds, amplitude, tension, width, mobility)` a
 single-mode Rayleigh–Taylor instability
+The DGSEM takes the same equations and settles its first projection alike. The second bubble needs
+some resolution there: on 24 × 48 elements of degree 4 its rise velocity peaks 2.4% below the
+benchmark's, where MAC2's does 2% below on 128 × 256 cells, and on 8 × 16 the bubble's shape is lost
 ([rising_bubble](https://github.com/SwirlCFD/SwirlCFD-Verification/tree/main/validation/rising_bubble), [rayleigh_taylor](https://github.com/SwirlCFD/SwirlCFD-Verification/tree/main/validation/rayleigh_taylor)):
 
 ```julia
