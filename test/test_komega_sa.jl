@@ -150,6 +150,7 @@ end
     for m in (KOmega(), KOmegaSST(), SpalartAllmaras())
         pb = WithViscosity(LidDrivenCavity(Re = 1e4), m)
         for d in (MAC4(8), DGSEM(2, 2))
+            d isa DGSEM && m isa SpalartAllmaras && continue
             @test occursin("does not support turbulence models", errmsg(() -> simulate(pb, d, RK3CN(); maxit = 1)))
         end
         s = simulate(pb, MAC2(8), RK3CN(); maxit = 2)
@@ -176,6 +177,72 @@ end
     @test r.order_u[end] > 1.9 && r.order_p[end] > 1.75 && all(>(2.0), r.order_t.ν̃)
     @test_throws ArgumentError manufactured_turbulence(; model = KOmega(), k0 = -1.0)
     @test_throws ArgumentError manufactured_turbulence(manufactured_viscosity(ManufacturedSolution()); model = KOmega())
+end
+
+# The DGSEM's Spalart–Allmaras (src/dgsem/turbulence.jl).
+@testset "Spalart–Allmaras below zero" begin
+    m, ν = SpalartAllmaras(), 1e-3
+    # above zero the model's own terms; below it they push ν̃ back up, and join them continuously
+    for ν̃ in (1e-4, 5e-3), Ω in (1.0, 50.0)
+        P, E = SCFD.sa_rates(m, ν̃, Ω, 0.1, ν)
+        @test SCFD.sa_terms(m, ν̃, Ω, 0.1, ν)[1] == (P - E) * ν̃
+        Q, A = SCFD.sa_terms(m, -ν̃, Ω, 0.1, ν)
+        slope = (SCFD.sa_terms(m, -ν̃ + 1e-9, Ω, 0.1, ν)[1] - SCFD.sa_terms(m, -ν̃ - 1e-9, Ω, 0.1, ν)[1]) / 2e-9
+        @test Q > 0 && A > 0
+        @test A ≈ -slope rtol = 1e-5
+        @test SCFD.sa_terms(SpalartAllmaras(ct3 = 0), -ν̃, Ω, 0.1, ν)[1] == Q
+        @test SCFD.sa_diffusivity(m, -ν̃, ν) > 0 && SCFD.sa_diffusivity(m, ν̃, ν) == (ν + ν̃) / m.σ
+    end
+    for s in (1, -1)
+        @test abs(SCFD.sa_terms(m, s * 1e-12, 5.0, 0.1, ν)[1]) < 1e-10
+        @test SCFD.sa_diffusivity(m, s * 1e-12, ν) ≈ ν / m.σ
+    end
+end
+
+@testset "the DGSEM's diffusion of a variable diffusivity" begin
+    # with a constant one it is the scalar's SIPG Laplacian, under Dirichlet, Neumann and periodic
+    # sides with data, on equal elements and on unequal ones
+    sides = (south = Neumann((x, t) -> cos(x)), east = Dirichlet((y, t) -> y^2), north = Dirichlet((x, t) -> x),
+             west = Neumann(0.7))
+    walls = (south = Dirichlet((x, t) -> sinpi(2x)), east = Periodic(), north = Neumann((x, t) -> cospi(2x)), west = Periodic())
+    for (flow, bcs) in ((LidDrivenCavity(), sides), (PoiseuilleFlow(L = 1.0, periodic = true), walls)),
+        d in (DGSEM(3, 2, 3), DGSEM(3, 4, 4; x = ClusteredSpacing(1.2), y = ClusteredSpacing(1.5)))
+        pb = WithScalars(flow, (; c = Scalar(diffusivity = 1.0, bcs = bcs, initial = (x, y) -> sin(3x + 1) * exp(y))))
+        st = SCFD.initial_state(d, pb)
+        SCFD.scalar_side_data!(st, SCFD.scalars(pb), 0.0)
+        C, c = st.C.c, st.cs.c
+        qx, qy, S, L = (similar(C) for _ in 1:4)
+        SCFD.scalar_gradient!(qx, qy, C, c)
+        SCFD.diffusion!(S, C, fill(0.3, size(C)), qx, qy, c)
+        SCFD.scalar_laplacian!(L, C, c)
+        @test maximum(abs, S - 0.3L) < 1e-11 * maximum(abs, L)
+    end
+end
+
+@testset "the DGSEM is of order p + 1 with Spalart–Allmaras" begin
+    pb = manufactured_turbulence(; model = SpalartAllmaras())
+    r = mms_convergence(K -> DGSEM(K, 3), (4, 8, 16); pb, tend = 0.5)
+    # observed: u 2.96, 4.78; p 3.96, 5.70; ν̃ 3.12, 4.25, and with p = 2 ν̃ 3.67, 2.83, with p = 4 4.20, 6.20
+    @test r.order_u[end] > 4 && r.order_p[end] > 4 && r.order_t.ν̃[end] > 4
+    # and with a buoyant scalar, which diffuses with κ + ν_t/σ_t
+    b = Buoyancy(expansion = 2.0, gravity = (0.6, -0.8), reference = 0.3)
+    pb = manufactured_turbulence(; model = SpalartAllmaras(), buoyancy = b)
+    r = mms_convergence(K -> DGSEM(K, 3), (2, 4, 8); pb, tend = 0.5)
+    @test r.order_u[end] > 3.7 && r.order_c.c[end] > 3.7 && r.order_t.ν̃[end] > 3.7
+end
+
+@testset "the DGSEM's turbulent channel" begin
+    pb = TurbulentChannel(Re_τ = 180.0, L = 0.2, model = SpalartAllmaras())
+    st = simulate(pb, DGSEM(1, 6, 4; y = ClusteredSpacing(2.0)), RK3CN(); tol = 1e-3).state
+    ref = simulate(pb, MAC2(4, 128; y = ClusteredSpacing(2.5)), RK3CN(); tol = 1e-3).state
+    # the wall's stress balances the body force, and the profile is MAC2's
+    for side in (:south, :north)
+        @test SCFD.wall_shear_stress(st, pb, side) ≈ ones(5) rtol = 2e-3
+    end
+    @test maximum(st.U) ≈ maximum(ref.U) rtol = 5e-3
+    @test maximum(SCFD.eddy_viscosity(st, pb)) ≈ maximum(SCFD.eddy_viscosity(ref, pb)) rtol = 0.02
+    @test_throws ArgumentError SCFD.wall_shear_stress(st, pb, :west)
+    @test_throws ArgumentError SCFD.wall_shear_stress(st, pb, :top)
 end
 
 # SST's ν_t limited by the vorticity or by the strain rate: the same in a parallel shear flow, not in
@@ -232,6 +299,12 @@ end
         bytes(n) = @allocated simulate(pb, d, RK3CN(); dt = 1e-3, tol = 0.0, maxit = n)
         bytes(5)
         @test bytes(10) == bytes(20)
+    end
+    # nor does a step of the DGSEM with Spalart–Allmaras
+    model = SpalartAllmaras()
+    heated = WithViscosity(DifferentiallyHeatedCavity(Ra = 1e5), model)
+    for pb in (TurbulentChannel(; model), manufactured_turbulence(; model), heated), ts in (RK3CN(), AB2())
+        @test step_allocs(pb, DGSEM(2, 3, 3; y = ClusteredSpacing(1.2)), ts) == 0
     end
 end
 

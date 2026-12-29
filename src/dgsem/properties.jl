@@ -47,7 +47,7 @@ end
 DGDensity(m::DGMesh) = DGDensity(ones(m.x.N, m.y.N), ones(m.x.N, m.y.N), ones(m.x.N, m.y.N), Ref(1.0), field(m), field(m),
                                  pressure_field(m))
 
-supports_variable_viscosity(::DGSEM, pb) = !has_turbulence(pb)
+supports_variable_viscosity(::DGSEM, pb) = true
 supports_variable_density(::DGSEM, pb) = true
 
 # --- Viscosity ---------------------------------------------------------------------------------
@@ -66,11 +66,10 @@ function stress_divergence!(S::Tuple, d::DGSEM, ws::DGWorkspace, st::DGState, pb
     end_data_x!(vx, V, xt, s.west.t, s.east.t)
     along_y!(vy, V, y.Dc)
     end_data_y!(vy, V, y, s.south.n, s.north.n)
-    model, νmax = viscosity_model(pb), 0.0
+    νmax = nodal_viscosity!(ν, st, ux, uy, vx, vy, viscosity_model(pb), pb, t)
     @inbounds for J in 1:y.N, I in 1:x.N
         a, b, c, e = ux[I, J], vy[I, J], uy[I, J], vx[I, J]
-        n = model(x.x[I], y.x[J], t, sqrt(2a^2 + 2b^2 + (c + e)^2))
-        ν[I, J], νmax = n, max(νmax, n)
+        n = ν[I, J]
         sxy[I, J] = n * (c + e)
         ux[I, J], vy[I, J] = 2n * a, 2n * b
     end
@@ -91,6 +90,25 @@ function stress_divergence!(S::Tuple, d::DGSEM, ws::DGWorkspace, st::DGState, pb
     penalty_y!(Su, U, yt, ν, 1.0, s.south.t, s.north.t)
     penalty_x!(Sv, V, xt, ν, 1.0, s.west.t, s.east.t)
     penalty_y!(Sv, V, y, ν, 2.0, s.south.n, s.north.n)
+    return νmax
+end
+
+# ν at the nodes from the velocity's gradient, and the largest: the model's at the strain rate there, or
+# with a turbulence model ν + ν_t of its fields as the state has them.
+function nodal_viscosity!(ν, st::DGState, ux, uy, vx, vy, model, pb, t)
+    x, y, νmax = st.mesh.x, st.mesh.y, 0.0
+    @inbounds for J in 1:y.N, I in 1:x.N
+        n = model(x.x[I], y.x[J], t, sqrt(2ux[I, J]^2 + 2vy[I, J]^2 + (uy[I, J] + vx[I, J])^2))
+        ν[I, J], νmax = n, max(νmax, n)
+    end
+    return νmax
+end
+function nodal_viscosity!(ν, st::DGState, ux, uy, vx, vy, model::SpalartAllmaras, pb, t)
+    ν̃, ν0, νmax = st.T.ν̃, viscosity(pb), 0.0
+    @inbounds for I in eachindex(ν)
+        n = ν0 + eddy_viscosity(model, ν̃[I], ν0)
+        ν[I], νmax = n, max(νmax, n)
+    end
     return νmax
 end
 

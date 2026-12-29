@@ -333,8 +333,9 @@ other sides. An inflow needs their values, as does a wall without wall functions
 velocity scale and a length of 7% of the domain's smaller side. The constants are keywords,
 `KEpsilon(Cμ = 0.09, C1 = 1.44, C2 = 1.92, σk = 1.0, σε = 1.3, κ = 0.41, E = 9.8)`.
 `WithViscosity(pb, KEpsilon())` gives any problem the model. The eddy viscosity has no bound known
-in advance, so Euler, AB2 and RK3 need `dt`. MAC4 and the DGSEM refuse a turbulence model, and MAC2
-refuses one in a fluid of variable density.
+in advance, so Euler, AB2 and RK3 need `dt`. Of the other discretizations the DGSEM takes
+Spalart–Allmaras (below) and MAC4 no turbulence model, and none takes one in a fluid of variable
+density.
 
 `LaunderSharmaKEpsilon()` (Launder & Sharma 1974, as OpenFOAM's LaunderSharmaKE takes it) and
 `ChienKEpsilon()` (Chien 1982, as NASA's Turbulence Modeling Resource specifies it) are
@@ -388,6 +389,18 @@ Spalart–Allmaras's `cb1`, `σ`, `cb2`, `cw2`, `cw3`, `cv1`, `ct3` and `ct4`), 
 `sources` and `exact` name their fields, `(k = ..., ω = ...)` or `(ν̃ = ...,)`. In the channel the
 k-ω models converge only at first order with the grid, since ω's sublayer profile is singular at
 the wall, and Spalart–Allmaras at second, as Chien's model does.
+
+The DGSEM takes Spalart–Allmaras too, ν̃ being a polynomial of the velocity's degree:
+
+```julia
+pb = TurbulentChannel(Re_τ = 395, L = 1, model = SpalartAllmaras())
+s = simulate(pb, DGSEM(2, 12, 5; y = ClusteredSpacing(2.0)), RK3CN(); tol = 1e-4)
+```
+
+Where the mesh does not resolve ν̃ it may fall slightly below zero. ν_t is zero there, and ν̃ follows
+the continuation of the model by Allmaras, Johnson & Spalart (2012), which brings it back up. Give the
+mesh at least two elements along a periodic channel: on a single one, eight elements across at p = 4,
+a wave along x grew out of rounding errors that decays on finer meshes and on MAC2.
 
 `TurbulentBackwardStep` is Driver & Seegmiller's (1985) backward-facing step, a validation case of
 NASA's Turbulence Modeling Resource, for the standard model with wall functions; `model` takes the

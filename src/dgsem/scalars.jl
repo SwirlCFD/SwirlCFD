@@ -298,6 +298,12 @@ function wall_gradient(st::DGState, name::Symbol, side::Symbol)
     kind === :periodic && throw(ArgumentError("scalar $name is periodic across the $side side, which is no wall"))
     g = getfield(c, side)
     kind === :neumann && return copy(g)
+    return outward_derivative(C, l, g, across, hi)
+end
+
+# The derivative of C along the outward normal at the end hi (or lo) of the lines l, along x if the side
+# lies across it, less the penalty on C's departure from the values g there.
+function outward_derivative(C, l::DGLine, g, across, hi)
     n, N = l.n, l.N
     k, r, s = hi ? (N, N-n+1:N, 1.0) : (1, 1:n, -1.0)      # the end node, its element's nodes, the normal
     D, τ = view(l.Dj, hi ? n : 1, :, hi ? l.K : 1), hi ? l.τ1 : l.τ0
