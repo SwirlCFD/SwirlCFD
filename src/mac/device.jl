@@ -1,13 +1,14 @@
 # MAC2 on a GPU, or any device that KernelAbstractions.jl drives. OnDevice(MAC2(...), backend) is a
 # discretization of its own behind the interface (interface.jl), so the time schemes and simulate
 # take it unchanged. Its state is MAC2's, Fields, with arrays of the device; the loops over the cells
-# are MAC2's own (convection.jl, diffusion.jl, pressure.jl), which each_cell (threads.jl) launches as
+# are MAC2's own (convection.jl, diffusion.jl, pressure.jl, scalar_transport.jl), which each_cell (threads.jl) launches as
 # kernels for such arrays. What differs is here:
 #   - the fast transforms go through complex FFTs (device_transforms.jl), and the dense lines through
 #     the device's matrix product (DeviceDiag);
-#   - the sides' velocities, functions of the problem's, run on the CPU, in Float64, and are copied to
-#     the device when they have changed (DeviceSides); its forcing runs on the device if it can there,
-#     and otherwise on the CPU too (DeviceForcing, HostForcing);
+#   - the sides' velocities and the scalars' data there, functions of the problem's, run on the CPU, in
+#     Float64, and are copied to the device when they have changed (DeviceSides, DeviceScalar); its
+#     forcing and the scalars' sources run on the device if they can there, and otherwise on the CPU
+#     too (DeviceForcing, HostForcing);
 #   - the numbers are of the type T, Float32 on a device without Float64, such as Apple's GPUs.
 # The package extension ext/SwirlCFDKernelAbstractionsExt.jl, loaded with KernelAbstractions, adds
 # the methods that need it: each_cell and each_entry for the device's arrays, device_zeros, on_device
@@ -24,13 +25,14 @@ discretization once KernelAbstractions is loaded, which the GPU's package does.
   near 10⁻⁷ U/dt, U being the velocity scale: give `simulate` a `tol` above that, or a `tend`.
 
 It takes every boundary condition, convection scheme, spacing and time scheme of `MAC2`, for a fluid of
-constant viscosity and density without scalars, solid blocks or immersed bodies. The state's arrays
-live on the device; [`on_host`](@ref) copies them back.
+constant viscosity and density, with scalars and their buoyancy, but without solid blocks or immersed
+bodies. The state's arrays live on the device; [`on_host`](@ref) copies them back.
 
 A problem's [`SwirlCFD.forcing`](@ref) is evaluated on the device if it can run there: the problem
 must be a plain value (`isbits(pb)`), and the function must neither allocate nor, on a device without
 Float64, compute with Float64 numbers; `x`, `y` and `t` come as Float32 there. Otherwise it is
-evaluated on the CPU and copied at every substep, which is slower.
+evaluated on the CPU and copied at every substep, which is slower. The same goes for a scalar's
+source, whose function must be a plain value too.
 
 # Examples
 
@@ -72,7 +74,8 @@ function device_wait end
 The state of a run on a device ([`OnDevice`](@ref)) with its arrays copied to the CPU, in Float64.
 """
 on_host(st::Fields) =
-    Fields(Matrix{Float64}(Array(st.U)), Matrix{Float64}(Array(st.V)), Matrix{Float64}(Array(st.P)), st.C, st.grid, st.T, st.B)
+    Fields(Matrix{Float64}(Array(st.U)), Matrix{Float64}(Array(st.V)), Matrix{Float64}(Array(st.P)),
+           map(C -> Matrix{Float64}(Array(C)), st.C), st.grid, st.T, st.B)
 
 precision_of(::OnDevice{T}) where {T} = T
 
@@ -277,7 +280,61 @@ function add_wall_source_v!(rv, hz, g, c, D::DeviceSides, t)
     return nothing
 end
 
-# --- The forcing -------------------------------------------------------------------------------
+# --- The scalars ---------------------------------------------------------------------------------
+
+# A scalar on the device: its conditions with the sides' data as arrays there (SideValues), which the
+# conditions' functions fill on the CPU and are copied when they change; its source, a DeviceForcing
+# or a HostForcing; and its implicit diffusion's DeviceDiag, or nothing.
+struct DeviceScalar{S, B, H, F, D}
+    scalar::S                   # the problem's
+    bcs::B
+    host::H                     # (values, fresh) of each side, on the CPU
+    source::F
+    fd::D
+end
+
+# In place of a condition's function of (s, t): its value at the cell k along the side, at the time of
+# the last set_sides!.
+struct SideValues{V}
+    values::V
+end
+Base.@propagate_inbounds (v::SideValues)(k, t) = v.values[k]
+Base.@propagate_inbounds side_position(::Union{Dirichlet{<:SideValues}, Neumann{<:SideValues}}, a, k) = k
+
+on_side(bc::Dirichlet, v) = Dirichlet(v)
+on_side(bc::Neumann, v) = Neumann(v)
+on_side(bc::Periodic, v) = bc
+
+function DeviceScalar(backend, ::Type{T}, g::Grid, s::Scalar, implicit) where {T}
+    n = (; west = g.Ny, east = g.Ny, south = g.Nx, north = g.Nx)
+    bcs = map(side -> s.bcs[side], (; west = :west, east = :east, south = :south, north = :north))
+    source = s.source === nothing ? nothing : forcing_evaluator(backend, T, g, s, ((g.Nx + 2, g.Ny + 2),))
+    fd = nothing
+    if implicit
+        h = scalar_fastdiag(g, s.bcs)
+        fd = DeviceDiag(backend, T, h.x, h.y)
+    end
+    return DeviceScalar(s, map((bc, m) -> on_side(bc, SideValues(device_zeros(backend, T, (m + 2,)))), bcs, n),
+                        map(m -> (values = zeros(T, m + 2), fresh = zeros(T, m + 2)), n), source, fd)
+end
+
+side_data(bc::Dirichlet) = bc.value
+side_data(bc::Neumann) = bc.derivative
+set_side!(::Periodic, bc, host, axis, n, t) = nothing
+function set_side!(device::ScalarCondition, bc, host, axis, n, t)
+    f = side_data(bc)
+    return refresh!(side_data(device).values, host.values, host.fresh, k -> f(cell_at(axis, k), t), 2:n+1)
+end
+function set_sides!(s::DeviceScalar, g::Grid, t)
+    (; bcs, host) = s
+    set_side!(bcs.west, s.scalar.bcs.west, host.west, g.yaxis, g.Ny, t)
+    set_side!(bcs.east, s.scalar.bcs.east, host.east, g.yaxis, g.Ny, t)
+    set_side!(bcs.south, s.scalar.bcs.south, host.south, g.xaxis, g.Nx, t)
+    set_side!(bcs.north, s.scalar.bcs.north, host.north, g.xaxis, g.Nx, t)
+    return nothing
+end
+
+# --- The forcing, and the scalars' sources -------------------------------------------------------
 
 # The problem's forcing evaluated on the device, at the positions of a grid whose numbers are Float64
 # where the device has it, whatever the run's precision, so that the values are the CPU's.
@@ -293,11 +350,11 @@ struct HostForcing{G, H, D}
     device::D
 end
 
-# How the forcing of pb is evaluated: on the device if a first call there succeeds. It does not if the
-# device cannot take the problem, which holds an array, say, or compile the function: the launch throws
-# then. An error of the function's own shows on the CPU, where its message is of use.
-function forcing_evaluator(backend, ::Type{T}, g::Grid, pb::Problem) where {T}
-    sizes = ((g.Nx + 1, g.Ny + 2), (g.Nx + 2, g.Ny + 1))
+# How the forcing of pb, or the source of a scalar, is evaluated, for arrays of these sizes: on the
+# device if a first call there succeeds. It does not if the device cannot take the problem, which holds
+# an array, say, or compile the function: the launch throws then. An error of the function's own shows
+# on the CPU, where its message is of use.
+function forcing_evaluator(backend, ::Type{T}, g::Grid, pb, sizes) where {T}
     device = map(n -> device_zeros(backend, T, n), sizes)
     f = DeviceForcing(to_device(backend, to_precision(default_precision(backend), g)))
     try
@@ -319,7 +376,15 @@ function add_forcing!(F::Tuple, f::DeviceForcing, pb::Problem, time)
     return nothing
 end
 
-function add_forcing!(F::Tuple, f::HostForcing, pb::Problem, t)
+function add_forcing!(F::Tuple, f::DeviceForcing, s::Scalar, time)
+    (C,), g, source = F, f.grid, s.source
+    t = convert(typeof(g.dx), time)
+    each_cell((i, j) -> (@inbounds C[i, j] += source(centre(g, i, j)..., t); nothing), C, 2:g.Nx+1, 2:g.Ny+1)
+    return nothing
+end
+add_forcing!(F::Tuple, g::Grid, s::Scalar, t) = add_scalar_source!(only(F), g, s, t)
+
+function add_forcing!(F::Tuple, f::HostForcing, pb, t)
     foreach(A -> fill!(A, 0), f.cpu)
     add_forcing!(f.cpu, f.grid, pb, t)
     for (A, D, H) in zip(F, f.device, f.cpu)
@@ -331,7 +396,7 @@ end
 
 # --- The interface -------------------------------------------------------------------------------
 
-struct DeviceWorkspace{G, C, S, H, M, D, F}
+struct DeviceWorkspace{G, C, S, H, M, D, F, SC, K, R}
     grid::G                     # the grid on the device, its numbers of the type T
     scheme::C                   # the convection scheme, likewise
     solver::S                   # FFTSolver of a DeviceDiag; project! leaves div(u*) in solver.D
@@ -339,11 +404,16 @@ struct DeviceWorkspace{G, C, S, H, M, D, F}
     Φ::M                        # pressure increment
     sides::D
     forcing::F                  # with a forcing, a DeviceForcing or a HostForcing, otherwise nothing
+    scalar_scheme::SC           # the scalars' convection scheme, its numbers of the type T
+    scalars::K                  # a DeviceScalar for each scalar
+    sr::R                       # right-hand side and solution of a scalar's implicit solve, or nothing
 end
 
 grid(d::OnDevice, pb::Problem) = grid(d.d, pb)
 supports_domain(::OnDevice, Lx, Ly) = true
 supports_boundary_conditions(d::OnDevice, pb) = supports_boundary_conditions(d.d, pb)
+supports_scalars(d::OnDevice, pb) = supports_scalars(d.d, pb)
+supports_buoyancy(d::OnDevice, pb) = supports_buoyancy(d.d, pb)
 
 to_precision(::Type{T}, a::UniformAxis) where {T} = UniformAxis(T(a.h))
 to_precision(::Type{T}, a::StretchedAxis) where {T} = StretchedAxis(T.(a.f), T.(a.c), T.(a.w), T.(a.d))
@@ -369,15 +439,18 @@ function workspace(d::OnDevice, pb::Problem, ts::TimeScheme)
         h = Helmholtz(g, bcs)
         hz = Helmholtz(on_backend(h.u), on_backend(h.v), matrix(size(h.ru)...), matrix(size(h.rv)...), h.u_xr, h.u_yr, h.v_xr, h.v_yr)
     end
-    forcing = has_forcing(pb) ? forcing_evaluator(b, T, g, pb) : nothing
+    forcing = has_forcing(pb) ? forcing_evaluator(b, T, g, pb, ((g.Nx + 1, g.Ny + 2), (g.Nx + 2, g.Ny + 1))) : nothing
+    implicit = uses_implicit_viscous(ts)
+    sc = map(s -> DeviceScalar(b, T, g, s, implicit), scalars(pb))
     return DeviceWorkspace(to_device(b, to_precision(T, g)), to_precision(T, d.d.scheme), solver, hz, matrix(g.Nx, g.Ny),
-                           DeviceSides(b, T, g, bcs), forcing)
+                           DeviceSides(b, T, g, bcs), forcing, to_precision(T, d.d.scalar_scheme), sc,
+                           implicit && has_scalars(pb) ? matrix(g.Nx, g.Ny) : nothing)
 end
 
 function initial_state(d::OnDevice, pb::Problem)
     st, T = initial_state(d.d, pb), precision_of(d)
     copy_over(A) = on_device(d.backend, T.(A))
-    return Fields(copy_over(st.U), copy_over(st.V), copy_over(st.P), st.C, st.grid, st.T, st.B)
+    return Fields(copy_over(st.U), copy_over(st.V), copy_over(st.P), map(copy_over, st.C), st.grid, st.T, st.B)
 end
 
 apply_bc!(d::OnDevice, ws::DeviceWorkspace, st::Fields, pb::Problem, t) = apply_bc!(st.U, st.V, ws.grid, ws.sides, t)
@@ -397,6 +470,36 @@ function implicit_viscous!(d::OnDevice, ws::DeviceWorkspace, st::Fields, c, pb::
 end
 
 add_forcing!(F::Tuple, d::OnDevice, ws::DeviceWorkspace, pb::Problem, t) = add_forcing!(F, ws.forcing, pb, t)
+
+# The scalars, one after another, by the CPU's loops (scalar_transport.jl) with the sides' data in place.
+function apply_scalar_bc!(d::OnDevice, ws::DeviceWorkspace, st::Fields, pb::Problem, t)
+    each_scalar(st.C, ws.scalars) do C, s
+        set_sides!(s, st.grid, t)
+        scalar_bc!(C, ws.grid, s.bcs, convert(eltype(C), t))
+    end
+    return nothing
+end
+function scalar_convection!(K, d::OnDevice, ws::DeviceWorkspace, st::Fields, pb::Problem, t)
+    each_scalar(K, st.C, ws.scalars) do Kc, C, s
+        set_sides!(s, st.grid, t)
+        scalar_convection!(Kc, C, st.U, st.V, ws.grid, s.bcs, ws.scalar_scheme, convert(eltype(C), t))
+    end
+    return nothing
+end
+scalar_laplacian!(L, d::OnDevice, ws::DeviceWorkspace, st::Fields, pb::Problem, t) =
+    each_scalar((Lc, C) -> scalar_laplacian!(Lc, C, ws.grid), L, st.C)
+add_scalar_sources!(F, d::OnDevice, ws::DeviceWorkspace, pb::Problem, t) =
+    each_scalar((Fc, s) -> s.source === nothing ? nothing : add_forcing!((Fc,), s.source, s.scalar, t), F, ws.scalars)
+function implicit_scalar_diffusion!(d::OnDevice, ws::DeviceWorkspace, st::Fields, c, pb::Problem, t)
+    each_scalar(st.C, ws.scalars, c) do C, s, ck
+        set_sides!(s, st.grid, t)
+        scalar_implicit!(C, s.fd, ws.sr, ws.grid, s.bcs, convert(eltype(C), ck), convert(eltype(C), t))
+    end
+    return nothing
+end
+add_buoyancy!(F::Tuple, d::OnDevice, ws::DeviceWorkspace, st::Fields, pb::Problem, t) =
+    each_scalar((C, s) -> add_buoyancy!(F[1], F[2], C, ws.grid, s.scalar.buoyancy), st.C, ws.scalars)
+scalar_error(d::OnDevice, st::Fields, pb::Problem, t) = scalar_error(d.d, on_host(st), pb, t)
 
 stable_dt(d::OnDevice, pb::Problem, ts::TimeScheme) = stable_dt(d.d, pb, ts)
 centerlines(d::OnDevice, st::Fields) = centerlines(d.d, on_host(st))

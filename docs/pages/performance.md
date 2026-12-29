@@ -101,14 +101,15 @@ on_host(s.state).U                                 # the state's arrays live on 
 ```
 
 It runs the CPU's own loops, launched as kernels, and takes every boundary condition, convection
-scheme, spacing and time scheme, for a fluid of constant viscosity and density without scalars,
-solid blocks or immersed bodies. The sides' velocities, functions of the problem's, still run on the
-CPU, and their values are copied when they change. A forcing runs on the GPU if the problem is a
-plain value (`isbits(pb)`) and the function does not allocate; if not, it runs on the CPU and its
-values are copied over the whole grid at every substep, which slows the run down. A GPU without
-Float64, such as Apple's, runs it only if it computes in the type of `x`, `y` and `t`, which are
-Float32 there: a literal `0.5` or a Float64 field of the problem is enough to send it to the CPU.
-The numbers are Float64 where the GPU has it and Float32 otherwise, as on Apple's, or as `precision`
-says. In Float32 a steady run's residual stops falling near 10⁻⁷ U/Δt, so give it a `tol` above
-that, or a `tend`. KernelAbstractions.jl is an optional dependency: without it nothing of this loads
+scheme, spacing and time scheme, for a fluid of constant viscosity and density, with scalars and
+their buoyancy, but without solid blocks or immersed bodies. The sides' data, functions of the
+problem's, still run on the CPU, and their values are copied when they change. A forcing or a
+scalar's source runs on the GPU if the problem is a plain value (`isbits(pb)`) and the function does
+not allocate; if not, it runs on the CPU and its values are copied over the whole grid at every
+substep, which slows the run down. A GPU without Float64, such as Apple's, runs it only if it
+computes in the type of `x`, `y` and `t`, which are Float32 there: a literal `0.5` or a Float64
+field of the problem is enough to send it to the CPU. The numbers are Float64 where the GPU has it
+and Float32 otherwise, as on Apple's, or as `precision` says. In Float32 a steady run's residual
+stops falling near 10⁻⁷ U/Δt, so give it a `tol` above that, or a `tend`. KernelAbstractions.jl is
+an optional dependency: without it nothing of this loads
 ([src/mac/device.jl](../../src/mac/device.jl), [ext/](../../ext/)).

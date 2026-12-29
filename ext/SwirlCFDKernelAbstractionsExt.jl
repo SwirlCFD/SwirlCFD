@@ -34,7 +34,11 @@ function SwirlCFD.on_device(b::Backend, A::Array)
     return B
 end
 
-# A kernel's closure holds the grid, whose axes may hold arrays.
+# A kernel's closure holds the grid, whose axes may hold arrays, and the scalars' conditions, whose
+# data are arrays (SideValues).
+Adapt.adapt_structure(to, bc::SwirlCFD.Dirichlet) = SwirlCFD.Dirichlet(adapt(to, bc.value))
+Adapt.adapt_structure(to, bc::SwirlCFD.Neumann) = SwirlCFD.Neumann(adapt(to, bc.derivative))
+Adapt.adapt_structure(to, v::SwirlCFD.SideValues) = SwirlCFD.SideValues(adapt(to, v.values))
 Adapt.adapt_structure(to, a::SwirlCFD.StretchedAxis) =
     SwirlCFD.StretchedAxis(adapt(to, a.f), adapt(to, a.c), adapt(to, a.w), adapt(to, a.d))
 Adapt.adapt_structure(to, g::SwirlCFD.Grid) =
