@@ -39,6 +39,9 @@ const DEVICE_CASES = (
     "periodic, stretched, RK3-CN" => (TaylorGreenVortex(), MAC2(16; x = MappedSpacing(ξ -> ξ + sinpi(2ξ) / 20)), RK3CN()),
     "an initial velocity, minmod, RK3" => (DipoleWallCollision(), MAC2(16; scheme = Minmod()), RK3()),
     "a forcing, RK3-CN" => (ManufacturedSolution(Re = 20.0), MAC2(16), RK3CN()),
+    "a forcing in time, stretched, RK3" => (ManufacturedSolution(Re = 20.0, transient = true, generic = true),
+        MAC2(16, 12; x = ClusteredSpacing(1.2), y = MappedSpacing(ξ -> ξ + sinpi(2ξ) / 20)), RK3()),
+    "a constant forcing, periodic, RK3-CN" => (PoiseuilleFlow(periodic = true), MAC2(16, 8), RK3CN()),
     "inflow on all sides, RK3-CN" => (KovasznayFlow(), MAC2(16), RK3CN()),
 )
 
@@ -52,9 +55,50 @@ const DEVICE_CASES = (
         @test seen == b.iters == a.iters == 6
         scale = maximum(abs, a.state.U)
         @test maximum(abs, h.U - a.state.U) < tol * scale && maximum(abs, h.V - a.state.V) < tol * scale
-        @test maximum(abs, h.P - a.state.P) < 100tol * maximum(abs, a.state.P)
+        @test maximum(abs, h.P - a.state.P) <= 100tol * maximum(abs, a.state.P)
         @test b.u_cl ≈ a.u_cl rtol = tol
         @test b.divmax < (T === Float64 ? 1e-11 : 1e-2)
+    end
+end
+
+# The same forcing by functions of a device's kernel and by one it cannot run: the first problem is
+# a plain value, the second holds an array. The third's function fails wherever it runs.
+struct Stirred <: SwirlCFD.Problem end
+struct StirredByTable <: SwirlCFD.Problem
+    amplitude::Vector{Float64}
+end
+struct StirredBadly <: SwirlCFD.Problem end
+const AnyStirred = Union{Stirred, StirredByTable, StirredBadly}
+SwirlCFD.viscosity(::AnyStirred) = 0.05
+SwirlCFD.velocity_scale(::AnyStirred) = 1.0
+SwirlCFD.lid_speed(::AnyStirred, t) = 0.0
+SwirlCFD.has_forcing(::AnyStirred) = true
+SwirlCFD.forcing(::Stirred, x, y, t) = (2 * sinpi(y) * cos(t), 2 * x)
+SwirlCFD.forcing(pb::StirredByTable, x, y, t) = (pb.amplitude[1] * sinpi(y) * cos(t), pb.amplitude[1] * x)
+SwirlCFD.forcing(::StirredBadly, x, y, t) = error("no forcing at $x, $y")
+
+@testset "a forcing runs on the device if it can" begin
+    evaluator(pb, D) = SwirlCFD.workspace(D, pb, RK3CN()).forcing
+    d = MAC2(16, 12; y = ClusteredSpacing(1.2))
+    for T in (Float64, Float32)
+        D = OnDevice(d, JLBackend(); precision = T)
+        @test evaluator(Stirred(), D) isa SwirlCFD.DeviceForcing
+        @test evaluator(ManufacturedSolution(), D) isa SwirlCFD.DeviceForcing
+        @test evaluator(StirredByTable([2.0]), D) isa SwirlCFD.HostForcing
+        @test evaluator(LidDrivenCavity(), D) === nothing
+        # one value for both, added to what the arrays hold
+        t, sizes = 0.7, ((17, 14), (18, 13))
+        F = map((Stirred(), StirredByTable([2.0]))) do pb
+            A = map(n -> fill!(JLArray{T}(undef, n...), 1), sizes)
+            SwirlCFD.add_forcing!(A, D, SwirlCFD.workspace(D, pb, RK3CN()), pb, t)
+            map(Array, A)
+        end
+        H = map(n -> ones(n...), sizes)
+        SwirlCFD.add_forcing!(H, SwirlCFD.grid(d, Stirred()), Stirred(), t)
+        for A in F, m in 1:2
+            @test maximum(abs, A[m] - H[m]) <= 4eps(T)
+        end
+        @test_throws "no forcing at" simulate(StirredBadly(), D, RK3CN(); tend = 0.1)
     end
 end
 

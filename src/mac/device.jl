@@ -5,12 +5,13 @@
 # kernels for such arrays. What differs is here:
 #   - the fast transforms go through complex FFTs (device_transforms.jl), and the dense lines through
 #     the device's matrix product (DeviceDiag);
-#   - the problem's own functions, the sides' velocities and the forcing, run on the CPU, in Float64,
-#     and their values are copied to the device, the sides' only when they have changed (DeviceSides);
+#   - the sides' velocities, functions of the problem's, run on the CPU, in Float64, and are copied to
+#     the device when they have changed (DeviceSides); its forcing runs on the device if it can there,
+#     and otherwise on the CPU too (DeviceForcing, HostForcing);
 #   - the numbers are of the type T, Float32 on a device without Float64, such as Apple's GPUs.
 # The package extension ext/SwirlCFDKernelAbstractionsExt.jl, loaded with KernelAbstractions, adds
-# the methods that need it: each_cell and each_entry for the device's arrays, device_zeros and
-# on_device.
+# the methods that need it: each_cell and each_entry for the device's arrays, device_zeros, on_device
+# and device_wait.
 """
     OnDevice(d, backend; precision = nothing)
 
@@ -25,6 +26,11 @@ discretization once KernelAbstractions is loaded, which the GPU's package does.
 It takes every boundary condition, convection scheme, spacing and time scheme of `MAC2`, for a fluid of
 constant viscosity and density without scalars, solid blocks or immersed bodies. The state's arrays
 live on the device; [`on_host`](@ref) copies them back.
+
+A problem's [`SwirlCFD.forcing`](@ref) is evaluated on the device if it can run there: the problem
+must be a plain value (`isbits(pb)`), and the function must neither allocate nor, on a device without
+Float64, compute with Float64 numbers; `x`, `y` and `t` come as Float32 there. Otherwise it is
+evaluated on the CPU and copied at every substep, which is slower.
 
 # Examples
 
@@ -52,12 +58,13 @@ OnDevice(d::Discretization, backend; kw...) =
     throw(ArgumentError("only MAC2 runs on a device, not $(nameof(typeof(d)))"))
 
 # What the extension defines for KernelAbstractions' backends: the default precision, an array of
-# zeros, and a copy of a CPU's array (of the grid's axes too).
+# zeros, a copy of a CPU's array (of the grid's axes too), and waiting for the kernels launched.
 default_precision(backend) =
     throw(ArgumentError("$(repr(backend)) is not a backend of KernelAbstractions.jl, or that package is not loaded: " *
                         "load it or the GPU's own (CUDA, Metal, ...) first"))
 function device_zeros end
 function on_device end
+function device_wait end
 
 """
     on_host(state)
@@ -270,6 +277,58 @@ function add_wall_source_v!(rv, hz, g, c, D::DeviceSides, t)
     return nothing
 end
 
+# --- The forcing -------------------------------------------------------------------------------
+
+# The problem's forcing evaluated on the device, at the positions of a grid whose numbers are Float64
+# where the device has it, whatever the run's precision, so that the values are the CPU's.
+struct DeviceForcing{G}
+    grid::G
+end
+
+# The forcing evaluated on the CPU over the whole grid and copied at every (sub)step: a run with one
+# spends most of its time there.
+struct HostForcing{G, H, D}
+    grid::G                     # the grid on the CPU
+    cpu::H
+    device::D
+end
+
+# How the forcing of pb is evaluated: on the device if a first call there succeeds. It does not if the
+# device cannot take the problem, which holds an array, say, or compile the function: the launch throws
+# then. An error of the function's own shows on the CPU, where its message is of use.
+function forcing_evaluator(backend, ::Type{T}, g::Grid, pb::Problem) where {T}
+    sizes = ((g.Nx + 1, g.Ny + 2), (g.Nx + 2, g.Ny + 1))
+    device = map(n -> device_zeros(backend, T, n), sizes)
+    f = DeviceForcing(to_device(backend, to_precision(default_precision(backend), g)))
+    try
+        add_forcing!(device, f, pb, 0.0)
+        device_wait(backend)                           # an error while the kernels run may show only here
+        return f
+    catch e
+        e isa InterruptException && rethrow()
+        return HostForcing(g, map(n -> zeros(T, n), sizes), device)
+    end
+end
+
+function add_forcing!(F::Tuple, f::DeviceForcing, pb::Problem, time)
+    U, V = F
+    g = f.grid
+    t = convert(typeof(g.dx), time)
+    each_cell((i, j) -> (@inbounds U[i, j] += forcing(pb, uface(g, i, j)..., t)[1]; nothing), U, u_unknowns(g), 2:g.Ny+1)
+    each_cell((i, j) -> (@inbounds V[i, j] += forcing(pb, vface(g, i, j)..., t)[2]; nothing), V, 2:g.Nx+1, v_unknowns(g))
+    return nothing
+end
+
+function add_forcing!(F::Tuple, f::HostForcing, pb::Problem, t)
+    foreach(A -> fill!(A, 0), f.cpu)
+    add_forcing!(f.cpu, f.grid, pb, t)
+    for (A, D, H) in zip(F, f.device, f.cpu)
+        copyto!(D, H)
+        A .+= D
+    end
+    return nothing
+end
+
 # --- The interface -------------------------------------------------------------------------------
 
 struct DeviceWorkspace{G, C, S, H, M, D, F}
@@ -279,7 +338,7 @@ struct DeviceWorkspace{G, C, S, H, M, D, F}
     hz::H                       # Helmholtz of two of them for implicit viscosity, otherwise nothing
     Φ::M                        # pressure increment
     sides::D
-    forcing::F                  # with a forcing, its values on the CPU and on the device, otherwise nothing
+    forcing::F                  # with a forcing, a DeviceForcing or a HostForcing, otherwise nothing
 end
 
 grid(d::OnDevice, pb::Problem) = grid(d.d, pb)
@@ -310,11 +369,7 @@ function workspace(d::OnDevice, pb::Problem, ts::TimeScheme)
         h = Helmholtz(g, bcs)
         hz = Helmholtz(on_backend(h.u), on_backend(h.v), matrix(size(h.ru)...), matrix(size(h.rv)...), h.u_xr, h.u_yr, h.v_xr, h.v_yr)
     end
-    forcing = nothing
-    if has_forcing(pb)
-        sizes = ((g.Nx + 1, g.Ny + 2), (g.Nx + 2, g.Ny + 1))
-        forcing = (cpu = map(n -> zeros(T, n), sizes), device = map(n -> matrix(n...), sizes))
-    end
+    forcing = has_forcing(pb) ? forcing_evaluator(b, T, g, pb) : nothing
     return DeviceWorkspace(to_device(b, to_precision(T, g)), to_precision(T, d.d.scheme), solver, hz, matrix(g.Nx, g.Ny),
                            DeviceSides(b, T, g, bcs), forcing)
 end
@@ -341,18 +396,7 @@ function implicit_viscous!(d::OnDevice, ws::DeviceWorkspace, st::Fields, c, pb::
     return helmholtz!(st.U, st.V, ws.hz, ws.grid, convert(eltype(st.U), c), ws.sides, t)
 end
 
-# The forcing is a function of the problem's, evaluated on the CPU over the whole grid and copied at
-# every (sub)step: a run with one spends most of its time there.
-function add_forcing!(F::Tuple, d::OnDevice, ws::DeviceWorkspace, pb::Problem, t)
-    (; cpu, device) = ws.forcing
-    foreach(A -> fill!(A, 0), cpu)
-    add_forcing!(cpu, ws.sides.host, pb, t)
-    for (A, D, H) in zip(F, device, cpu)
-        copyto!(D, H)
-        A .+= D
-    end
-    return nothing
-end
+add_forcing!(F::Tuple, d::OnDevice, ws::DeviceWorkspace, pb::Problem, t) = add_forcing!(F, ws.forcing, pb, t)
 
 stable_dt(d::OnDevice, pb::Problem, ts::TimeScheme) = stable_dt(d.d, pb, ts)
 centerlines(d::OnDevice, st::Fields) = centerlines(d.d, on_host(st))
