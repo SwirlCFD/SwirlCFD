@@ -282,7 +282,7 @@ end
         div0 = SCFD.max_divergence(d, ws, st)
         @test SCFD.settle_pressure!(d, ws, st, dt, pb, t) < 62
         Gu, Gv = zero(st.U), zero(st.V)
-        SCFD.add_pressure_acceleration!(Gu, Gv, st.mesh, st.P, dt, ws.dens, st.T)
+        SCFD.add_pressure_acceleration!(Gu, Gv, st.mesh, st.P, dt, ws.dens, st.buf)
         scale = max(maximum(abs, Gu), maximum(abs, Gv))
         @test maximum(abs, U0 .- st.U .- Gu) < 1e-9 * scale && maximum(abs, V0 .- st.V .- Gv) < 1e-9 * scale   # 1.7e-10 at most
         @test SCFD.max_divergence(d, ws, st) < div0 + 1e-12

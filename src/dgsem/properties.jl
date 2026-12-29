@@ -227,7 +227,7 @@ function add_pressure_acceleration!(U, V, m::DGMesh, P, c, df::DGDensity, T)
     return nothing
 end
 add_pressure_acceleration!(d::DGSEM, ws::DGWorkspace, st::DGState, c) =
-    add_pressure_acceleration!(st.U, st.V, st.mesh, st.P, c, ws.dens, st.T)
+    add_pressure_acceleration!(st.U, st.V, st.mesh, st.P, c, ws.dens, st.buf)
 
 # As MAC2's (mac/mac2.jl): repeat the projection, the velocity taking the last increment over the
 # density 1/ρ̄ rather than over ρ0, until the increments vanish, to rtol of the pressure or of the
@@ -240,8 +240,8 @@ function settle_pressure!(d::DGSEM, ws::DGWorkspace, st::DGState, dt, pb, t; rto
     scale = ρ0 * max(maximum(abs, st.U), maximum(abs, st.V)) * δ / dt
     for k in 1:maxit
         ρ0 * maximum(abs, ws.Φ) <= rtol * max(maximum(abs, st.P), scale) && return k - 1
-        add_gradient!(st.U, st.V, m, ws.Φ, dt, st.T)
-        add_pressure_acceleration!(st.U, st.V, m, ws.Φ, -dt * ρ0, df, st.T)
+        add_gradient!(st.U, st.V, m, ws.Φ, dt, st.buf)
+        add_pressure_acceleration!(st.U, st.V, m, ws.Φ, -dt * ρ0, df, st.buf)
         project!(d, ws, st, dt, pb, t)
         @. st.P += ρ0 * ws.Φ
     end
@@ -256,8 +256,8 @@ end
 function update_pressure_variable!(d::DGSEM, ws::DGWorkspace, st::DGState, pb)
     m, P, Φ, D = st.mesh, st.P, ws.Φ, ws.div
     ρ0 = ws.dens === nothing ? 1.0 : ws.dens.ρ0[]
-    ws.visc === nothing || to_pressure_nodes!(ws.visc.νp, ws.visc.ν, m, st.T)
-    ws.dens === nothing || to_pressure_nodes!(ws.dens.ρp, ws.dens.ρ, m, st.T)
+    ws.visc === nothing || to_pressure_nodes!(ws.visc.νp, ws.visc.ν, m, st.buf)
+    ws.dens === nothing || to_pressure_nodes!(ws.dens.ρp, ws.dens.ρ, m, st.buf)
     ν = viscosity(pb)
     @inbounds for J in axes(P, 2), I in axes(P, 1)
         θ = ws.visc === nothing ? ν : 2 * ws.visc.νp[I, J]

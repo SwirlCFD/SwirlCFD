@@ -255,7 +255,7 @@ function divergence!(D, m::DGMesh, U, V, T, s)
     return D
 end
 
-add_pressure_gradient!(d::DGSEM, st, c) = add_gradient!(st.U, st.V, st.mesh, st.P, c, st.T)
+add_pressure_gradient!(d::DGSEM, st, c) = add_gradient!(st.U, st.V, st.mesh, st.P, c, st.buf)
 
 # Φ solves (Dv G) Φ = ∇·u*/dt, Dv G along x plus along y (R Π = I), with the constant mode dropped
 # when there is one (no outflow): it is the net flow in through the sides, zero unless an inflow
@@ -263,11 +263,11 @@ add_pressure_gradient!(d::DGSEM, st, c) = add_gradient!(st.U, st.V, st.mesh, st.
 # to rounding. The divergence takes the sides' data at t, and max_divergence the last ones taken.
 function project!(d::DGSEM, ws, st, dt, pb, t)
     side_data!(ws, pb, t)
-    divergence!(ws.div, st.mesh, st.U, st.V, st.T, ws.sides)
+    divergence!(ws.div, st.mesh, st.U, st.V, st.buf, ws.sides)
     @. ws.b = ws.div / dt
     solve_poisson!(ws.Φ, ws.b, ws.p)
-    add_gradient!(st.U, st.V, st.mesh, ws.Φ, -dt, st.T)
+    add_gradient!(st.U, st.V, st.mesh, ws.Φ, -dt, st.buf)
     return nothing
 end
 
-max_divergence(d::DGSEM, ws, st) = maximum(abs, divergence!(ws.b, st.mesh, st.U, st.V, st.T, ws.sides))
+max_divergence(d::DGSEM, ws, st) = maximum(abs, divergence!(ws.b, st.mesh, st.U, st.V, st.buf, ws.sides))

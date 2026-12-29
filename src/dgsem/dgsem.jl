@@ -121,7 +121,7 @@ struct DGState{C<:NamedTuple, S<:NamedTuple}
     U::Matrix{Float64}
     V::Matrix{Float64}
     P::Matrix{Float64}
-    T::Matrix{Float64}          # x.Np x y.N
+    buf::Matrix{Float64}        # x.Np x y.N
     mesh::DGMesh
     C::C                        # the scalars, named as scalars(pb)
     cs::S                       # and their lines and side data, named alike

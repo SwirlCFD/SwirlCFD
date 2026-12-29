@@ -409,7 +409,7 @@ nodal_divergence(m, U, V) = nodal_derivative(m.x) * U + V * transpose(nodal_deri
 function dg_net_inflow(ws, st, pb, t)
     m, D = st.mesh, zero(st.P)
     SCFD.side_data!(ws, pb, t)
-    SCFD.divergence!(D, m, st.U, st.V, st.T, ws.sides)
+    SCFD.divergence!(D, m, st.U, st.V, st.buf, ws.sides)
     return :neumann in (m.x.ends..., m.y.ends...) ? 0.0 : SCFD.pressure_mean(m, D)
 end
 
