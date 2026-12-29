@@ -629,12 +629,12 @@ end
         mesh = st.mesh
         D = zero(st.P)
         SwirlCFD.side_data!(ws, pb, 0.4)
-        SwirlCFD.divergence!(D, mesh, st.U, st.V, st.T, ws.sides)
+        SwirlCFD.divergence!(D, mesh, st.U, st.V, st.buf, ws.sides)
         net = :neumann in (mesh.x.ends..., mesh.y.ends...) ? 0.0 : SwirlCFD.pressure_mean(mesh, D)
         @test (abs(net) > 0.1) == (bcs === MIXED[9])                      # the box with an inflow on every side
         d0 = maximum(abs, D)
         SwirlCFD.project!(d, ws, st, 0.3, pb, 0.4)
-        @test maximum(abs, SwirlCFD.divergence!(D, mesh, st.U, st.V, st.T, ws.sides) .- net) < 1e-12 * d0  # 3.5e-14
+        @test maximum(abs, SwirlCFD.divergence!(D, mesh, st.U, st.V, st.buf, ws.sides) .- net) < 1e-12 * d0  # 3.5e-14
     end
 end
 
@@ -658,8 +658,8 @@ end
             @test rel(Cm[1], move(C[1])) < 1e-12 && rel(Cm[2], move(C[2])) < 1e-12        # 4e-16
         end
         G, Gm = (zero(U), zero(V)), (zero(U), zero(V))
-        E.add_gradient!(G..., st.mesh, st.P, 1.0, st.T)
-        E.add_gradient!(Gm..., mt.mesh, mt.P, 1.0, mt.T)
+        E.add_gradient!(G..., st.mesh, st.P, 1.0, st.buf)
+        E.add_gradient!(Gm..., mt.mesh, mt.P, 1.0, mt.buf)
         @test rel(Gm[1], move(G[1])) < 1e-12 && rel(Gm[2], move(G[2])) < 1e-12            # 4e-16
         E.project!(d, ws, st, 0.3, pb, 0.0)
         Φ = copy(ws.Φ)
