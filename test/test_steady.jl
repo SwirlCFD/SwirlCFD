@@ -53,9 +53,9 @@ end
         a, b = steady_state(pb, d), simulate(pb, d, RK3CN(); tol = 1e-8)
         @test a.residual <= 1e-9 && first(apart(a, b)) < 1e-6
     end
-    @testset "in 3D" begin
+    @testset "in 3D, $(nameof(typeof(d)))" for d in (MAC2(8), DGSEM(2, 2, 2, 4))
         pb = LidDrivenCavity3D(Re = 100.0)
-        a, b = steady_state(pb, MAC2(8)), simulate(pb, MAC2(8), RK3CN(); tol = 1e-9)
+        a, b = steady_state(pb, d), simulate(pb, d, RK3CN(); tol = 1e-9)
         @test a.residual <= 1e-9 && first(apart(a, b)) < 1e-7
     end
 end

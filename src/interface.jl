@@ -96,7 +96,7 @@ stable_dt(d::Discretization, pb, ts) = missing_method(:stable_dt, d)
 # problems.jl). simulate refuses the domains for which this is false; by default only the unit
 # square is accepted, so a discretization written for it needs nothing more.
 supports_domain(d::Discretization, Lx, Ly) = Lx == 1 && Ly == 1
-# Optional: problems in 3D (problems3.jl), whose domain is (Lx, Ly, Lz); MAC2 solves them.
+# Optional: problems in 3D (problems3.jl), whose domain is (Lx, Ly, Lz); MAC2 and the DGSEM solve them.
 supports_3d(d::Discretization) = false
 # Optional: whether the discretization imposes the problem's boundary conditions,
 # boundary_conditions(pb) (boundary_conditions.jl). By default only the cavity's walls are imposed:
@@ -208,7 +208,7 @@ function check_domain(d::Discretization, pb)
     if is3d(pb)
         supports_3d(d) ||
             error("$(nameof(typeof(d))) solves problems in 2D, but $(nameof(typeof(pb))) is in 3D: a discretization ",
-                  "solves them only if it extends SwirlCFD.supports_3d (MAC2 does)")
+                  "solves them only if it extends SwirlCFD.supports_3d (MAC2 and the DGSEM do)")
         length(domain(pb)) == 3 || error("a problem in 3D has a domain (Lx, Ly, Lz); $(nameof(typeof(pb))) has $(domain(pb))")
         return nothing
     end

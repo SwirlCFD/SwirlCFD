@@ -603,8 +603,17 @@ gradient, as the lid of Bouffanais, Deville & Leriche (2007) does; `BeltramiFlow
 solution in a periodic box, `ManufacturedSolution3D` a manufactured one between walls, and
 `Extruded(pb; Lz)` extends a 2D problem along z, periodically, which MAC2 in 3D then solves as MAC2
 in 2D does, to rounding. In 3D MAC2 convects centrally and solves for the pressure directly;
-scalars, a variable density, solid blocks, bodies and RANS models are 2D only, and MAC4 and the
-DGSEM refuse problems in 3D ([src/mac/mac2_3d.jl](../../src/mac/mac2_3d.jl)).
+scalars, a variable density, solid blocks, bodies and RANS models are 2D only
+([src/mac/mac2_3d.jl](../../src/mac/mac2_3d.jl)).
+
+The DGSEM covers the box with `DGSEM(Kx, Ky, Kz, p)` elements (`DGSEM(K, p)` with `K³`), of equal
+sizes or spaced along each direction, and is of order p + 1 there as in 2D. It takes the same
+problems with a constant viscosity: large-eddy simulation is MAC2's. MAC4 refuses problems in 3D
+([src/dgsem/box.jl](../../src/dgsem/box.jl)):
+
+```julia
+s = simulate(LidDrivenCavity3D(Re = 400.0), DGSEM(6, 4), RK3CN(); tend = 10.0)
+```
 
 ## Large-eddy simulation
 

@@ -24,6 +24,8 @@ the release notes.
   that ω stays positive.
 - The DGSEM takes the k-ε models, but for the standard one's wall functions: `LaunderSharmaKEpsilon`,
   `ChienKEpsilon` and `KEpsilon(wall_functions = false)`, with buoyancy too.
+- The DGSEM solves problems in 3D with a constant viscosity: `DGSEM(Kx, Ky, Kz, p)`, or `DGSEM(K, p)` for
+  `K³` elements.
 - The DGSEM carries phase fields, of one density or with `TwoFluids`, and `chemical_potential` takes its
   states.
 
