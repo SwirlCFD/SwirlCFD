@@ -155,6 +155,22 @@ end
     end
 end
 
+# Schäfer & Turek's case 1: C_D = 2F/(U²D) = 500F, with U = 0.2 and D = 0.1, 5.5795 by FEATFLOW and
+# 5.844 here on 10 cells across the cylinder.
+@testset "the force on a body" begin
+    pb = CylinderInChannel(case = 1)
+    s = simulate(pb, MAC2(220, 40), RK3CN(); tol = 1e-5)
+    @test abs(500 * body_force(s.state, pb).x / 5.5795 - 1) < 0.05
+    @test_throws ArgumentError body_force(s.state, pb, 2)
+    @test_throws ArgumentError body_force(SCFD.initial_state(MAC2(8), LidDrivenCavity()), pb)
+    # each body has its own force, in the order the problem lists them
+    a, b = Cylinder((0.3, 0.5), 0.12), Cylinder((0.7, 0.45), 0.1; rotation = 2.0)
+    pbs = [WithBodies(PoiseuilleFlow(periodic = false), c...) for c in ((a, b), (b, a))]
+    ss = [simulate(pb, MAC2(48), RK3CN(); tend = 0.1) for pb in pbs]
+    f, g = [[body_force(s.state, pb, n) for n in 1:2] for (s, pb) in zip(ss, pbs)]
+    @test all(f[n].x > 0 && isapprox(collect(f[n]), collect(g[3-n]); rtol = 1e-8) for n in 1:2)
+end
+
 @testset "a steady state with bodies whatever the time scheme" begin
     pb = TurningCylinder(1.0, 0.2, 0.05, 2.0)
     rs = [simulate(pb, MAC2(32), ts; tol = 1e-11, maxit = 50_000) for ts in (RK3CN(), RK3(), AB2(), Euler())]

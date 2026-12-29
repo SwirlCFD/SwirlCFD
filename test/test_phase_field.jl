@@ -117,6 +117,21 @@ end
     end
 end
 
+# A capillary wave starts from rest to oscillate at ω₀ = √(σk³/2), slowed by the viscosity and the
+# coarse interface: by ω₀t = 0.56 its amplitude, from the column of φ = 1 at each x, is 0.90 of a₀,
+# above cos(ω₀t) = 0.85.
+@testset "a capillary wave starts to swing" begin
+    pb, d = CapillaryWave(width = 2 / 32, tension = 2.0), MAC2(32, 96)
+    @test SCFD.domain(pb) == (1.0, 3.0) && SCFD.capillary_frequency(pb) ≈ sqrt((2π)^3)
+    pb = CapillaryWave(width = 2 / 32)
+    amplitude(φ) = sum(φ[i, j] * cospi((2i - 1) / 32) for i in 1:32, j in 1:96) / (32 * 32)
+    φ0, s = SCFD.initial_state(d, pb).C.φ[2:end-1, 2:end-1], simulate(pb, d, RK3CN(); tend = 0.05)
+    φ = s.state.C.φ[2:end-1, 2:end-1]
+    @test amplitude(φ0) ≈ 0.01 rtol = 1e-3
+    @test cos(0.05 * SCFD.capillary_frequency(pb)) < amplitude(φ) / amplitude(φ0) < 0.95
+    @test abs(sum(φ) - sum(φ0)) < 1e-10 && φ ≈ reverse(φ; dims = 1) && s.divmax < 1e-12
+end
+
 @testset "a MAC2 step with a phase field allocates nothing" begin
     function step_allocs(pb, d, ts)
         st, ws = SCFD.initial_state(d, pb), SCFD.workspace(d, pb, ts)
