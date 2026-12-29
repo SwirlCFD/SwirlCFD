@@ -17,16 +17,16 @@ const CLOSED3 = (west = Closed(), east = Closed(), south = Closed(), north = Clo
 The staggered grid of `MAC2` in 3D: Nx × Ny × Nz cells, all even, spaced along each direction as a
 `Spacing` says.
 """
-struct Grid3{E, X<:Axis, Y<:Axis, Z<:Axis}
+struct Grid3{E, X<:Axis, Y<:Axis, Z<:Axis, T<:Real}
     Nx::Int
     Ny::Int
     Nz::Int
-    Lx::Float64
-    Ly::Float64
-    Lz::Float64
-    dx::Float64                 # the cells' width along a uniform direction, NaN along a stretched one
-    dy::Float64
-    dz::Float64
+    Lx::T
+    Ly::T
+    Lz::T
+    dx::T                       # the cells' width along a uniform direction, NaN along a stretched one
+    dy::T
+    dz::T
     ends::E                     # GridEnd of each side: (; west, east, south, north, back, front)
     xaxis::X
     yaxis::Y
@@ -65,11 +65,11 @@ cell_faces(g::Grid3) = (x = [face_at(g.xaxis, i) for i in 1:g.Nx+1], y = [face_a
 The state of `MAC2` in 3D: the velocity `U`, `V`, `W` on the faces with one ghost layer, the
 pressure `P` at the cells' centres without ghosts, and the `grid`, a `Grid3`.
 """
-struct Fields3{G<:Grid3}
-    U::Array{Float64, 3}
-    V::Array{Float64, 3}
-    W::Array{Float64, 3}
-    P::Array{Float64, 3}
+struct Fields3{G<:Grid3, A<:AbstractArray{<:Real, 3}}
+    U::A
+    V::A
+    W::A
+    P::A
     grid::G
 end
 Fields3(g::Grid3) = Fields3(zeros(g.Nx + 1, g.Ny + 2, g.Nz + 2), zeros(g.Nx + 2, g.Ny + 1, g.Nz + 2),

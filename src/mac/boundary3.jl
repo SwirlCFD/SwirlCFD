@@ -14,12 +14,19 @@ function check_ends(g::Grid3, bcs)
     return nothing
 end
 
-# A tangential velocity's ghost beyond a wall, from the value inside: 2 u_wall - u on a no-slip wall
-# moving at u_wall (component c of its velocity along the side), u on a free-slip one.
-@inline wall_ghost(bc::NoSlip, inner, s1, s2, t, c) = 2 * bc.wall_velocity(s1, s2, t)[c] - inner
-@inline wall_ghost(::FreeSlip, inner, s1, s2, t, c) = inner
+# Component c, the first or the second along the side, of a no-slip wall's velocity, at the indices i1
+# and i2 of the axes a1 and a2 the side lies along: on a face along its own direction, at a cell along
+# the other. On a device it is an entry of an array (WallValues, device3.jl).
+@inline at(a, i, onface) = onface ? face_at(a, i) : cell_at(a, i)
+Base.@propagate_inbounds wall_value(bc::NoSlip, a1, a2, i1, i2, t, c) =
+    bc.wall_velocity(at(a1, i1, c == 1), at(a2, i2, c == 2), t)[c]
 
-function apply_bc!(U::Array{Float64, 3}, V::Array{Float64, 3}, W::Array{Float64, 3}, g::Grid3, bcs::NamedTuple, t)
+# A tangential velocity's ghost beyond a wall, from the value inside: 2 u_wall - u on a no-slip wall
+# moving at u_wall, u on a free-slip one.
+Base.@propagate_inbounds wall_ghost(bc::NoSlip, inner, a1, a2, i1, i2, t, c) = 2 * wall_value(bc, a1, a2, i1, i2, t, c) - inner
+@inline wall_ghost(::FreeSlip, inner, a1, a2, i1, i2, t, c) = inner
+
+function apply_bc!(U::AbstractArray{<:Real, 3}, V, W, g::Grid3, bcs::NamedTuple, t)
     check_ends(g, bcs)
     x_side!(U, V, W, g, bcs.west, true, t)
     x_side!(U, V, W, g, bcs.east, false, t)
@@ -35,14 +42,14 @@ end
 function x_side!(U, V, W, g::Grid3, bc::Union{NoSlip, FreeSlip}, lo::Bool, t)
     Nx, Ny, Nz, ay, az = g.Nx, g.Ny, g.Nz, g.yaxis, g.zaxis
     f, gh, in = lo ? (1, 1, 2) : (Nx + 1, Nx + 2, Nx + 1)
-    @inbounds for k in 1:Nz+2, j in 1:Ny+2
-        U[f, j, k] = 0.0
+    each_cell(U, 1:Ny+2, 1:Nz+2) do j, k
+        @inbounds U[f, j, k] = zero(eltype(U))
     end
-    @inbounds for k in 1:Nz+2, j in 1:Ny+1
-        V[gh, j, k] = wall_ghost(bc, V[in, j, k], face_at(ay, j), cell_at(az, k), t, 1)
+    each_cell_in_order(V, 1:Ny+1, 1:Nz+2) do j, k
+        @inbounds V[gh, j, k] = wall_ghost(bc, V[in, j, k], ay, az, j, k, t, 1)
     end
-    @inbounds for k in 1:Nz+1, j in 1:Ny+2
-        W[gh, j, k] = wall_ghost(bc, W[in, j, k], cell_at(ay, j), face_at(az, k), t, 2)
+    each_cell_in_order(W, 1:Ny+2, 1:Nz+1) do j, k
+        @inbounds W[gh, j, k] = wall_ghost(bc, W[in, j, k], ay, az, j, k, t, 2)
     end
     return nothing
 end
@@ -50,21 +57,21 @@ end
 function x_side!(U, V, W, g::Grid3, ::Periodic, lo::Bool, t)
     Nx, Ny, Nz = g.Nx, g.Ny, g.Nz
     if lo                                        # U[Nx+1, :, :] is unknown, U[1, :, :] its copy
-        @inbounds for k in 1:Nz+2, j in 1:Ny+2
-            U[1, j, k] = U[Nx+1, j, k]
+        each_cell(U, 1:Ny+2, 1:Nz+2) do j, k
+            @inbounds U[1, j, k] = U[Nx+1, j, k]
         end
-        @inbounds for k in 1:Nz+2, j in 1:Ny+1
-            V[1, j, k] = V[Nx+1, j, k]
+        each_cell(V, 1:Ny+1, 1:Nz+2) do j, k
+            @inbounds V[1, j, k] = V[Nx+1, j, k]
         end
-        @inbounds for k in 1:Nz+1, j in 1:Ny+2
-            W[1, j, k] = W[Nx+1, j, k]
+        each_cell(W, 1:Ny+2, 1:Nz+1) do j, k
+            @inbounds W[1, j, k] = W[Nx+1, j, k]
         end
     else
-        @inbounds for k in 1:Nz+2, j in 1:Ny+1
-            V[Nx+2, j, k] = V[2, j, k]
+        each_cell(V, 1:Ny+1, 1:Nz+2) do j, k
+            @inbounds V[Nx+2, j, k] = V[2, j, k]
         end
-        @inbounds for k in 1:Nz+1, j in 1:Ny+2
-            W[Nx+2, j, k] = W[2, j, k]
+        each_cell(W, 1:Ny+2, 1:Nz+1) do j, k
+            @inbounds W[Nx+2, j, k] = W[2, j, k]
         end
     end
     return nothing
@@ -75,14 +82,14 @@ end
 function y_side!(U, V, W, g::Grid3, bc::Union{NoSlip, FreeSlip}, lo::Bool, t)
     Nx, Ny, Nz, ax, az = g.Nx, g.Ny, g.Nz, g.xaxis, g.zaxis
     f, gh, in = lo ? (1, 1, 2) : (Ny + 1, Ny + 2, Ny + 1)
-    @inbounds for k in 1:Nz+2, i in 1:Nx+2
-        V[i, f, k] = 0.0
+    each_cell(V, 1:Nx+2, 1:Nz+2) do i, k
+        @inbounds V[i, f, k] = zero(eltype(V))
     end
-    @inbounds for k in 1:Nz+2, i in 1:Nx+1
-        U[i, gh, k] = wall_ghost(bc, U[i, in, k], face_at(ax, i), cell_at(az, k), t, 1)
+    each_cell_in_order(U, 1:Nx+1, 1:Nz+2) do i, k
+        @inbounds U[i, gh, k] = wall_ghost(bc, U[i, in, k], ax, az, i, k, t, 1)
     end
-    @inbounds for k in 1:Nz+1, i in 1:Nx+2
-        W[i, gh, k] = wall_ghost(bc, W[i, in, k], cell_at(ax, i), face_at(az, k), t, 2)
+    each_cell_in_order(W, 1:Nx+2, 1:Nz+1) do i, k
+        @inbounds W[i, gh, k] = wall_ghost(bc, W[i, in, k], ax, az, i, k, t, 2)
     end
     return nothing
 end
@@ -90,21 +97,21 @@ end
 function y_side!(U, V, W, g::Grid3, ::Periodic, lo::Bool, t)
     Nx, Ny, Nz = g.Nx, g.Ny, g.Nz
     if lo
-        @inbounds for k in 1:Nz+2, i in 1:Nx+2
-            V[i, 1, k] = V[i, Ny+1, k]
+        each_cell(V, 1:Nx+2, 1:Nz+2) do i, k
+            @inbounds V[i, 1, k] = V[i, Ny+1, k]
         end
-        @inbounds for k in 1:Nz+2, i in 1:Nx+1
-            U[i, 1, k] = U[i, Ny+1, k]
+        each_cell(U, 1:Nx+1, 1:Nz+2) do i, k
+            @inbounds U[i, 1, k] = U[i, Ny+1, k]
         end
-        @inbounds for k in 1:Nz+1, i in 1:Nx+2
-            W[i, 1, k] = W[i, Ny+1, k]
+        each_cell(W, 1:Nx+2, 1:Nz+1) do i, k
+            @inbounds W[i, 1, k] = W[i, Ny+1, k]
         end
     else
-        @inbounds for k in 1:Nz+2, i in 1:Nx+1
-            U[i, Ny+2, k] = U[i, 2, k]
+        each_cell(U, 1:Nx+1, 1:Nz+2) do i, k
+            @inbounds U[i, Ny+2, k] = U[i, 2, k]
         end
-        @inbounds for k in 1:Nz+1, i in 1:Nx+2
-            W[i, Ny+2, k] = W[i, 2, k]
+        each_cell(W, 1:Nx+2, 1:Nz+1) do i, k
+            @inbounds W[i, Ny+2, k] = W[i, 2, k]
         end
     end
     return nothing
@@ -115,14 +122,14 @@ end
 function z_side!(U, V, W, g::Grid3, bc::Union{NoSlip, FreeSlip}, lo::Bool, t)
     Nx, Ny, Nz, ax, ay = g.Nx, g.Ny, g.Nz, g.xaxis, g.yaxis
     f, gh, in = lo ? (1, 1, 2) : (Nz + 1, Nz + 2, Nz + 1)
-    @inbounds for j in 1:Ny+2, i in 1:Nx+2
-        W[i, j, f] = 0.0
+    each_cell(W, 1:Nx+2, 1:Ny+2) do i, j
+        @inbounds W[i, j, f] = zero(eltype(W))
     end
-    @inbounds for j in 1:Ny+2, i in 1:Nx+1
-        U[i, j, gh] = wall_ghost(bc, U[i, j, in], face_at(ax, i), cell_at(ay, j), t, 1)
+    each_cell_in_order(U, 1:Nx+1, 1:Ny+2) do i, j
+        @inbounds U[i, j, gh] = wall_ghost(bc, U[i, j, in], ax, ay, i, j, t, 1)
     end
-    @inbounds for j in 1:Ny+1, i in 1:Nx+2
-        V[i, j, gh] = wall_ghost(bc, V[i, j, in], cell_at(ax, i), face_at(ay, j), t, 2)
+    each_cell_in_order(V, 1:Nx+2, 1:Ny+1) do i, j
+        @inbounds V[i, j, gh] = wall_ghost(bc, V[i, j, in], ax, ay, i, j, t, 2)
     end
     return nothing
 end
@@ -130,21 +137,21 @@ end
 function z_side!(U, V, W, g::Grid3, ::Periodic, lo::Bool, t)
     Nx, Ny, Nz = g.Nx, g.Ny, g.Nz
     if lo
-        @inbounds for j in 1:Ny+2, i in 1:Nx+2
-            W[i, j, 1] = W[i, j, Nz+1]
+        each_cell(W, 1:Nx+2, 1:Ny+2) do i, j
+            @inbounds W[i, j, 1] = W[i, j, Nz+1]
         end
-        @inbounds for j in 1:Ny+2, i in 1:Nx+1
-            U[i, j, 1] = U[i, j, Nz+1]
+        each_cell(U, 1:Nx+1, 1:Ny+2) do i, j
+            @inbounds U[i, j, 1] = U[i, j, Nz+1]
         end
-        @inbounds for j in 1:Ny+1, i in 1:Nx+2
-            V[i, j, 1] = V[i, j, Nz+1]
+        each_cell(V, 1:Nx+2, 1:Ny+1) do i, j
+            @inbounds V[i, j, 1] = V[i, j, Nz+1]
         end
     else
-        @inbounds for j in 1:Ny+2, i in 1:Nx+1
-            U[i, j, Nz+2] = U[i, j, 2]
+        each_cell(U, 1:Nx+1, 1:Ny+2) do i, j
+            @inbounds U[i, j, Nz+2] = U[i, j, 2]
         end
-        @inbounds for j in 1:Ny+1, i in 1:Nx+2
-            V[i, j, Nz+2] = V[i, j, 2]
+        each_cell(V, 1:Nx+2, 1:Ny+1) do i, j
+            @inbounds V[i, j, Nz+2] = V[i, j, 2]
         end
     end
     return nothing

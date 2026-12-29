@@ -60,6 +60,16 @@ end
     return nothing
 end
 
+# The same over the entries of a 3D array, f(i, j, k), by planes on the CPU.
+@inline function each_cell(f::F, A::Array, is, js, ks) where {F}
+    threaded_for(ks, length(is) * length(js) * length(ks)) do k
+        for j in js, i in is
+            @inline f(i, j, k)
+        end
+    end
+    return nothing
+end
+
 # each_cell for an f that calls the problem's own functions, which need not be safe to call from
 # several threads at once: on the CPU in order on this one.
 @inline function each_cell_in_order(f::F, A::Array, is, js) where {F}
@@ -68,7 +78,13 @@ end
     end
     return nothing
 end
-each_cell_in_order(f::F, A::AbstractArray, is, js) where {F} = each_cell(f, A, is, js)
+@inline function each_cell_in_order(f::F, A::Array, is, js, ks) where {F}
+    for k in ks, j in js, i in is
+        @inline f(i, j, k)
+    end
+    return nothing
+end
+each_cell_in_order(f::F, A::AbstractArray, ranges...) where {F} = each_cell(f, A, ranges...)
 
 # f(k) for every linear index k of A, likewise.
 @inline each_entry(f::F, A::Array) where {F} = threaded_entries(f, length(A))

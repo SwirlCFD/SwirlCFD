@@ -96,10 +96,10 @@ end
 
 # MAC2's pressure solver in 3D: the cell-centred Laplacian of the increment, each direction a cell
 # line ending as the grid does (Neumann at a wall, periodic across wrapped sides; pressure_end).
-struct FFTSolver3{F}
+struct FFTSolver3{F, A}
     fd::F                       # FastDiag3 of the pressure Laplacian
-    b::Array{Float64, 3}        # right-hand side div(u*)/dt
-    D::Array{Float64, 3}        # div(u*)
+    b::A                        # right-hand side div(u*)/dt
+    D::A                        # div(u*)
 end
 
 function FFTSolver3(g::Grid3)
@@ -114,7 +114,7 @@ end
 # sides all round the Laplacian is singular, and Φ has no null mode, the net inflow being dropped.
 function project!(U, V, W, Φ, s::FFTSolver3, g::Grid3, dt, bcs, t)
     divergence!(s.D, U, V, W, g)
-    @. s.b = s.D / dt
+    s.b .= s.D ./ dt
     solve_poisson!(Φ, s.b, s.fd)
     add_pressure_gradient!(U, V, W, Φ, g, -dt)
     apply_bc!(U, V, W, g, bcs, t)
@@ -125,13 +125,13 @@ end
 # (helmholtz.jl): along its own direction a face line ending as the grid does, along the others a
 # cell line ending as the sides' conditions say; a moving wall's velocity, which its ghosts carry,
 # moves to the right-hand side.
-struct Helmholtz3{FU, FV, FW}
+struct Helmholtz3{FU, FV, FW, A}
     u::FU
     v::FV
     w::FW
-    ru::Array{Float64, 3}       # right-hand sides and solutions
-    rv::Array{Float64, 3}
-    rw::Array{Float64, 3}
+    ru::A                       # right-hand sides and solutions
+    rv::A
+    rw::A
     ur::NTuple{3, UnitRange{Int}}       # the U unknowns are U[ur...]
     vr::NTuple{3, UnitRange{Int}}
     wr::NTuple{3, UnitRange{Int}}
@@ -160,15 +160,13 @@ function helmholtz!(U, V, W, hz::Helmholtz3, g::Grid3, c, bcs::NamedTuple, t)
     return nothing
 end
 
-function solve_component!(A, r, fd, (xr, yr, zr), c, g, bcs, t, comp)
-    @inbounds for (kk, k) in enumerate(zr), (jj, j) in enumerate(yr), (ii, i) in enumerate(xr)
-        r[ii, jj, kk] = A[i, j, k]
-    end
-    wall_sources!(r, (xr, yr, zr), c, g, bcs, t, comp)
+function solve_component!(A, r, fd, ranges, c, g, bcs, t, comp)
+    n = size(r)
+    i0, j0, k0 = map(q -> first(q) - 1, ranges)
+    each_cell((i, j, k) -> (@inbounds r[i, j, k] = A[i0+i, j0+j, k0+k]; nothing), r, 1:n[1], 1:n[2], 1:n[3])
+    wall_sources!(r, ranges, c, g, bcs, t, comp)
     solve_helmholtz!(r, r, fd, c)
-    @inbounds for (kk, k) in enumerate(zr), (jj, j) in enumerate(yr), (ii, i) in enumerate(xr)
-        A[i, j, k] = r[ii, jj, kk]
-    end
+    each_cell((i, j, k) -> (@inbounds A[i0+i, j0+j, k0+k] = r[i, j, k]; nothing), r, 1:n[1], 1:n[2], 1:n[3])
     return nothing
 end
 
@@ -178,45 +176,32 @@ end
 # the side's first or second direction: u along x is the first on the y and z sides, v the first
 # on the x sides and the second on the z sides, w the second on the x and y sides.
 function wall_sources!(r, ranges, c, g::Grid3, bcs, t, ::Val{m}) where {m}
-    (xr, yr, zr) = ranges
-    ax, ay, az = g.xaxis, g.yaxis, g.zaxis
+    xr, yr, zr = ranges
+    ax, ay, az, Nx, Ny, Nz = g.xaxis, g.yaxis, g.zaxis, g.Nx, g.Ny, g.Nz
     if m != 1                                   # V and W: the x sides, whose directions are y and z
-        x_source!(r, 1, bcs.west, c / (width(ax, 2) * gap(ax, 1)), yr, zr, g, t, m - 1)
-        x_source!(r, size(r, 1), bcs.east, c / (width(ax, g.Nx + 1) * gap(ax, g.Nx + 1)), yr, zr, g, t, m - 1)
+        wall_source!((r, j, k, q) -> (@inbounds r[1, j, k] += q; nothing), r, bcs.west, c, ax, (2, 1), (ay, az), (yr, zr), t, m - 1)
+        wall_source!((r, j, k, q) -> (@inbounds r[end, j, k] += q; nothing), r, bcs.east, c, ax, (Nx + 1, Nx + 1), (ay, az), (yr, zr), t, m - 1)
     end
     if m != 2                                   # U and W: the y sides, directions x and z
-        y_source!(r, 1, bcs.south, c / (width(ay, 2) * gap(ay, 1)), xr, zr, g, t, m == 1 ? 1 : 2)
-        y_source!(r, size(r, 2), bcs.north, c / (width(ay, g.Ny + 1) * gap(ay, g.Ny + 1)), xr, zr, g, t, m == 1 ? 1 : 2)
+        n = m == 1 ? 1 : 2
+        wall_source!((r, i, k, q) -> (@inbounds r[i, 1, k] += q; nothing), r, bcs.south, c, ay, (2, 1), (ax, az), (xr, zr), t, n)
+        wall_source!((r, i, k, q) -> (@inbounds r[i, end, k] += q; nothing), r, bcs.north, c, ay, (Ny + 1, Ny + 1), (ax, az), (xr, zr), t, n)
     end
     if m != 3                                   # U and V: the z sides, directions x and y
-        z_source!(r, 1, bcs.back, c / (width(az, 2) * gap(az, 1)), xr, yr, g, t, m)
-        z_source!(r, size(r, 3), bcs.front, c / (width(az, g.Nz + 1) * gap(az, g.Nz + 1)), xr, yr, g, t, m)
+        wall_source!((r, i, j, q) -> (@inbounds r[i, j, 1] += q; nothing), r, bcs.back, c, az, (2, 1), (ax, ay), (xr, yr), t, m)
+        wall_source!((r, i, j, q) -> (@inbounds r[i, j, end] += q; nothing), r, bcs.front, c, az, (Nz + 1, Nz + 1), (ax, ay), (xr, yr), t, m)
     end
     return nothing
 end
 
-# The position of a component's unknown along a direction: on a face along its own, at a cell along
-# the others.
-@inline at(a, i, onface) = onface ? face_at(a, i) : cell_at(a, i)
-
-x_source!(r, ii, bc, f, yr, zr, g, t, c) = nothing
-function x_source!(r, ii, bc::NoSlip, f, yr, zr, g, t, c)
-    @inbounds for (kk, k) in enumerate(zr), (jj, j) in enumerate(yr)
-        r[ii, jj, kk] += f * 2 * bc.wall_velocity(at(g.yaxis, j, c == 1), at(g.zaxis, k, c == 2), t)[c]
-    end
-    return nothing
-end
-y_source!(r, jj, bc, f, xr, zr, g, t, c) = nothing
-function y_source!(r, jj, bc::NoSlip, f, xr, zr, g, t, c)
-    @inbounds for (kk, k) in enumerate(zr), (ii, i) in enumerate(xr)
-        r[ii, jj, kk] += f * 2 * bc.wall_velocity(at(g.xaxis, i, c == 1), at(g.zaxis, k, c == 2), t)[c]
-    end
-    return nothing
-end
-z_source!(r, kk, bc, f, xr, yr, g, t, c) = nothing
-function z_source!(r, kk, bc::NoSlip, f, xr, yr, g, t, c)
-    @inbounds for (jj, j) in enumerate(yr), (ii, i) in enumerate(xr)
-        r[ii, jj, kk] += f * 2 * bc.wall_velocity(at(g.xaxis, i, c == 1), at(g.yaxis, j, c == 2), t)[c]
+# add!(r, i1, i2, q) adds each unknown's q for one side: (w, h) are the numbers of the cell next to the
+# side and of the gap across it on the axis a normal to the side, a1 and a2 the axes along it, r1 and r2
+# the component's unknowns there, and n its component along the side.
+wall_source!(add!, r, bc, c, a, (w, h), (a1, a2), (r1, r2), t, n) = nothing
+function wall_source!(add!::F, r, bc::NoSlip, c, a, (w, h), (a1, a2), (r1, r2), t, n) where {F}
+    i0, j0 = first(r1) - 1, first(r2) - 1
+    each_cell_in_order(r, 1:length(r1), 1:length(r2)) do i, j
+        @inbounds add!(r, i, j, c / (width(a, w) * gap(a, h)) * 2 * wall_value(bc, a1, a2, i0 + i, j0 + j, t, n))
     end
     return nothing
 end
