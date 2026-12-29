@@ -183,11 +183,7 @@ function start_turbulence!(tf::DGKOmega, m, ws::DGWorkspace, st::DGState, pb, t)
     velocity_gradient!(ux, uy, vx, vy, st, ws.sides)
     @. tf.G = 2ux^2 + 2vy^2 + (uy + vx)^2
     @. tf.Ω = abs(vx - uy)
-    if has_buoyancy(pb)
-        fill!(tf.B, 0.0)
-        fill!(tf.B3, 0.0)
-        map((C, c, s) -> nodal_buoyancy_production!(tf, C, c, s, st, ws.sides, boundary_conditions(pb)), st.C, st.cs, ws.scalars)
-    end
+    buoyancy_production!(tf, ws, st, pb)
     if m.sources !== nothing
         nodal_source!(tf.Sk, st.mesh, m.sources.k, t)
         nodal_source!(tf.Sω, st.mesh, m.sources.ω, t)
@@ -195,10 +191,19 @@ function start_turbulence!(tf::DGKOmega, m, ws::DGWorkspace, st::DGState, pb, t)
     return nothing
 end
 
-# A scalar's part of the buoyancy's production per unit of ν_t, B, and of B3 = C3 B (as
-# add_buoyancy_production!, mac/turbulence.jl). C3 depends on the velocity's direction, which on a wall
-# at rest the slip that the weak condition leaves would set: a node on a wall takes the wall's velocity.
-function nodal_buoyancy_production!(tf::DGKOmega, C, c::DGScalar, s::Scalar, st::DGState, sides, flow)
+# The buoyancy's production per unit of ν_t in tf.B, and C3 times it in tf.B3, tf the k-ω or k-ε models'.
+function buoyancy_production!(tf, ws::DGWorkspace, st::DGState, pb)
+    has_buoyancy(pb) || return nothing
+    fill!(tf.B, 0.0)
+    fill!(tf.B3, 0.0)
+    map((C, c, s) -> nodal_buoyancy_production!(tf, C, c, s, st, ws.sides, boundary_conditions(pb)), st.C, st.cs, ws.scalars)
+    return nothing
+end
+
+# A scalar's part of them (as add_buoyancy_production!, mac/turbulence.jl). C3 depends on the velocity's
+# direction, which on a wall at rest the slip that the weak condition leaves would set: a node on a wall
+# takes the wall's velocity.
+function nodal_buoyancy_production!(tf, C, c::DGScalar, s::Scalar, st::DGState, sides, flow)
     s.buoyancy === nothing && return nothing
     bx, by = buoyancy_vector(s.buoyancy)
     nb = hypot(bx, by)

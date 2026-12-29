@@ -22,6 +22,8 @@ the release notes.
   scalars in its turbulent flow. `wall_shear_stress` takes its states too.
 - The DGSEM takes the k-ω models, `KOmega` and `KOmegaSST`, with buoyancy too. It transports ln ω, so
   that ω stays positive.
+- The DGSEM takes the k-ε models, but for the standard one's wall functions: `LaunderSharmaKEpsilon`,
+  `ChienKEpsilon` and `KEpsilon(wall_functions = false)`, with buoyancy too.
 
 ### Changed
 

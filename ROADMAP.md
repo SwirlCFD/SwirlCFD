@@ -1000,6 +1000,18 @@ merge, and each phase is released as a new minor version once all its steps have
     5.2 and ω at 3.2, 4.2 and 5.0, and with a buoyant scalar at p = 3 both at 4.0 to 4.2. In the channel at
     Re_τ = 392, 12 elements of degree 5 give a bulk velocity of 17.576 with Wilcox's model, against
     17.540 on 256 of MAC2's cells and 17.463 on 512.
+- The k-ε models on the DGSEM: [src/dgsem/kepsilon.jl](src/dgsem/kepsilon.jl).
+  - **Method.** k and ε are transported as ν̃ is, and the low-Reynolds-number models' k and ε̃ are held at the
+    nodes on a wall, where their terms are 0/0: with Launder and Sharma's D left at its limit there, k at
+    the wall fell to -0.6 u_τ². Where either falls below a thousandth of its mean in an element it is
+    scaled toward the mean. Without that, turbulence growing back from a low level stayed where it
+    was, k and ε undershooting zero around it, and with zero for the least value k²/ε blew up at nodes
+    where ε was a rounding error. Wall functions stay MAC2's: they are written for its wall cells.
+  - **Verification.** On the manufactured solutions at p = 3, from 8 to 16 elements a side, k converges at orders
+    4.4 to 4.9 and ε at 4.0 to 4.8, and with Chien's model at p = 4 at 5.4 and 5.2.
+    In the channel at Re_τ = 178, 6 elements of degree 4 give Chien's model a bulk velocity of 16.342 and 8
+    of degree 5 16.344, against 16.338 on 256 of MAC2's cells. Launder and Sharma's, which needs finer
+    cells on MAC2 too, gives 16.719 on 8 elements of degree 5 and 16.875 on 12, MAC2 16.842.
 - Steady states and their linear stability: [src/steady.jl](src/steady.jl).
   - **Steady states.** `steady_state` solves G(x) = x by Newton's method, G a step of implicit–
     explicit Euler, whose length only preconditions the equations, and each linear system by GMRES

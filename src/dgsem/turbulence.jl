@@ -59,7 +59,9 @@ function wall_distances(m::DGMesh, flow, f)
 end
 
 # --- The interface --------------------------------------------------------------------------------
-supports_turbulence(::DGSEM, pb) = !has_turbulence(pb) || viscosity_model(pb) isa Union{SpalartAllmaras, AbstractKOmega}
+# Every model but for the wall functions, which are written for cells next to a wall.
+supports_turbulence(::DGSEM, pb) = !uses_wall_functions(viscosity_model(pb))
+uses_wall_functions(m) = m isa KEpsilon && m.wall_functions
 
 turbulence_arrays(m::DGMesh, ::SpalartAllmaras) = (ν̃ = field(m),)
 

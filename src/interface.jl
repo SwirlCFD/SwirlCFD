@@ -274,7 +274,7 @@ function check_turbulence(d::Discretization, pb)
     validate_turbulence(pb)
     supports_turbulence(d, pb) ||
         error("$(nameof(typeof(d))) does not support turbulence models, but $(nameof(typeof(pb))) has one: a ",
-              "discretization supports them only if it extends SwirlCFD.supports_turbulence (MAC2 does, and the DGSEM but for the k-ε models)")
+              "discretization supports them only if it extends SwirlCFD.supports_turbulence (MAC2 does, and the DGSEM but for KEpsilon's wall functions)")
     return nothing
 end
 

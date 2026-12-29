@@ -334,8 +334,8 @@ velocity scale and a length of 7% of the domain's smaller side. The constants ar
 `KEpsilon(Cμ = 0.09, C1 = 1.44, C2 = 1.92, σk = 1.0, σε = 1.3, κ = 0.41, E = 9.8)`.
 `WithViscosity(pb, KEpsilon())` gives any problem the model. The eddy viscosity has no bound known
 in advance, so Euler, AB2 and RK3 need `dt`. Of the other discretizations the DGSEM takes
-Spalart–Allmaras (below) and MAC4 no turbulence model, and none takes one in a fluid of variable
-density.
+every model but for these wall functions (below) and MAC4 none, and none takes one in a fluid of
+variable density.
 
 `LaunderSharmaKEpsilon()` (Launder & Sharma 1974, as OpenFOAM's LaunderSharmaKE takes it) and
 `ChienKEpsilon()` (Chien 1982, as NASA's Turbulence Modeling Resource specifies it) are
@@ -390,8 +390,8 @@ Spalart–Allmaras's `cb1`, `σ`, `cb2`, `cw2`, `cw3`, `cv1`, `ct3` and `ct4`), 
 k-ω models converge only at first order with the grid, since ω's sublayer profile is singular at
 the wall, and Spalart–Allmaras at second, as Chien's model does.
 
-The DGSEM takes the k-ω models and Spalart–Allmaras too, their fields being polynomials of the
-velocity's degree:
+The DGSEM takes all of these models too, their fields being polynomials of the velocity's degree,
+and `KEpsilon` with `wall_functions = false`:
 
 ```julia
 pb = TurbulentChannel(Re_τ = 395, L = 1, model = SpalartAllmaras())
@@ -406,6 +406,14 @@ a wave along x grew out of rounding errors that decays on finer meshes and on MA
 With the k-ω models the DGSEM transports ln ω, so that ω stays positive (Bassi, Ghidoni, Perbellini,
 Rebay et al. 2014), and the state holds ω. The wall treatment holds ω at its sublayer value at the
 nodes next to a no-slip wall, which should lie at y⁺ of about 3 or less.
+
+With the low-Reynolds-number k-ε models the DGSEM holds k and ε̃ at the nodes on a no-slip wall, and it
+scales k and ε toward their mean in an element where they would fall below a thousandth of it. Put the
+first node off a wall at y⁺ of about 1 with `LaunderSharmaKEpsilon`; `ChienKEpsilon` does with 3. At a
+low Reynolds number a turbulence model may also laminarize a flow whose turbulence starts weak: in the
+channel at Re_τ = 178, on 8 elements of degree 4 clustered at the walls, Launder and Sharma's did from
+the default k and ε, the flow then speeding up without end, and settled from
+`initial = (k = 3.0, ε = 10.0)`.
 
 `TurbulentBackwardStep` is Driver & Seegmiller's (1985) backward-facing step, a validation case of
 NASA's Turbulence Modeling Resource, for the standard model with wall functions; `model` takes the

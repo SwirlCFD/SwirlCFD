@@ -147,7 +147,7 @@ Conventions a discretization must respect:
   `update_pressure_variable!` adds ρ0 (φ − (θ/2)∇·u*), θ being the viscous term's coefficient on a
   gradient where the pressure lives, ν/ρ (2ν/ρ with a viscosity model).
 - A turbulence model is optional too. A discretization that carries one says so with
-  `supports_turbulence` (MAC2, and the DGSEM but for the k-ε models); for the others `simulate` refuses a problem whose
+  `supports_turbulence` (MAC2, and the DGSEM but for `KEpsilon`'s wall functions); for the others `simulate` refuses a problem whose
   `viscosity_model` is a `TurbulenceModel`. The model is a viscosity model, so the momentum takes
   its eddy viscosity through `stress_divergence!`, from the model's fields in the state. After each
   step of the flow `simulate` calls `advance_turbulence!`, which advances the fields from t − dt to
