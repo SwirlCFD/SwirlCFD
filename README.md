@@ -1,20 +1,21 @@
-# SwirlCFD
+# SwirlCFD-Core
 
-[![CI](https://github.com/SwirlCFD/SwirlCFD/actions/workflows/CI.yml/badge.svg?branch=master)](https://github.com/SwirlCFD/SwirlCFD/actions/workflows/CI.yml)
-[![docs](https://img.shields.io/badge/docs-dev-blue.svg)](https://swirlcfd.github.io/SwirlCFD/dev/)
-[![codecov](https://codecov.io/gh/SwirlCFD/SwirlCFD/graph/badge.svg)](https://codecov.io/gh/SwirlCFD/SwirlCFD)
+[![CI](https://github.com/SwirlCFD/SwirlCFD-Core/actions/workflows/CI.yml/badge.svg?branch=master)](https://github.com/SwirlCFD/SwirlCFD-Core/actions/workflows/CI.yml)
+[![docs](https://img.shields.io/badge/docs-dev-blue.svg)](https://swirlcfd.github.io/SwirlCFD-Core/dev/)
+[![codecov](https://codecov.io/gh/SwirlCFD/SwirlCFD-Core/graph/badge.svg)](https://codecov.io/gh/SwirlCFD/SwirlCFD-Core)
 [![licence](https://img.shields.io/badge/licence-MIT-blue.svg)](LICENSE)
 
-SwirlCFD solves incompressible flow in 2D and 3D on structured grids, in Julia. You choose a problem, a
-discretization and a time scheme, and one function runs them. It covers heat transfer, turbulence
-and flows of two fluids, and every model is checked against exact solutions and published data.
+SwirlCFD-Core is the solver of SwirlCFD, the Julia package `SwirlCFD`. It solves incompressible flow
+in 2D and 3D on structured grids, in Julia. You choose a problem, a discretization and a time
+scheme, and one function runs them. It covers heat transfer, turbulence and flows of two fluids, and
+every model is checked against exact solutions and published data.
 
 This repository is one of the three parts of the [SwirlCFD project](https://github.com/SwirlCFD):
 
 | | |
 |---|---|
-| **SwirlCFD** | the solver, a Julia package, with its [documentation](https://swirlcfd.github.io/SwirlCFD/dev/) |
-| [SwirlCFD-app](https://github.com/SwirlCFD/SwirlCFD-app) | the app: the equations and the Julia script of a flow you pick, and a gallery of results, [in the browser](https://swirlcfd.github.io/SwirlCFD-app/) |
+| **SwirlCFD-Core** | the solver, a Julia package, with its [documentation](https://swirlcfd.github.io/SwirlCFD-Core/dev/) |
+| [SwirlCFD-equations](https://github.com/SwirlCFD/SwirlCFD-equations) | the app: the equations and the Julia script of a flow you pick, and a gallery of results, [in the browser](https://swirlcfd.github.io/SwirlCFD-equations/) |
 | [SwirlCFD-Verification](https://github.com/SwirlCFD/SwirlCFD-Verification) | the evidence: orders of accuracy, and 23 flows against theory, experiments and other codes |
 
 ## Installation
@@ -23,7 +24,7 @@ SwirlCFD needs Julia 1.10 or later and is installed from this repository:
 
 ```julia
 using Pkg
-Pkg.add(url = "https://github.com/SwirlCFD/SwirlCFD")
+Pkg.add(url = "https://github.com/SwirlCFD/SwirlCFD-Core")
 ```
 
 [CHANGELOG.md](CHANGELOG.md) lists the releases. Up to v0.9.0 the package was called
@@ -99,7 +100,7 @@ The time schemes keep their orders: Euler 1, AB2 2, RK3 3 and RK3-CN 2.
 
 ## Documentation
 
-The [documentation site](https://swirlcfd.github.io/SwirlCFD/dev/) has these pages and the reference of
+The [documentation site](https://swirlcfd.github.io/SwirlCFD-Core/dev/) has these pages and the reference of
 every exported name:
 
 - [User guide](docs/pages/user_guide.md): problems, grids, boundary conditions and each model, with
@@ -112,7 +113,7 @@ every exported name:
 - [Roadmap](ROADMAP.md) and [changelog](CHANGELOG.md)
 
 Questions and bug reports are welcome as
-[issues](https://github.com/SwirlCFD/SwirlCFD/issues).
+[issues](https://github.com/SwirlCFD/SwirlCFD-Core/issues).
 
 ## Licence
 
