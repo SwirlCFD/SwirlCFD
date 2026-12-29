@@ -110,6 +110,6 @@ on Julia stable the tests that cover `src/` in six, which upload their coverage 
 rest in one. Codecov's project and patch checks ([codecov.yml](../../codecov.yml)) report on pull requests
 once all six have. On macOS, whose runners are
 scarce, it runs on both versions on pushes to master, weekly and on demand, not on pull requests. CI
-also runs the quick checks of [SwirlCFD-Verification](https://github.com/Yuvraj2710/SwirlCFD-Verification),
+also runs the quick checks of [SwirlCFD-Verification](https://github.com/SwirlCFD/SwirlCFD-Verification),
 coarse versions of its flows with reference data, on the commit it tests. A change that breaks one of
 them on purpose needs its check changed there first.

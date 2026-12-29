@@ -16,7 +16,7 @@ merge, and each phase is released as a new minor version once all its steps have
   manufactured solution and matches a published benchmark. Reference data lives with its
   source in SwirlCFD-Verification; data whose licence forbids that is downloaded by the script instead.
 - **Cases first.** Each case is a folder of
-  [SwirlCFD-Verification](https://github.com/Yuvraj2710/SwirlCFD-Verification) with scripts, its reference
+  [SwirlCFD-Verification](https://github.com/SwirlCFD/SwirlCFD-Verification) with scripts, its reference
   data and a short README. A coarse version, `test.jl`, runs in CI in seconds; the full study runs
   there on demand.
 - **Structured grids.** 2D staggered Cartesian grids, uniform or stretched. Bodies come through
@@ -35,10 +35,10 @@ merge, and each phase is released as a new minor version once all its steps have
 - Verification: manufactured solutions (second and fourth order in space, temporal orders), the
   slowest Stokes eigenvalue.
 - Validation: Ghia, Ghia & Shin (1982) at Re = 100; Botella & Peyret (1998) at Re = 1000.
-- Step 1, examples layout: [SwirlCFD-Verification](https://github.com/Yuvraj2710/SwirlCFD-Verification) with one folder per case (README, scripts,
+- Step 1, examples layout: [SwirlCFD-Verification](https://github.com/SwirlCFD/SwirlCFD-Verification) with one folder per case (README, scripts,
   reference data, CI check), found and run by the test suite; a gallery in the README. The
   lid-driven cavity is the first; the convergence, stability and cost studies of the numerics
-  are in [convergence/](https://github.com/Yuvraj2710/SwirlCFD-Verification/tree/main/convergence).
+  are in [convergence/](https://github.com/SwirlCFD/SwirlCFD-Verification/tree/main/convergence).
 - Step 2, rectangular domains: a problem is posed on [0, Lx] × [0, Ly] (`domain(pb)`) and
   `MAC2(Nx, Ny)` covers it with cells of Δx × Δy, square or not; the kernels and the fast solvers
   take both spacings, and on square grids they repeat the earlier arithmetic bit for bit. Verified
@@ -63,14 +63,14 @@ merge, and each phase is released as a new minor version once all its steps have
     normal faces are unknowns) or wrapped around (periodic). From that come the unknown faces,
     where the stencils read beyond the arrays, and how the solver layer's lines close. With the
     cavity's walls the kernels repeat the earlier arithmetic bit for bit.
-  - **Verification.** Seven exact solutions in [exact_solutions](https://github.com/Yuvraj2710/SwirlCFD-Verification/tree/main/validation/exact_solutions):
+  - **Verification.** Seven exact solutions in [exact_solutions](https://github.com/SwirlCFD/SwirlCFD-Verification/tree/main/validation/exact_solutions):
     the Taylor–Green vortex (periodic and with free-slip walls), Couette, Poiseuille (periodic, and
     inflow with outflow), Kovasznay at Re = 40 and Stokes' second problem. Also manufactured flows
     through each kind of side. All converge at second order, except the pressure within a few cells
     of the corners where an inflow meets another side, which is first order (see the notes below).
   - **Other discretizations.** MAC4 and the DGSEM refuse any but the cavity's walls.
 - Step 5, laminar backward-facing step (Gartling 1990, Re = 800):
-  [backward_facing_step](https://github.com/Yuvraj2710/SwirlCFD-Verification/tree/main/validation/backward_facing_step). The outflow condition was the
+  [backward_facing_step](https://github.com/SwirlCFD/SwirlCFD-Verification/tree/main/validation/backward_facing_step). The outflow condition was the
   main test: an instability in the convective fluxes' mirror closure at the outflow was found and
   fixed (they now continue the velocity linearly beyond it; the viscous fluxes keep the mirror).
   - **Validation.** On grids of 16 to 128 cells across the channel, the separation and
@@ -114,21 +114,21 @@ merge, and each phase is released as a new minor version once all its steps have
     orders (velocity and scalar: Euler 1.05 and 1.05, AB2 2.00 and 2.00, RK3 3.03 and 3.11, RK3-CN
     2.44 and 2.00; its velocity 2.06 on 32 × 32 cells).
   - **Validation.** Four examples, each extrapolated from three grids where the flow is steady:
-    - [differentially_heated_cavity](https://github.com/Yuvraj2710/SwirlCFD-Verification/tree/main/validation/differentially_heated_cavity): de Vahl
+    - [differentially_heated_cavity](https://github.com/SwirlCFD/SwirlCFD-Verification/tree/main/validation/differentially_heated_cavity): de Vahl
       Davis (1983) at Ra = 10³–10⁶ and Le Quéré (1991) up to 10⁸. The mean Nusselt numbers agree
       with Hortmann et al.'s (1990) to 0.003% at Ra = 10⁴–10⁶ and with Le Quéré's to 0.01% at
       10⁶–10⁸, ψ with his to 0.02% at 10⁶ and 10⁷, and the velocity maxima to 0.08% at 10⁸, though
       there the observed orders range from 0.51 to 3.28.
-    - [rayleigh_benard](https://github.com/Yuvraj2710/SwirlCFD-Verification/tree/main/validation/rayleigh_benard): the onset between rigid plates
+    - [rayleigh_benard](https://github.com/SwirlCFD/SwirlCFD-Verification/tree/main/validation/rayleigh_benard): the onset between rigid plates
       converges at second order to Ra_c = 1707.760 (linear theory: 1707.762); in Ouertatani et
       al.'s (2008) box at Ra = 10⁴–10⁶ the Nusselt numbers are within 0.07% of theirs and the
       velocity maxima within 0.33%.
-    - [mixed_convection](https://github.com/Yuvraj2710/SwirlCFD-Verification/tree/main/validation/mixed_convection): Iwatsu, Hyun & Kuwahara's (1993)
+    - [mixed_convection](https://github.com/SwirlCFD/SwirlCFD-Verification/tree/main/validation/mixed_convection): Iwatsu, Hyun & Kuwahara's (1993)
       lid-driven cavity with a hot lid over a cold floor. The lid's Nusselt number is within 1.2%
       of Sharif's (2007) in five of his six cases (1.7% below in the sixth) and within 2.4% of
       Abu-Nada & Chamkha's (2010); at Gr ≤ 10⁴ Iwatsu et al.'s own values lie 3% to 8% below all
       three.
-    - [tall_cavity](https://github.com/Yuvraj2710/SwirlCFD-Verification/tree/main/validation/tall_cavity): the 8:1 cavity at Ra = 3.4 × 10⁵ (Christon,
+    - [tall_cavity](https://github.com/SwirlCFD/SwirlCFD-Verification/tree/main/validation/tall_cavity): the 8:1 cavity at Ra = 3.4 × 10⁵ (Christon,
       Gresho & Sutton 2002). Steady on 32 × 256 cells and damped on 64 × 512, it oscillates on
       128 × 1024 with a period of 3.4180 against Xin & Le Quéré's 3.4115. The means of θ₁ and Nu
       are within 0.14% of theirs, and the amplitudes 14% to 16% smaller but in the same proportions
@@ -154,7 +154,7 @@ merge, and each phase is released as a new minor version once all its steps have
     Carreau fluid). The pressure converges at second order too, except in the corners where an
     inflow meets another side, where it is first order as with a constant viscosity. The time
     schemes keep their orders (Euler 1.05, AB2 2.00, RK3 3.04, RK3-CN 2.30; 2.05 on 32 × 32 cells).
-  - **Validation.** [non_newtonian_cavity](https://github.com/Yuvraj2710/SwirlCFD-Verification/tree/main/validation/non_newtonian_cavity):
+  - **Validation.** [non_newtonian_cavity](https://github.com/SwirlCFD/SwirlCFD-Verification/tree/main/validation/non_newtonian_cavity):
     - Bingham plastics against Syrakos, Georgiou & Alexandrou. In creeping flow at Bn = 2 (2013),
       our centreline is within 9.7 × 10⁻⁴ of theirs on 256², and the two extrapolations within
       4.6 × 10⁻⁴. At Re = 1000, Bn = 10 (2014), it is within 6.4 × 10⁻⁴ of their 2048² solution on
@@ -204,7 +204,7 @@ merge, and each phase is released as a new minor version once all its steps have
     widths of its control volumes; along a uniform one they keep the fast transforms. The default
     step follows the narrowest cells. Uniform grids repeat the earlier arithmetic bit for bit, and
     the conjugate-gradient pressure solver takes uniform cells only.
-  - **Verification.** [stretched_mms.jl](https://github.com/Yuvraj2710/SwirlCFD-Verification/blob/main/convergence/stretched_mms.jl). On cells clustered
+  - **Verification.** [stretched_mms.jl](https://github.com/SwirlCFD/SwirlCFD-Verification/blob/main/convergence/stretched_mms.jl). On cells clustered
     toward both ends of each direction (β = 1.5), toward one side (β = 2), or laid out by maps (a
     cubic, and a geometric progression), MAC2 converges at second order in velocity through every
     kind of side (orders 1.84 to 2.09 from N = 64 to 128), and in pressure too (1.88 to 2.06),
@@ -231,8 +231,8 @@ merge, and each phase is released as a new minor version once all its steps have
     exactly, leaving the velocity divergence-free to rounding; RK3-CN's viscous step is solved the
     same way. The default steps come from the 1D operators' spectral radii, with safety factors
     measured on the cavity that keep margins of at least 1.4
-    ([dgsem_stability.jl](https://github.com/Yuvraj2710/SwirlCFD-Verification/blob/main/convergence/dgsem_stability.jl)).
-  - **Verification.** [dgsem_mms.jl](https://github.com/Yuvraj2710/SwirlCFD-Verification/blob/main/convergence/dgsem_mms.jl). Against the generic
+    ([dgsem_stability.jl](https://github.com/SwirlCFD/SwirlCFD-Verification/blob/main/convergence/dgsem_stability.jl)).
+  - **Verification.** [dgsem_mms.jl](https://github.com/SwirlCFD/SwirlCFD-Verification/blob/main/convergence/dgsem_mms.jl). Against the generic
     manufactured solution (Re = 10) the velocity converges at order p + 1 or a little faster
     (3.28, 4.45 and 5.43 for p = 2, 3 and 4, from K = 16 to 32), the pressure at p + 1 (3.01, 3.98,
     4.98), and on 4 × 4 elements the velocity error falls exponentially with p, to 2.98e-6 at
@@ -256,14 +256,14 @@ merge, and each phase is released as a new minor version once all its steps have
     mesh, a line along x and one along y, is built from `domain(pb)`; the state carries it, and
     the workspace too, for the methods that get no state. The default step adds the two lines'
     spectral radii. On the unit square the runs repeat D1's bit for bit.
-  - **Verification.** [dgsem_mms.jl](https://github.com/Yuvraj2710/SwirlCFD-Verification/blob/main/convergence/dgsem_mms.jl). Against the generic
+  - **Verification.** [dgsem_mms.jl](https://github.com/SwirlCFD/SwirlCFD-Verification/blob/main/convergence/dgsem_mms.jl). Against the generic
     manufactured solution (Re = 10) on 2 × 1 and 1 × 2, with square elements and with elements of
     aspect ratio 2, the velocity converges at order p + 1 or faster (from 8 to 16 elements along
     the short side: 3.09–3.25 at p = 2, 4.01–4.78 at p = 3, 5.00–6.44 at p = 4) and the pressure at
     about p + 1 (2.93–4.06, 3.73–4.25, 4.79–5.05). Runs on 2 × 1 and on 1 × 2 with x and y
     exchanged are each other's transposes to rounding, with equal steps, under every time scheme.
     The slowest Stokes decay rate converges to the Rayleigh–Ritz value with p, with the same
-    errors on 2 × 1 and 1 × 2 ([stokes_eigenvalue.jl](https://github.com/Yuvraj2710/SwirlCFD-Verification/blob/main/convergence/stokes_eigenvalue.jl)).
+    errors on 2 × 1 and 1 × 2 ([stokes_eigenvalue.jl](https://github.com/SwirlCFD/SwirlCFD-Verification/blob/main/convergence/stokes_eigenvalue.jl)).
   - **Other features.** The DGSEM imposes the cavity's walls only, without scalars or a variable
     viscosity or density, until D3 and D4.
 - D3, DGSEM boundary conditions per side: the DGSEM imposes every condition MAC2 does, on each
@@ -284,7 +284,7 @@ merge, and each phase is released as a new minor version once all its steps have
     then exceeded the default step's, and Kovasznay's flow diverged at it. With the cavity's walls
     the runs repeat D2's bit for bit.
   - **Verification.** [test/test_boundary_conditions.jl](test/test_boundary_conditions.jl),
-    [test/test_dgsem.jl](test/test_dgsem.jl) and [exact_solutions](https://github.com/Yuvraj2710/SwirlCFD-Verification/tree/main/validation/exact_solutions).
+    [test/test_dgsem.jl](test/test_dgsem.jl) and [exact_solutions](https://github.com/SwirlCFD/SwirlCFD-Verification/tree/main/validation/exact_solutions).
     The 1D operators stay adjoint and exact with every kind of end. Under the ten combinations of
     sides MAC2 is tested on, the viscous solve and the projection invert their operators to
     rounding, every operator commutes with translations on a periodic mesh and with the exchange
@@ -293,7 +293,7 @@ merge, and each phase is released as a new minor version once all its steps have
     seven flows with exact solutions converge at order p + 1 in velocity and about p in pressure
     (degree 3 and 4), with no corner singularity where an inflow meets another side, and both
     Poiseuille flows are reproduced to rounding.
-  - **Validation.** [backward_facing_step](https://github.com/Yuvraj2710/SwirlCFD-Verification/tree/main/validation/backward_facing_step). At Re = 800
+  - **Validation.** [backward_facing_step](https://github.com/SwirlCFD/SwirlCFD-Verification/tree/main/validation/backward_facing_step). At Re = 800
     on 60 × 4 elements of degree 8, the reattachment points (6.0992, 10.4792), the lower eddy's ψ
     (−0.03420) and the vorticity at Gartling's eddy centres (−2.2831, 1.3219) are his to the digits
     he gives, and the separation point (4.8575) is 0.16% long, between Keskar & Lyn's and Gresho et
@@ -333,15 +333,15 @@ merge, and each phase is released as a new minor version once all its steps have
     with x and y exchanged are each other's transposes. A passive scalar leaves the flow unchanged
     bit for bit, the conduction state stays at rest to 3e-16, and a step allocates nothing.
   - **Validation.** The four buoyancy examples, against MAC2's references and extrapolations. In the
-    [differentially heated cavity](https://github.com/Yuvraj2710/SwirlCFD-Verification/tree/main/validation/differentially_heated_cavity) at Ra = 10³ to 10⁶,
+    [differentially heated cavity](https://github.com/SwirlCFD/SwirlCFD-Verification/tree/main/validation/differentially_heated_cavity) at Ra = 10³ to 10⁶,
     degree 8 gives MAC2's extrapolations to 0.005% in ψ, u_max, Nu and Nu_max, Hortmann et al.'s
     Nusselt numbers to four or five digits, and at 10⁶ on 16 × 16 elements Le Quéré's ψ to the
-    digits he gives. In [Rayleigh–Bénard convection](https://github.com/Yuvraj2710/SwirlCFD-Verification/tree/main/validation/rayleigh_benard) the critical Ra is
+    digits he gives. In [Rayleigh–Bénard convection](https://github.com/SwirlCFD/SwirlCFD-Verification/tree/main/validation/rayleigh_benard) the critical Ra is
     within 0.001 of 1707.762 on 2 × 1 elements of degree 7 and 8, and in the box at Ra = 10⁴ to 10⁶,
     8 × 8 elements of degree 8 give MAC2's extrapolated mean Nusselt numbers and velocity maxima to
-    0.01%. In [mixed convection](https://github.com/Yuvraj2710/SwirlCFD-Verification/tree/main/validation/mixed_convection) the lid's Nusselt number on 8 × 8
+    0.01%. In [mixed convection](https://github.com/SwirlCFD/SwirlCFD-Verification/tree/main/validation/mixed_convection) the lid's Nusselt number on 8 × 8
     elements of degree 8 is MAC2's extrapolation to 0.07%, and to 0.15% where that is least certain
-    (Re = 1000, Gr = 10⁶). In the [tall cavity](https://github.com/Yuvraj2710/SwirlCFD-Verification/tree/main/validation/tall_cavity), 4 × 32 elements of degree 8
+    (Re = 1000, Gr = 10⁶). In the [tall cavity](https://github.com/SwirlCFD/SwirlCFD-Verification/tree/main/validation/tall_cavity), 4 × 32 elements of degree 8
     oscillate with Xin & Le Quéré's period to 0.015% (3.4120 against 3.4115), their means to 0.18%
     and their amplitudes to 1.5%, where MAC2's amplitudes on 128 × 1024 cells are 14% to 16%
     smaller.
@@ -375,7 +375,7 @@ merge, and each phase is released as a new minor version once all its steps have
     steps). The wall functions give the log law's shear stress above y_lam and the viscous one below
     it, continuously, and make the production in a wall cell its ε in equilibrium. A step allocates
     nothing.
-  - **Validation.** [turbulent_channel](https://github.com/Yuvraj2710/SwirlCFD-Verification/tree/main/validation/turbulent_channel). At Re_τ = 1000, 2000
+  - **Validation.** [turbulent_channel](https://github.com/SwirlCFD/SwirlCFD-Verification/tree/main/validation/turbulent_channel). At Re_τ = 1000, 2000
     and 5200, with the first cells at y⁺ ≈ 30, 50 and 100, the bulk velocity is 2.0% to 2.9% above
     Lee & Moser's DNS (C_f 4% to 6% low) and changes by at most 0.27% with y⁺_p. Against Dean's
     correlation it goes from 4.6% above to 1.0% below as Re_τ rises, as the correlation goes from
@@ -409,7 +409,7 @@ merge, and each phase is released as a new minor version once all its steps have
     implicit diffusion satisfies the explicit differences with the ghosts to rounding, Chien's y⁺ is
     exact in a laminar channel, and in a cavity at Re = 100 both models' turbulence dies away,
     leaving the laminar flow. A step allocates nothing.
-  - **Validation.** [turbulent_channel](https://github.com/Yuvraj2710/SwirlCFD-Verification/tree/main/validation/turbulent_channel). At Re_τ = 178, 392,
+  - **Validation.** [turbulent_channel](https://github.com/SwirlCFD/SwirlCFD-Verification/tree/main/validation/turbulent_channel). At Re_τ = 178, 392,
     543 and 587, on 4 × 256 cells clustered at the walls (the first centres at y⁺ = 0.05 to 0.16),
     the profiles follow the DNS through the viscous sublayer (within 0.11% below y⁺ = 1). Both models
     over-predict the bulk velocity, Chien's by 3.1% to 4.3% and Launder and Sharma's by 5.2% to 7.4%
@@ -449,7 +449,7 @@ merge, and each phase is released as a new minor version once all its steps have
     with the k-ε model (k and ε within 1e-14, the wall's shear stress within 1e-11 of its value). A
     block's cells, faces and ghosts are those expected on uniform and clustered grids, MAC2 refuses
     what it cannot take with blocks, and a step with blocks allocates nothing.
-  - **Validation.** [turbulent_backward_step](https://github.com/Yuvraj2710/SwirlCFD-Verification/tree/main/validation/turbulent_backward_step).
+  - **Validation.** [turbulent_backward_step](https://github.com/SwirlCFD/SwirlCFD-Verification/tree/main/validation/turbulent_backward_step).
     Driver & Seegmiller's step with the standard k-ε model and wall functions on three grids, each
     halving the cells of the one before, to 528 × 120: the boundary layer 4H ahead of the step is
     the experiment's (Re_θ within 1.1% of 5000, C_f within 5%, inside its uncertainty of 7%, and
@@ -459,7 +459,7 @@ merge, and each phase is released as a new minor version once all its steps have
     refinement, and far less with the cells along x or the others along y. From x/H = 4 on, the
     shear layer's peak shear stress is 7% to 30% above the measured, and past the reattachment the
     skin friction recovers faster than the measured. In
-    [backward_facing_step](https://github.com/Yuvraj2710/SwirlCFD-Verification/tree/main/validation/backward_facing_step), Erturk's laminar
+    [backward_facing_step](https://github.com/SwirlCFD/SwirlCFD-Verification/tree/main/validation/backward_facing_step), Erturk's laminar
     configuration at Re = 800 on N = 16 to 64 cells across: extrapolated, the lower eddy's
     reattachment is his 5.917, and the upper eddy's separation and reattachment are 2.4% short and
     0.3% long; the inlet channel moves the points 0.17 to 0.20 upstream, as his lie 0.11 to 0.20
@@ -499,7 +499,7 @@ merge, and each phase is released as a new minor version once all its steps have
     2.05 from 64 to 128). The wall distances, the cells' values of ω and the models' eddy
     viscosities and blending functions are those expected. A channel beside a block is the channel
     without it to 1e-12 with every model, and a step allocates nothing.
-  - **Validation.** [turbulent_channel](https://github.com/Yuvraj2710/SwirlCFD-Verification/tree/main/validation/turbulent_channel). At Re_τ = 178 to
+  - **Validation.** [turbulent_channel](https://github.com/SwirlCFD/SwirlCFD-Verification/tree/main/validation/turbulent_channel). At Re_τ = 178 to
     587 on 4 × 256 cells clustered at the walls, the three models follow the DNS's profile within
     0.11% below y⁺ = 1. Spalart–Allmaras's bulk velocity lies within 1.1% of the DNS's at every
     Re_τ, k-ω's and SST's 3.4% and 3.3% below it at Re_τ = 178 and within 0.6% and 1.2% at the
@@ -507,7 +507,7 @@ merge, and each phase is released as a new minor version once all its steps have
     the grid, where the others converge at second: ω's sublayer profile is singular at the wall,
     and Menter's wall value of ω converges no faster. Extrapolated, their bulk velocity at
     Re_τ = 392 lies 0.9% and 1.9% below the DNS's. Their peaks of k⁺ are 41% to 44% low, at
-    y⁺ = 29 to 47. In [free_shear_flows](https://github.com/Yuvraj2710/SwirlCFD-Verification/tree/main/validation/free_shear_flows), the self-similar
+    y⁺ = 29 to 47. In [free_shear_flows](https://github.com/SwirlCFD/SwirlCFD-Verification/tree/main/validation/free_shear_flows), the self-similar
     plane mixing layer and plane jet, their similarity equations solved directly as NASA TM 110446
     poses them, with the models' own constants: the k-ε model's and Spalart–Allmaras's spreading
     rates are the TM's within 0.4%, SST's 1.1% and 1.5% below. Against the measured rates every
@@ -517,7 +517,7 @@ merge, and each phase is released as a new minor version once all its steps have
     10⁻¹⁰ to 10⁻³, the k-ε model's and SST's rates stay put, Spalart–Allmaras's too below 10⁻⁵,
     and Wilcox's k-ω's rise by 45% and 9%.
   - **The backward-facing step.** Not run with the new models
-    ([turbulent_backward_step](https://github.com/Yuvraj2710/SwirlCFD-Verification/tree/main/validation/turbulent_backward_step)). Their cells at the
+    ([turbulent_backward_step](https://github.com/SwirlCFD/SwirlCFD-Verification/tree/main/validation/turbulent_backward_step)). Their cells at the
     walls, about 1.4e-3 high, would run along the shear layer behind the step, where the k-ε
     model's ν_t/ν is 181 to 462. With blocks MAC2 takes the viscous terms explicitly, so its steps
     would be 9e-5 to 2.3e-4, against the k-ε runs' 0.02: over two million steps. Taking the viscous
@@ -546,7 +546,7 @@ merge, and each phase is released as a new minor version once all its steps have
     (κ + ν_t/σ_t)∇² for a uniform ν_t and a cell computed by hand for a varying one, the production
     and C3 are those of a linear scalar along, across and at 45° to gravity, and a step allocates
     nothing.
-  - **Validation.** [turbulent_tall_cavity](https://github.com/Yuvraj2710/SwirlCFD-Verification/tree/main/validation/turbulent_tall_cavity). Betts &
+  - **Validation.** [turbulent_tall_cavity](https://github.com/SwirlCFD/SwirlCFD-Verification/tree/main/validation/turbulent_tall_cavity). Betts &
     Bokhari's cavity, 28.6 times as tall as it is wide, at Ra = 0.86 × 10⁶ and 1.43 × 10⁶, the
     floor and the ceiling conducting, on 32 × 256 cells clustered at the four sides: every model
     settles, and errs alike at both Rayleigh numbers. At mid-height Launder & Sharma's model puts
@@ -587,10 +587,10 @@ merge, and each phase is released as a new minor version once all its steps have
     and across periodic sides. The Cahn–Hilliard terms converge at second order to their limits, the
     implicit solve inverts the operator the explicit terms take, on uniform, stretched and periodic
     grids, a drop at rest comes to rest to rounding, and a step allocates nothing.
-  - **Validation.** [static_drop](https://github.com/Yuvraj2710/SwirlCFD-Verification/tree/main/validation/static_drop): a drop of radius 0.25 at rest,
+  - **Validation.** [static_drop](https://github.com/SwirlCFD/SwirlCFD-Verification/tree/main/validation/static_drop): a drop of radius 0.25 at rest,
     ε = 2h; the pressure jump converges to σ/R at second order (within 2.71%, 0.571% and 0.107% on 32, 64 and
     128 cells), the velocity at rest is rounding, and while the profile settles the flow stirs at up
-    to 3.4e-3. [capillary_wave](https://github.com/Yuvraj2710/SwirlCFD-Verification/tree/main/validation/capillary_wave): a wave of wavelength 1 and
+    to 3.4e-3. [capillary_wave](https://github.com/SwirlCFD/SwirlCFD-Verification/tree/main/validation/capillary_wave): a wave of wavelength 1 and
     amplitude 0.01 at La = 3000 against Prosperetti's (1981) solution, as Denner (2016) gives it;
     with ε = 2h the amplitude is within 0.32, 0.17, 0.053 and 0.0072 a₀ of it on 32, 64, 128 and
     256 cells, the error mostly a lag in phase that the interface's width causes. The interface
@@ -622,7 +622,7 @@ merge, and each phase is released as a new minor version once all its steps have
     repeated one within 1e-9, a drop at rest in a fluid ten times lighter stays at rest to rounding,
     and a step allocates nothing. Variable-density runs agree with step 16's to rounding, their
     first projection settled by the conjugate gradients; the others repeat it bit for bit.
-  - **Validation.** [rising_bubble](https://github.com/Yuvraj2710/SwirlCFD-Verification/tree/main/validation/rising_bubble): both bubbles of Hysing et
+  - **Validation.** [rising_bubble](https://github.com/SwirlCFD/SwirlCFD-Verification/tree/main/validation/rising_bubble): both bubbles of Hysing et
     al. (2009), ε = 2h and M = 1e-5, against the FEATFLOW groups' time series and Aland & Voigt's
     (2012) Model 3 (Abels, Garcke & Grün's, with the same mass flux). Case 1 on 256 × 512 cells is
     within 0.6%, 1.5% and 0.8% of TP2D's least circularity, peak rise velocity and centre of mass
@@ -630,7 +630,7 @@ merge, and each phase is released as a new minor version once all its steps have
     ratio 1000, agrees up to t = 2, where Aland & Voigt compare: the first peak 1.2% below TP2D's,
     the circularity and centre of mass at t = 2 within 0.008 of Aland & Voigt's. After that the
     groups part, and the second peak of the rise velocity appears only on 512 × 1024 cells.
-    [rayleigh_taylor](https://github.com/Yuvraj2710/SwirlCFD-Verification/tree/main/validation/rayleigh_taylor): at Atwood number 0.5, a small wave's
+    [rayleigh_taylor](https://github.com/SwirlCFD/SwirlCFD-Verification/tree/main/validation/rayleigh_taylor): at Atwood number 0.5, a small wave's
     growth rate against the linear theory, Rayleigh's equation solved for the diffuse profile and
     for a sharp interface: with the width fixed within 0.7% of the profile's theory on every grid,
     and with ε = 2h nearing the sharp interface's (3.2% below on 256 cells, the profile's own 2.8%).
@@ -672,18 +672,18 @@ merge, and each phase is released as a new minor version once all its steps have
     one density and with two; with two fluids each projection leaves the velocity divergence-free
     to 1e-12; and a step allocates nothing. Runs without a volume fraction repeat step 17's bit for
     bit.
-  - **Validation.** [interface_advection](https://github.com/Yuvraj2710/SwirlCFD-Verification/tree/main/validation/interface_advection): on Rider &
+  - **Validation.** [interface_advection](https://github.com/SwirlCFD/SwirlCFD-Verification/tree/main/validation/interface_advection): on Rider &
     Kothe's (1998) single vortex the interface comes back within 0.087, 0.019 and 0.0061 of the
     circle on 64, 128 and 256 cells, and Zalesak's disk within 1.0 to 1.7 cells of its shape after
-    a turn, at the slot's corners. [static_drop](https://github.com/Yuvraj2710/SwirlCFD-Verification/tree/main/validation/static_drop): the pressure jump
+    a turn, at the slot's corners. [static_drop](https://github.com/SwirlCFD/SwirlCFD-Verification/tree/main/validation/static_drop): the pressure jump
     within 0.781%, 0.189% and 0.0467% of σ/R on 32, 64 and 128 cells, alike with densities 1 and
     0.1, and the drop at rest to rounding by t = 2.
-    [rising_bubble](https://github.com/Yuvraj2710/SwirlCFD-Verification/tree/main/validation/rising_bubble): case 1 on 256 × 512 cells within 0.01%,
+    [rising_bubble](https://github.com/SwirlCFD/SwirlCFD-Verification/tree/main/validation/rising_bubble): case 1 on 256 × 512 cells within 0.01%,
     0.12% and 0.11% of TP2D's least circularity, peak rise velocity and centre of mass at t = 3,
     and within 0.33% on 64 × 128 cells already; case 2, density ratio 1000, near TP2D's to t = 3 on
     every grid, its first peak 0.7% below and its centre of mass at t = 3 0.29% above on 256 × 512
     cells, with the second peak of the rise velocity on every grid, where the phase field shows it
-    only on 512 × 1024. [dam_break](https://github.com/Yuvraj2710/SwirlCFD-Verification/tree/main/validation/dam_break): Martin & Moyce's (1952)
+    only on 512 × 1024. [dam_break](https://github.com/SwirlCFD/SwirlCFD-Verification/tree/main/validation/dam_break): Martin & Moyce's (1952)
     collapse, water and air on 80 × 40 to 320 × 160 cells: the residual column within 0.019 of
     their heights at every time they give, the front ahead of theirs by 0.27 in their time where
     their records were normalized, of the size of the uncertainty in their time origin, and by 0.11
@@ -726,18 +726,18 @@ merge, and each phase is released as a new minor version once all its steps have
     refinement; and a step allocates nothing. Runs without a level set, volumes of fluid among
     them, repeat step 18's bit for bit.
   - **Validation.** On the same cases as the volume of fluid.
-    [interface_advection](https://github.com/Yuvraj2710/SwirlCFD-Verification/tree/main/validation/interface_advection): the single vortex back within
+    [interface_advection](https://github.com/SwirlCFD/SwirlCFD-Verification/tree/main/validation/interface_advection): the single vortex back within
     0.147, 0.0457 and 0.0174 of the circle on 64, 128 and 256 cells, 1.7 to 2.8 times the volume
     fraction's error, and Zalesak's disk within 1.5 to 2.6 cells of its shape after a turn.
-    [static_drop](https://github.com/Yuvraj2710/SwirlCFD-Verification/tree/main/validation/static_drop): the pressure jump within 0.126%, 0.0124% and
+    [static_drop](https://github.com/SwirlCFD/SwirlCFD-Verification/tree/main/validation/static_drop): the pressure jump within 0.126%, 0.0124% and
     0.0032% of σ/R on 32, 64 and 128 cells, 6 to 15 times nearer than the volume fraction's, but
     the currents, though they fall fourfold per refinement, do not vanish: 3.0e-7 at t = 2 on 128
-    cells. [rising_bubble](https://github.com/Yuvraj2710/SwirlCFD-Verification/tree/main/validation/rising_bubble): the bubbles near TP2D's as the
+    cells. [rising_bubble](https://github.com/SwirlCFD/SwirlCFD-Verification/tree/main/validation/rising_bubble): the bubbles near TP2D's as the
     grid, and the profile with it, is refined: case 1 within 2.2% on 64 × 128 cells and 0.21% on
     256 × 512; case 2 its first peak 6.8%, 3.2% and 1.1% below TP2D's on 64, 128 and 256 cells,
     following the profile's width rather than the grid, and its centre of mass at t = 3 0.17%
     below on 256 × 512, with the second peak of the rise velocity on every grid.
-    [dam_break](https://github.com/Yuvraj2710/SwirlCFD-Verification/tree/main/validation/dam_break): the residual column within 0.019 of Martin &
+    [dam_break](https://github.com/SwirlCFD/SwirlCFD-Verification/tree/main/validation/dam_break): the residual column within 0.019 of Martin &
     Moyce's at every time they give and the front 0.01 to 0.03 in their time ahead of the volume
     fraction's on 320 × 160 cells.
   - **Limits.** A volume fraction's: uniform square cells, walls or periodic sides, one volume
@@ -773,11 +773,11 @@ merge, and each phase is released as a new minor version once all its steps have
     turning in a fluid that turns rigidly far from it, an exact steady solution at any viscosity,
     the velocity outside the cylinder converges at second order (3.27e-5 on 512² cells), and so
     does the torque from the forcing points' forces (within 0.012%), the pressure in the fluid's
-    cells at orders from 0.5 to 1.0 ([turning_cylinder.jl](https://github.com/Yuvraj2710/SwirlCFD-Verification/blob/main/convergence/turning_cylinder.jl)); a
+    cells at orders from 0.5 to 1.0 ([turning_cylinder.jl](https://github.com/SwirlCFD/SwirlCFD-Verification/blob/main/convergence/turning_cylinder.jl)); a
     random field projected is divergence-free to rounding and a second projection changes nothing;
     the steady state is the same with every time scheme; and a step allocates nothing. Runs without
     bodies repeat step 19's bit for bit.
-  - **Validation.** [cylinder_channel](https://github.com/Yuvraj2710/SwirlCFD-Verification/tree/main/validation/cylinder_channel): Schäfer & Turek's
+  - **Validation.** [cylinder_channel](https://github.com/SwirlCFD/SwirlCFD-Verification/tree/main/validation/cylinder_channel): Schäfer & Turek's
     three cases against FEATFLOW's reference values on 20, 40 and 80 cells across the cylinder.
     Case 1's drag within 1.39%, 0.47% and 0.12%, at close to second order, its lift within 1.6%
     and Δp within 0.54% from 40 cells on; on 80 cells, case 2's Strouhal number within 0.01%, its
@@ -794,12 +794,12 @@ merge, and each phase is released as a new minor version once all its steps have
 - Step 21, 2D high-Re benchmarks, needing no new physics: the lid-driven cavity's first Hopf
   bifurcation, and Clercx & Bruneau's (2006) dipole driven against a no-slip wall
   (`DipoleWallCollision`).
-  - **Validation.** [cavity_hopf](https://github.com/Yuvraj2710/SwirlCFD-Verification/tree/main/validation/cavity_hopf): the bifurcation from the rate at
+  - **Validation.** [cavity_hopf](https://github.com/SwirlCFD/SwirlCFD-Verification/tree/main/validation/cavity_hopf): the bifurcation from the rate at
     which the oscillation decays at two Re below it on each grid, Re_c = 8228 on 256² cells and 8073
     on 512², the error falling by a factor of 3.8 to 3.9 against Auteri, Parolini & Quartapelle's
     (2002) 8017.6 to 8018.8; extrapolated at second order, Re_c = 8020.9, within 0.03% of theirs,
     and ω_c = 2.8267, 0.12% below King et al.'s (2026) 2.83.
-    [dipole_wall](https://github.com/Yuvraj2710/SwirlCFD-Verification/tree/main/validation/dipole_wall): the times and values of the enstrophy's first
+    [dipole_wall](https://github.com/SwirlCFD/SwirlCFD-Verification/tree/main/validation/dipole_wall): the times and values of the enstrophy's first
     two maxima at Re = 625 to 5000 on up to 2048² cells against Clercx & Bruneau's spectral runs: at
     Re = 625 at second order, extrapolated within 0.03% of theirs; at Re = 1250 at orders 2.4 and
     2.8, extrapolated within 0.1%; at Re = 2500 the first maximum at second order, extrapolated
@@ -845,11 +845,11 @@ merge, and each phase is released as a new minor version once all its steps have
     converge at second order on uniform and clustered cells and on a 2:1:1.5 box, from 16³ to 32³
     cells at orders 1.97 to 2.00 in the velocity and 1.98 to 2.07 in the pressure, and so does the
     manufactured solution with a prescribed eddy viscosity through the stress
-    ([three_d_mms.jl](https://github.com/Yuvraj2710/SwirlCFD-Verification/blob/main/convergence/three_d_mms.jl)); the models match their definitions and are
+    ([three_d_mms.jl](https://github.com/SwirlCFD/SwirlCFD-Verification/blob/main/convergence/three_d_mms.jl)); the models match their definitions and are
     invariant under rotations; the solves invert the box's operators to rounding; and a step
     allocates nothing.
   - **Validation.** Two examples:
-    - [les_channel](https://github.com/Yuvraj2710/SwirlCFD-Verification/tree/main/validation/les_channel): the channel at Re_τ = 178.12 against Moser,
+    - [les_channel](https://github.com/SwirlCFD/SwirlCFD-Verification/tree/main/validation/les_channel): the channel at Re_τ = 178.12 against Moser,
       Kim & Mansour's (1999) DNS, from the 1/7 power law with eddies that set off the turbulence to
       t = 200 δ/u_τ, the statistics from t = 50 on, the first centres at y⁺ = 0.59. On 32 × 48 × 32
       cells (Δx⁺ = 35, Δz⁺ = 17.5) WALE, Vreman's model and the dynamic model put the bulk velocity
@@ -860,7 +860,7 @@ merge, and each phase is released as a new minor version once all its steps have
       (Δx⁺ = 17.5, Δz⁺ = 8.7) the errors without a model fall three- to fivefold, the bulk
       velocity's to 1.1% below and the peak's to 1.9% below, and with the dynamic model by a third
       to a half, to 7.4% and 19% above.
-    - [cubic_cavity](https://github.com/Yuvraj2710/SwirlCFD-Verification/tree/main/validation/cubic_cavity): the lid-driven cube at Re = 12 000 against
+    - [cubic_cavity](https://github.com/SwirlCFD/SwirlCFD-Verification/tree/main/validation/cubic_cavity): the lid-driven cube at Re = 12 000 against
       Leriche & Gavrilakis's (2000) DNS and Bouffanais, Deville & Leriche's (2007) large-eddy
       simulations, on cells clustered toward the walls, from rest to t = 600 h/U₀. Averaged over
       t = 200 to 600, on 48³ cells with the dynamic model the volume integral of the kinetic energy
@@ -988,10 +988,10 @@ merge, and each phase is released as a new minor version once all its steps have
   - **Verification.** The rates of the Stokes modes, of Rayleigh–Bénard convection either side of
     its onset as this package's runs measure them, and the eigenvalues of the operator linearized
     about an unstable manufactured flow, formed as a matrix. The cavity's Hopf point on 256² cells,
-    computed directly ([cavity_hopf](https://github.com/Yuvraj2710/SwirlCFD-Verification/tree/main/validation/cavity_hopf)): Re_c = 8225.5 against 8228.3
+    computed directly ([cavity_hopf](https://github.com/SwirlCFD/SwirlCFD-Verification/tree/main/validation/cavity_hopf)): Re_c = 8225.5 against 8228.3
     from step 21's runs.
 - The verification and validation in a repository of its own,
-  [SwirlCFD-Verification](https://github.com/Yuvraj2710/SwirlCFD-Verification).
+  [SwirlCFD-Verification](https://github.com/SwirlCFD/SwirlCFD-Verification).
   - **Layout.** The cases with reference data, the studies of the orders and the stability, and the
     tables each prints, recorded. The full studies run on GitHub Actions on demand, the long ones split
     into runs that compute in parallel, and their tables are compared with the recorded ones number by
@@ -1049,7 +1049,7 @@ pairs (condition numbers up to 4 on nearly uniform periodic lines, against 1).
 **Exact solutions and wall closures.** MAC2's ghost-cell no-slip walls shift the discrete
 Poiseuille profile by exactly G h²/(8ν), so Poiseuille flow tests second-order convergence, not
 exactness. The steady manufactured flows lose linear stability at Re ≈ 40 (default) and Re ≈ 17
-(generic; ≈ 19 on 1 × 2) on a 2:1 rectangle, against more than 400 on the unit square ([mms_stability.jl](https://github.com/Yuvraj2710/SwirlCFD-Verification/blob/main/convergence/mms_stability.jl));
+(generic; ≈ 19 on 1 × 2) on a 2:1 rectangle, against more than 400 on the unit square ([mms_stability.jl](https://github.com/SwirlCFD/SwirlCFD-Verification/blob/main/convergence/mms_stability.jl));
 above that a steady run can settle on another steady state without any warning, so steady
 manufactured-solution runs on elongated domains use Re = 10. Check the threshold whenever a new
 domain or boundary condition gets a manufactured solution.
@@ -1057,7 +1057,7 @@ domain or boundary condition gets a manufactured solution.
 **Corners with an inflow** (step 4). The ghost cells impose a side's velocity with an O(h²) slip.
 Where two walls meet, the slip vanishes at the corner. Where an inflow with a curved profile meets
 another side it does not, and the jump it leaves makes the pressure first order within a few cells
-of that corner ([exact_solutions](https://github.com/Yuvraj2710/SwirlCFD-Verification/tree/main/validation/exact_solutions)). So measure pressure orders
+of that corner ([exact_solutions](https://github.com/SwirlCFD/SwirlCFD-Verification/tree/main/validation/exact_solutions)). So measure pressure orders
 away from such corners, as the example does, and expect the same at the backward-facing step's
 inlet. The TVD limiters have no value beyond a closed side, and at first fell back to upwind there,
 which made the pressure first order next to an inflow, away from the corners too. They now continue

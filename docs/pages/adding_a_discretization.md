@@ -71,7 +71,7 @@ for long lines.
    ```
 
    The last run can be scored against Botella & Peyret with the data and helpers in
-   [lid_driven_cavity](https://github.com/Yuvraj2710/SwirlCFD-Verification/tree/main/validation/lid_driven_cavity); `dg_centreline_errors` evaluates a
+   [lid_driven_cavity](https://github.com/SwirlCFD/SwirlCFD-Verification/tree/main/validation/lid_driven_cavity); `dg_centreline_errors` evaluates a
    DGSEM solution's polynomials at the reference points.
 
 Points specific to the DGSEM:
@@ -111,7 +111,7 @@ Points specific to the DGSEM:
   x = 0.5.
 - **The default steps** come from the spectral radii of the 1D convection and SIPG operators,
   which grow like (p + 1)²/h and (p + 1)⁴/h², times safety factors measured on the cavity
-  ([dgsem_stability.jl](https://github.com/Yuvraj2710/SwirlCFD-Verification/blob/main/convergence/dgsem_stability.jl)).
+  ([dgsem_stability.jl](https://github.com/SwirlCFD/SwirlCFD-Verification/blob/main/convergence/dgsem_stability.jl)).
 - **Each direction has its own lines.** On a rectangle the mesh's lines along x and along y have
   their own lengths and element counts, so the elements are Lx/Kx by Ly/Ky, each line's penalty
   takes its own h, and the default step adds the two directions' spectral radii. A line's ends
@@ -133,7 +133,7 @@ Points specific to the DGSEM:
   and conserves the scalar but for what crosses the sides.
 - **The lid corners are singular.** The manufactured solution measures the orders. On the cavity
   at Re = 1000 the centreline errors fall algebraically once the boundary layers are resolved
-  ([lid_driven_cavity](https://github.com/Yuvraj2710/SwirlCFD-Verification/tree/main/validation/lid_driven_cavity)).
+  ([lid_driven_cavity](https://github.com/SwirlCFD/SwirlCFD-Verification/tree/main/validation/lid_driven_cavity)).
 
 Useful references: Kopriva, *Implementing Spectral Methods for Partial Differential Equations*
 (2009); Hesthaven & Warburton, *Nodal Discontinuous Galerkin Methods* (2008).

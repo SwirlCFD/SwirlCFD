@@ -76,10 +76,10 @@ jobs:
           token: ${{ secrets.CODECOV_TOKEN }}
 
   # Coarse versions of the flows with reference data in
-  # https://github.com/Yuvraj2710/SwirlCFD-Verification, run with this commit
+  # https://github.com/SwirlCFD/SwirlCFD-Verification, run with this commit
   verification:
     name: Verification
-    uses: Yuvraj2710/SwirlCFD-Verification/.github/workflows/CI.yml@main
+    uses: SwirlCFD/SwirlCFD-Verification/.github/workflows/CI.yml@main
     with:
       swirlcfd: ${{ github.event_name == 'pull_request' && github.ref || github.sha }}
 

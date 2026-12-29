@@ -57,18 +57,22 @@ the release notes.
 
 ### Changed
 
+- SwirlCFD, its app and its verification are now together in the GitHub organization
+  [SwirlCFD](https://github.com/SwirlCFD): the package is at [SwirlCFD/SwirlCFD](https://github.com/SwirlCFD/SwirlCFD), and its
+  documentation at https://swirlcfd.github.io/SwirlCFD/. Links to the old repository lead to the new
+  one; the old documentation's address does not.
 - The README is short: what the package does, how to install and start it, and where to read on. Its
   long sections are pages of the documentation site, in `docs/pages/`: a user guide with a heading per
   model, the methods, performance, architecture, layout, tests and adding a discretization.
 - The examples and the studies are now in a repository of their own,
-  [SwirlCFD-Verification](https://github.com/Yuvraj2710/SwirlCFD-Verification), with their history:
+  [SwirlCFD-Verification](https://github.com/SwirlCFD/SwirlCFD-Verification), with their history:
   `examples/` is `validation/` there and `studies/` is `convergence/`. It runs the full studies on
   GitHub Actions in parallel and compares their tables with recorded ones, and CI here runs its quick
   checks on every pull request.
 - The package is called SwirlCFD; it was IncompressibleCFD. Code that uses it loads it with
   `using SwirlCFD`, and extends its functions as `SwirlCFD.viscosity(pb)` and the like. Its UUID is
   the same, so an environment that has it under the old name must remove it before adding it anew.
-  The repository is now Yuvraj2710/SwirlCFD, to which links to the old name lead.
+  Links to the repository's old name lead to the new one.
 - MAC4's operators run on vector instructions: each direction's stencil has a loop of its own, the
   wall closures beside it. Convection is 6 to 12 times as fast on 64² to 256² cells, the Laplacian
   and the divergence 5 to 11 times, and an RK3CN step 1.5 to 2.8 times (medians on GitHub's Linux
@@ -184,7 +188,7 @@ and problems in 3D.
 - Around a cylinder at rest or turning in a fluid that turns rigidly far from it, an exact
   solution, MAC2 converges at second order in the velocity (3.27e-5 on 512² cells) and in the
   torque on the cylinder (within 0.012% there;
-  [studies/turning_cylinder.jl](https://github.com/Yuvraj2710/SwirlCFD/blob/v0.9.0/studies/turning_cylinder.jl)).
+  [studies/turning_cylinder.jl](https://github.com/SwirlCFD/SwirlCFD/blob/v0.9.0/studies/turning_cylinder.jl)).
 - `CylinderInChannel(; case)`: Schäfer & Turek's (1996) flow past a cylinder in a channel, its
   cases 1 (steady, Re = 20), 2 (periodic, Re = 100) and 3 (the inflow rising and falling over
   0 ≤ t ≤ 8).
@@ -238,7 +242,7 @@ and problems in 3D.
 - MAC2 in 3D repeats MAC2 in 2D to rounding on 2D flows extruded along z, and converges at second
   order on the Beltrami flow and the manufactured solution, on uniform and clustered cells, on a
   2:1:1.5 box and with a variable eddy viscosity: from 16³ to 32³ cells at orders 1.97 to 2.00 in
-  the velocity and 2.00 to 2.07 in the pressure ([studies/three_d_mms.jl](https://github.com/Yuvraj2710/SwirlCFD/blob/v0.9.0/studies/three_d_mms.jl)).
+  the velocity and 2.00 to 2.07 in the pressure ([studies/three_d_mms.jl](https://github.com/SwirlCFD/SwirlCFD/blob/v0.9.0/studies/three_d_mms.jl)).
 - The large-eddy simulation of the channel example, at Re_τ = 178.12 against Moser, Kim & Mansour's
   (1999) DNS: on 32 × 48 × 32 cells WALE, Vreman's model and the dynamic model put the bulk velocity
   8% to 11% above the DNS's and the peak of k⁺ 26% to 34% above it, without a model the bulk
@@ -883,13 +887,13 @@ later.
   Botella & Peyret (1998) at Re = 1000, with its reference data and a CI check; numerical studies
   in `studies/`.
 
-[Unreleased]: https://github.com/Yuvraj2710/SwirlCFD/compare/v0.9.0...HEAD
-[0.9.0]: https://github.com/Yuvraj2710/SwirlCFD/compare/v0.8.0...v0.9.0
-[0.8.0]: https://github.com/Yuvraj2710/SwirlCFD/compare/v0.7.0...v0.8.0
-[0.7.0]: https://github.com/Yuvraj2710/SwirlCFD/compare/v0.6.0...v0.7.0
-[0.6.0]: https://github.com/Yuvraj2710/SwirlCFD/compare/v0.5.0...v0.6.0
-[0.5.0]: https://github.com/Yuvraj2710/SwirlCFD/compare/v0.4.0...v0.5.0
-[0.4.0]: https://github.com/Yuvraj2710/SwirlCFD/compare/v0.3.0...v0.4.0
-[0.3.0]: https://github.com/Yuvraj2710/SwirlCFD/compare/v0.2.0...v0.3.0
-[0.2.0]: https://github.com/Yuvraj2710/SwirlCFD/compare/v0.1.0...v0.2.0
-[0.1.0]: https://github.com/Yuvraj2710/SwirlCFD/releases/tag/v0.1.0
+[Unreleased]: https://github.com/SwirlCFD/SwirlCFD/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/SwirlCFD/SwirlCFD/compare/v0.8.0...v0.9.0
+[0.8.0]: https://github.com/SwirlCFD/SwirlCFD/compare/v0.7.0...v0.8.0
+[0.7.0]: https://github.com/SwirlCFD/SwirlCFD/compare/v0.6.0...v0.7.0
+[0.6.0]: https://github.com/SwirlCFD/SwirlCFD/compare/v0.5.0...v0.6.0
+[0.5.0]: https://github.com/SwirlCFD/SwirlCFD/compare/v0.4.0...v0.5.0
+[0.4.0]: https://github.com/SwirlCFD/SwirlCFD/compare/v0.3.0...v0.4.0
+[0.3.0]: https://github.com/SwirlCFD/SwirlCFD/compare/v0.2.0...v0.3.0
+[0.2.0]: https://github.com/SwirlCFD/SwirlCFD/compare/v0.1.0...v0.2.0
+[0.1.0]: https://github.com/SwirlCFD/SwirlCFD/releases/tag/v0.1.0

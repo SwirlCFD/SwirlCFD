@@ -1,13 +1,21 @@
 # SwirlCFD
 
-[![CI](https://github.com/Yuvraj2710/SwirlCFD/actions/workflows/CI.yml/badge.svg?branch=master)](https://github.com/Yuvraj2710/SwirlCFD/actions/workflows/CI.yml)
-[![docs](https://img.shields.io/badge/docs-dev-blue.svg)](https://yuvraj2710.github.io/SwirlCFD/dev/)
-[![codecov](https://codecov.io/gh/Yuvraj2710/SwirlCFD/graph/badge.svg)](https://codecov.io/gh/Yuvraj2710/SwirlCFD)
+[![CI](https://github.com/SwirlCFD/SwirlCFD/actions/workflows/CI.yml/badge.svg?branch=master)](https://github.com/SwirlCFD/SwirlCFD/actions/workflows/CI.yml)
+[![docs](https://img.shields.io/badge/docs-dev-blue.svg)](https://swirlcfd.github.io/SwirlCFD/dev/)
+[![codecov](https://codecov.io/gh/SwirlCFD/SwirlCFD/graph/badge.svg)](https://codecov.io/gh/SwirlCFD/SwirlCFD)
 [![licence](https://img.shields.io/badge/licence-MIT-blue.svg)](LICENSE)
 
 SwirlCFD solves incompressible flow in 2D and 3D on structured grids, in Julia. You choose a problem, a
 discretization and a time scheme, and one function runs them. It covers heat transfer, turbulence
 and flows of two fluids, and every model is checked against exact solutions and published data.
+
+This repository is one of the three parts of the [SwirlCFD project](https://github.com/SwirlCFD):
+
+| | |
+|---|---|
+| **SwirlCFD** | the solver, a Julia package, with its [documentation](https://swirlcfd.github.io/SwirlCFD/dev/) |
+| [SwirlCFD-app](https://github.com/SwirlCFD/SwirlCFD-app) | the app: the equations and the Julia script of a flow you pick, and a gallery of results, [in the browser](https://swirlcfd.github.io/SwirlCFD-app/) |
+| [SwirlCFD-Verification](https://github.com/SwirlCFD/SwirlCFD-Verification) | the evidence: orders of accuracy, and 23 flows against theory, experiments and other codes |
 
 ## Installation
 
@@ -16,7 +24,7 @@ repository:
 
 ```julia
 using Pkg
-Pkg.add(url = "https://github.com/Yuvraj2710/SwirlCFD")
+Pkg.add(url = "https://github.com/SwirlCFD/SwirlCFD")
 ```
 
 [CHANGELOG.md](CHANGELOG.md) lists the releases. Up to v0.9.0 the package was called
@@ -73,12 +81,12 @@ discretized.
 
 ## Verification
 
-[SwirlCFD-Verification](https://github.com/Yuvraj2710/SwirlCFD-Verification) holds the evidence that
+[SwirlCFD-Verification](https://github.com/SwirlCFD/SwirlCFD-Verification) holds the evidence that
 the code solves its equations correctly and agrees with published flows: the orders of accuracy on
 manufactured and exact solutions
-([convergence/](https://github.com/Yuvraj2710/SwirlCFD-Verification/tree/main/convergence)) and 23
+([convergence/](https://github.com/SwirlCFD/SwirlCFD-Verification/tree/main/convergence)) and 23
 flows against theory, experiments and other codes
-([validation/](https://github.com/Yuvraj2710/SwirlCFD-Verification/tree/main/validation)), each with its
+([validation/](https://github.com/SwirlCFD/SwirlCFD-Verification/tree/main/validation)), each with its
 script, its reference data and its results. Coarse versions of the 23 run on every pull request here;
 the full studies run there on demand, and their tables are compared with the recorded ones.
 
@@ -92,7 +100,7 @@ The time schemes keep their orders: Euler 1, AB2 2, RK3 3 and RK3-CN 2.
 
 ## Documentation
 
-The [documentation site](https://yuvraj2710.github.io/SwirlCFD/dev/) has these pages and the reference of
+The [documentation site](https://swirlcfd.github.io/SwirlCFD/dev/) has these pages and the reference of
 every exported name:
 
 - [User guide](docs/pages/user_guide.md): problems, grids, boundary conditions and each model, with
@@ -105,7 +113,7 @@ every exported name:
 - [Roadmap](ROADMAP.md) and [changelog](CHANGELOG.md)
 
 Questions and bug reports are welcome as
-[issues](https://github.com/Yuvraj2710/SwirlCFD/issues).
+[issues](https://github.com/SwirlCFD/SwirlCFD/issues).
 
 ## Licence
 

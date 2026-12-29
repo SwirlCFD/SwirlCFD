@@ -9,7 +9,7 @@
 using Documenter, SwirlCFD
 
 const ROOT = dirname(@__DIR__)
-const REPO = get(ENV, "GITHUB_REPOSITORY", "Yuvraj2710/SwirlCFD")
+const REPO = get(ENV, "GITHUB_REPOSITORY", "SwirlCFD/SwirlCFD")
 const OWNER, NAME = split(REPO, '/')
 const PAGES = joinpath(@__DIR__, "src")
 
