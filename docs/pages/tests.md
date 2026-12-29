@@ -108,8 +108,11 @@ every time scheme, and steps that allocate nothing).
 CI runs it on Linux in parallel jobs: the whole suite on Julia LTS in four parts, and
 on Julia stable the tests that cover `src/` in six, which upload their coverage to Codecov, and the
 rest in one. Codecov's project and patch checks ([codecov.yml](../../codecov.yml)) report on pull requests
-once all six have. On macOS, whose runners are
-scarce, it runs on both versions on pushes to master, weekly and on demand, not on pull requests. CI
-also runs the quick checks of [SwirlCFD-Verification](https://github.com/SwirlCFD/SwirlCFD-Verification),
-coarse versions of its flows with reference data, on the commit it tests. A change that breaks one of
-them on purpose needs its check changed there first.
+once all six have.
+
+Pushes to master, a weekly run and runs on demand add two things that pull requests go without: the
+suite on macOS, whose runners are scarce, on both versions, and the quick checks of
+[SwirlCFD-Verification](https://github.com/SwirlCFD/SwirlCFD-Verification), coarse versions of its
+flows with reference data, on the commit tested. A release waits for both. To check a branch before it
+is merged, start them with `gh workflow run CI.yml --ref <branch>`. A change that breaks a check on
+purpose needs it changed there first.

@@ -23,6 +23,8 @@ the release notes.
 
 - MAC2's loops in 3D, and those of large-eddy simulation, spread over several threads, as they did in
   2D. The results do not change.
+- CI runs SwirlCFD-Verification's quick checks on pushes to master, weekly and on demand, no longer on
+  pull requests.
 
 ## [0.10.0-alpha] - 2026-12-29
 
