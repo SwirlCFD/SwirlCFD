@@ -39,8 +39,8 @@ where ∇k·∇ω > 0, zero elsewhere. In two dimensions β = β0 (Wilcox's fβ 
 `production_limiter`, k's production is `min(P, 20β* ω k)`, TMR's Wilcox2006-klim
 (ω's is not limited), which TMR finds makes very little difference.
 
-`wall_treatment` sets ω in the cells next to a no-slip wall. `scheme`, `bcs`, `initial`, `sources`
-and `exact` are as for `KEpsilon`, for the fields k and ω.
+`wall_treatment` sets ω in the cells next to a no-slip wall, on the `DGSEM` at the nodes next to it.
+`scheme`, `bcs`, `initial`, `sources` and `exact` are as for `KEpsilon`, for the fields k and ω.
 """
 struct KOmega{S, B, I, Q, X} <: AbstractKOmega
     βstar::Float64
@@ -104,8 +104,8 @@ in a parallel shear flow. Where the vorticity passes through zero in a fluid sti
 the core behind an inflow, the `ν_t` limited by Ω rises to a sharp peak about that line, and a flow
 whose turbulence is weak for its shear may then never settle; γ̇ does not vanish there.
 
-`wall_treatment` sets ω in the cells next to a no-slip wall. `scheme`, `bcs`, `initial`, `sources`
-and `exact` are as for `KEpsilon`, for the fields k and ω.
+`wall_treatment` sets ω in the cells next to a no-slip wall, on the `DGSEM` at the nodes next to it.
+`scheme`, `bcs`, `initial`, `sources` and `exact` are as for `KEpsilon`, for the fields k and ω.
 """
 struct KOmegaSST{S, B, I, Q, X} <: AbstractKOmega
     βstar::Float64

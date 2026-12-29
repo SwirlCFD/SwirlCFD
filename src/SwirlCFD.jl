@@ -67,7 +67,8 @@ include("dgsem/dgsem.jl")
 include("dgsem/operators.jl")
 include("dgsem/scalars.jl")
 include("dgsem/properties.jl")
-include("dgsem/turbulence.jl")   # and the Spalart–Allmaras model
+include("dgsem/turbulence.jl")   # and the turbulence models: Spalart–Allmaras
+include("dgsem/komega.jl")       # and k-ω
 
 include("driver.jl")             # simulate, solve_cavity
 include("steady.jl")             # steady states by Newton–Krylov, and their least stable modes

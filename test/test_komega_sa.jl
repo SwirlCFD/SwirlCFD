@@ -146,16 +146,17 @@ end
     @test st.T.ω[3, 2] ≈ 6ν / (0.0708 * 0.125^2) && st.T.k[3, 3] > 0
 end
 
-@testset "a discretization refuses the k-ω models and Spalart–Allmaras" begin
+@testset "MAC4 refuses the k-ω models and Spalart–Allmaras" begin
     for m in (KOmega(), KOmegaSST(), SpalartAllmaras())
         pb = WithViscosity(LidDrivenCavity(Re = 1e4), m)
-        for d in (MAC4(8), DGSEM(2, 2))
-            d isa DGSEM && m isa SpalartAllmaras && continue
-            @test occursin("does not support turbulence models", errmsg(() -> simulate(pb, d, RK3CN(); maxit = 1)))
+        @test occursin("does not support turbulence models", errmsg(() -> simulate(pb, MAC4(8), RK3CN(); maxit = 1)))
+        for d in (MAC2(8), DGSEM(3, 3))
+            s = simulate(pb, d, RK3CN(); maxit = 2)
+            @test s.iters == 2 && all(isfinite, s.state.U)
         end
-        s = simulate(pb, MAC2(8), RK3CN(); maxit = 2)
-        @test s.iters == 2 && all(isfinite, s.state.U)
     end
+    @test occursin("does not support turbulence models",
+                   errmsg(() -> simulate(WithViscosity(LidDrivenCavity(), KEpsilon()), DGSEM(2, 2), RK3CN(); maxit = 1)))
 end
 
 @testset "MAC2 is second order with the k-ω models and Spalart–Allmaras" begin
@@ -245,6 +246,48 @@ end
     @test_throws ArgumentError SCFD.wall_shear_stress(st, pb, :top)
 end
 
+# The DGSEM's k-ω models (src/dgsem/komega.jl).
+@testset "where the DGSEM holds ω" begin
+    pb, d = WithViscosity(LidDrivenCavity(Re = 1e3), KOmega()), DGSEM(2, 3)
+    mesh, flow, c = SCFD.mesh(d, pb), SCFD.boundary_conditions(pb), 6e-3 / 0.0708
+    y, Lw = mesh.y.x[2:4], SCFD.held_omega(SCFD.mesh(d, pb), KOmega(), SCFD.boundary_conditions(pb), 1e-3)
+    # next to the walls ω's sublayer value, on them the extrapolated one, elsewhere none
+    @test all(≈(log(c / y[1]^2)), Lw[2, 3:end-2]) && all(≈(log(c / y[1]^2)), Lw[3:end-2, end-1])
+    @test all(==(-Inf), Lw[3:end-2, 3:end-2]) && all(isfinite, Lw[[1, 2, end-1, end], :]) && all(isfinite, Lw[:, [1, 2, end-1, end]])
+    wall = Lw[4, 1]
+    @test evalpoly(0.0, Tuple([1.0 y[1] y[1]^2; 1.0 y[2] y[2]^2; 1.0 y[3] y[3]^2] \ log.(c ./ y .^ 2))) ≈ wall
+    @test Lw[1, 1] == Lw[1, 2] == wall && Lw[2, 2] ≈ log(c / y[1]^2) && Lw ≈ reverse(Lw) && Lw ≈ Lw'       # the corners
+    @test all(==(-Inf), SCFD.held_omega(mesh, KOmega(wall_treatment = false), flow, 1e-3))
+    # and a run keeps it
+    ω = simulate(pb, d, RK3CN(); maxit = 5).state.T.ω
+    @test all(ω[I] ≈ exp(Lw[I]) for I in eachindex(ω) if isfinite(Lw[I])) && all(>(0), ω)
+end
+
+@testset "the DGSEM is of order p + 1 with the k-ω models" begin
+    # with a buoyant scalar C₃ takes the walls' own velocity there (nodal_buoyancy_production!): with the
+    # slip that the weak condition leaves, ω's order fell to 2.40 and then 1.87
+    b = Buoyancy(expansion = 2.0, gravity = (0.6, -0.8), reference = 0.3)
+    for (model, buoyancy) in ((KOmega(), nothing), (KOmegaSST(), b))
+        r = mms_convergence(K -> DGSEM(K, 3), (4, 8); pb = manufactured_turbulence(; model, buoyancy), tend = 0.5)
+        # observed: u 3.13 and 4.21; k 4.50 and 4.04; ω 4.64 and 3.98 (from K = 8 to 16 4.09 to 4.89)
+        @test r.order_u[end] > 2.9 && r.order_t.k[end] > 3.9 && r.order_t.ω[end] > 3.8
+    end
+end
+
+@testset "the DGSEM's turbulent channel with the k-ω models" begin
+    for model in (KOmega(), KOmegaSST())
+        pb = TurbulentChannel(; Re_τ = 180.0, L = 0.2, model)
+        st = simulate(pb, DGSEM(1, 6, 4; y = ClusteredSpacing(2.0)), RK3CN(); tol = 1e-3).state
+        ref = simulate(pb, MAC2(4, 128; y = ClusteredSpacing(2.5)), RK3CN(); tol = 1e-3).state
+        for side in (:south, :north)
+            @test wall_shear_stress(st, pb, side) ≈ ones(5) rtol = 2e-3
+        end
+        @test maximum(st.U) ≈ maximum(ref.U) rtol = 0.01                         # 17.885 for 17.832, 17.736 for 17.732
+        @test maximum(st.T.k) ≈ maximum(ref.T.k) rtol = 0.05
+        @test maximum(SCFD.eddy_viscosity(st, pb)) ≈ maximum(SCFD.eddy_viscosity(ref, pb)) rtol = 0.05
+    end
+end
+
 # SST's ν_t limited by the vorticity or by the strain rate: the same in a parallel shear flow, not in
 # a strained one without vorticity; and the flow through a square from an inflow (test_turbulence.jl)
 # settles with the strain rate, where the vorticity's zero in its core keeps it unsteady.
@@ -272,7 +315,7 @@ end
     @test s.residual < 1e-6
 end
 
-@testset "a MAC2 step with the k-ω models or Spalart–Allmaras allocates nothing" begin
+@testset "a step with the k-ω models or Spalart–Allmaras allocates nothing" begin
     # The steps behind a function barrier, as simulate's time loop takes them: the workspace's type
     # depends on the value of d.psolver, which Julia 1.10 infers for these models' workspaces as
     # MACWorkspace{...} where S, and it would call the steps dynamically.
@@ -300,11 +343,12 @@ end
         bytes(5)
         @test bytes(10) == bytes(20)
     end
-    # nor does a step of the DGSEM with Spalart–Allmaras
-    model = SpalartAllmaras()
-    heated = WithViscosity(DifferentiallyHeatedCavity(Ra = 1e5), model)
-    for pb in (TurbulentChannel(; model), manufactured_turbulence(; model), heated), ts in (RK3CN(), AB2())
-        @test step_allocs(pb, DGSEM(2, 3, 3; y = ClusteredSpacing(1.2)), ts) == 0
+    # nor does a step of the DGSEM with them
+    for model in (KOmega(), KOmegaSST(), SpalartAllmaras())
+        heated = WithViscosity(DifferentiallyHeatedCavity(Ra = 1e5), model)
+        for (pb, ts) in ((manufactured_turbulence(; model), RK3CN()), (heated, RK3CN()), (heated, AB2()))
+            @test step_allocs(pb, DGSEM(2, 3, 3; y = ClusteredSpacing(1.2)), ts) == 0
+        end
     end
 end
 

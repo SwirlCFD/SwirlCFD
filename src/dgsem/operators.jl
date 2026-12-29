@@ -22,8 +22,9 @@ apply_bc!(d::DGSEM, st, pb, t) = nothing
 # Each side's data at time t (DGSide, dgsem.jl): a wall's tangential velocity, an inflow's two
 # components; zero normal velocity on walls, and nothing on the other sides. (The sides are written
 # out: a loop over them would see a different type of condition at each, and allocate.)
-function side_data!(ws::DGWorkspace, pb, t)
-    bcs, s, x, y = boundary_conditions(pb), ws.sides, ws.mesh.x.x, ws.mesh.y.x
+side_data!(ws::DGWorkspace, pb, t) = side_data!(ws.sides, boundary_conditions(pb), ws.mesh, t)
+function side_data!(s::NamedTuple, bcs, m::DGMesh, t)
+    x, y = m.x.x, m.y.x
     side_data!(s.south, bcs.south, x, t, false)
     side_data!(s.east, bcs.east, y, t, true)
     side_data!(s.north, bcs.north, x, t, false)

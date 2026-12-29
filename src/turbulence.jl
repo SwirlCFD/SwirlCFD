@@ -12,8 +12,8 @@
 
 A closure of the Reynolds-averaged equations by an eddy viscosity `ν_t`, computed from fields that
 the flow carries: `KEpsilon`, `LaunderSharmaKEpsilon`, `ChienKEpsilon`, `KOmega`, `KOmegaSST` or
-`SpalartAllmaras`. `WithViscosity(pb, model)` gives any problem one, on `MAC2` in 2D, and
-`SpalartAllmaras` on the `DGSEM` too. `Euler`, `AB2` and `RK3` need `dt` with it; `RK3CN` does not.
+`SpalartAllmaras`. `WithViscosity(pb, model)` gives any problem one, on `MAC2` in 2D, and the last
+three on the `DGSEM` too. `Euler`, `AB2` and `RK3` need `dt` with it; `RK3CN` does not.
 """
 abstract type TurbulenceModel <: ViscosityModel end
 

@@ -390,7 +390,8 @@ Spalart–Allmaras's `cb1`, `σ`, `cb2`, `cw2`, `cw3`, `cv1`, `ct3` and `ct4`), 
 k-ω models converge only at first order with the grid, since ω's sublayer profile is singular at
 the wall, and Spalart–Allmaras at second, as Chien's model does.
 
-The DGSEM takes Spalart–Allmaras too, ν̃ being a polynomial of the velocity's degree:
+The DGSEM takes the k-ω models and Spalart–Allmaras too, their fields being polynomials of the
+velocity's degree:
 
 ```julia
 pb = TurbulentChannel(Re_τ = 395, L = 1, model = SpalartAllmaras())
@@ -401,6 +402,10 @@ Where the mesh does not resolve ν̃ it may fall slightly below zero. ν_t is ze
 the continuation of the model by Allmaras, Johnson & Spalart (2012), which brings it back up. Give the
 mesh at least two elements along a periodic channel: on a single one, eight elements across at p = 4,
 a wave along x grew out of rounding errors that decays on finer meshes and on MAC2.
+
+With the k-ω models the DGSEM transports ln ω, so that ω stays positive (Bassi, Ghidoni, Perbellini,
+Rebay et al. 2014), and the state holds ω. The wall treatment holds ω at its sublayer value at the
+nodes next to a no-slip wall, which should lie at y⁺ of about 3 or less.
 
 `TurbulentBackwardStep` is Driver & Seegmiller's (1985) backward-facing step, a validation case of
 NASA's Turbulence Modeling Resource, for the standard model with wall functions; `model` takes the

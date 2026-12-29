@@ -20,6 +20,8 @@ the release notes.
   and the dynamic model.
 - The DGSEM takes the Spalart–Allmaras model, ν̃ being a polynomial of the velocity's degree, and
   scalars in its turbulent flow. `wall_shear_stress` takes its states too.
+- The DGSEM takes the k-ω models, `KOmega` and `KOmegaSST`, with buoyancy too. It transports ln ω, so
+  that ω stays positive.
 
 ### Changed
 
