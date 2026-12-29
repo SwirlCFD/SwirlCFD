@@ -155,11 +155,11 @@ end
 # diffusion, the diffusion is left out, and otherwise a phase field's N joins it.
 function scalar_rhs!(tw, d, ws, pb, t, implicit)
     if implicit
-        each_scalar((F, C) -> (@. F = -C; nothing), tw.Fs, tw.Cs)
+        each_scalar(explicit_rhs!, tw.Fs, tw.Cs)
     elseif variable_diffusion(pb)
         each_scalar((F, C, S) -> (@. F = -C + S; nothing), tw.Fs, tw.Cs, tw.Ss)
     else
-        each_scalar((F, C, L, κ) -> (@. F = -C + κ * L; nothing), tw.Fs, tw.Cs, tw.Ls, diffusivities(pb))
+        each_scalar((F, C, L, κ) -> explicit_rhs!(F, C, L, convert(eltype(F), κ)), tw.Fs, tw.Cs, tw.Ls, diffusivities(pb))
     end
     has_phase_field(pb) && !implicit &&
         each_scalar((F, N, s) -> (s.cahn_hilliard === nothing || (F .+= N); nothing), tw.Fs, tw.Ns, scalars(pb))
@@ -170,7 +170,7 @@ end
 # One step or substep of the scalars, X += dt (a F + b Fprev) (+ dt c κ L, or dt c S with a variable
 # diffusivity, the explicit half of an implicit diffusion), then Fprev = F.
 function advance_scalars!(cs, tw, dt, a, b)
-    each_scalar((X, F, Fp) -> (@. X += dt * (a * F + b * Fp); nothing), cs, tw.Fs, tw.Fsprev)
+    each_scalar((X, F, Fp) -> add_terms!(X, dt, a, F, b, Fp), cs, tw.Fs, tw.Fsprev)
     each_scalar((Fp, F) -> (Fp .= F; nothing), tw.Fsprev, tw.Fs)
     return nothing
 end
@@ -178,8 +178,7 @@ function advance_scalars!(cs, tw, dt, a, b, c, κs, variable)
     if variable
         each_scalar((X, F, Fp, S) -> (@. X += dt * (a * F + b * Fp + c * S); nothing), cs, tw.Fs, tw.Fsprev, tw.Ss)
     else
-        each_scalar((X, F, Fp, L, κ) -> (@. X += dt * (a * F + b * Fp + c * κ * L); nothing), cs, tw.Fs, tw.Fsprev,
-                    tw.Ls, κs)
+        each_scalar((X, F, Fp, L, κ) -> add_terms!(X, dt, a, F, b, Fp, c * κ, L), cs, tw.Fs, tw.Fsprev, tw.Ls, κs)
     end
     each_scalar((Fp, F) -> (Fp .= F; nothing), tw.Fsprev, tw.Fs)
     return nothing
