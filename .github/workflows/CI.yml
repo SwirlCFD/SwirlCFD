@@ -1,8 +1,9 @@
 name: CI
 
-# Pull requests run the test suite and SwirlCFD-Verification's quick checks on Linux. Pushes to master,
-# a weekly run and manual runs add macOS, whose runners are scarce, so Release.yml tags only a commit
-# that passed there too. Coverage slows the tests twofold and more, so jobs of their own measure it.
+# Pull requests run the test suite on Linux. Pushes to master, a weekly run and manual runs add
+# SwirlCFD-Verification's quick checks and macOS, whose runners are scarce, so Release.yml tags only a
+# commit that passed those too. Coverage slows the tests twofold and more, so jobs of their own
+# measure it.
 on:
   push:
     branches: [master]
@@ -76,12 +77,14 @@ jobs:
           token: ${{ secrets.CODECOV_TOKEN }}
 
   # Coarse versions of the flows with reference data in
-  # https://github.com/SwirlCFD/SwirlCFD-Verification, run with this commit
+  # https://github.com/SwirlCFD/SwirlCFD-Verification, run with this commit. Not on pull requests, whose
+  # tests would wait for these six jobs' runners; a manual run checks a branch before it is merged.
   verification:
     name: Verification
+    if: github.event_name != 'pull_request'
     uses: SwirlCFD/SwirlCFD-Verification/.github/workflows/CI.yml@main
     with:
-      swirlcfd: ${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+      swirlcfd: ${{ github.sha }}
 
   # The whole suite in one job per Julia version, on one thread, so that both paths of
   # src/threads.jl run. Not on pull requests: these jobs take twice as long as the others, and
