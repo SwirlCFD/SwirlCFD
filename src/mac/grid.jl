@@ -131,7 +131,7 @@ end
 
 # Position of face i and of the centre of cell i, the width of cell i and the gap across face i.
 face_at(a::UniformAxis, i) = (i - 1) * a.h
-cell_at(a::UniformAxis, i) = (i - 1.5) * a.h
+cell_at(a::UniformAxis, i) = (2i - 3) * a.h / 2        # without Float64 numbers, for a device that has none
 width(a::UniformAxis, i) = a.h
 gap(a::UniformAxis, i) = a.h
 Base.@propagate_inbounds face_at(a::StretchedAxis, i) = a.f[i]
