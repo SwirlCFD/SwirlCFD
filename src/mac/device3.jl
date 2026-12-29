@@ -91,7 +91,7 @@ moving(bc) = bc isa NoSlip && bc.wall_velocity !== at_rest
 wall_axes(g::Grid3) = (west = (g.yaxis, g.zaxis), east = (g.yaxis, g.zaxis), south = (g.xaxis, g.zaxis), north = (g.xaxis, g.zaxis),
                        back = (g.xaxis, g.yaxis), front = (g.xaxis, g.yaxis))
 
-function DeviceWalls(backend, ::Type{T}, g::Grid3, bcs) where {T}
+function device_walls(backend, ::Type{T}, g::Grid3, bcs) where {T}
     n = (west = (g.Ny, g.Nz), east = (g.Ny, g.Nz), south = (g.Nx, g.Nz), north = (g.Nx, g.Nz), back = (g.Nx, g.Ny), front = (g.Nx, g.Ny))
     sizes((n1, n2)) = ((n1 + 1, n2 + 2), (n1 + 2, n2 + 1))
     sides = map(side -> bcs[side], (west = :west, east = :east, south = :south, north = :north, back = :back, front = :front))
@@ -177,7 +177,7 @@ function workspace3(d::OnDevice, pb::Problem, ts::TimeScheme)
     visc = has_variable_viscosity(pb) ? EddyViscosity3(g, device_model(b, T, g, viscosity_model(pb)), allocate) : nothing
     sizes = ((g.Nx + 1, g.Ny + 2, g.Nz + 2), (g.Nx + 2, g.Ny + 1, g.Nz + 2), (g.Nx + 2, g.Ny + 2, g.Nz + 1))
     forcing = has_forcing(pb) ? forcing_evaluator(b, T, g, pb, sizes) : nothing
-    return DeviceWorkspace3(to_device(b, to_precision(T, g)), solver, hz, allocate(g.Nx, g.Ny, g.Nz), DeviceWalls(b, T, g, bcs), visc, forcing)
+    return DeviceWorkspace3(to_device(b, to_precision(T, g)), solver, hz, allocate(g.Nx, g.Ny, g.Nz), device_walls(b, T, g, bcs), visc, forcing)
 end
 
 function initial_state3(d::OnDevice, pb::Problem)
