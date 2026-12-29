@@ -1028,6 +1028,16 @@ merge, and each phase is released as a new minor version once all its steps have
     Hysing's bubbles on 16 × 32 and 24 × 48 elements of degree 4, with MAC2's interface on 128 × 256
     cells: the first rises at 0.2326 at most and ends at y = 1.0557, MAC2's at 0.2328 and 1.0589, and
     the second, of density ratio 1000, at 0.2464 and 1.0985, MAC2's at 0.2474 and 1.0906.
+- 3D on the DGSEM: [src/dgsem/box.jl](src/dgsem/box.jl).
+  - **Method.** The 1D operators of 2D applied along each direction of a box, and the pressure and
+    RK3-CN's viscous step solved directly by fast diagonalization in the three. The sides are walls,
+    free-slip or periodic, as on MAC2. The viscosity is constant, and there are no scalars or varying
+    density.
+  - **Verification.** Flows extruded along z repeat the 2D ones to rounding with every time scheme. On
+    the manufactured solution between walls, from 6 to 12 elements a side at p = 3, the velocity converges
+    at order 4.7 and the pressure at 4.1, and on clustered elements of a box at 4.4 and 3.7 to 4.0. The
+    periodic Beltrami flow at Re = 1 converges at 3.0 at p = 2; at Re = 100, like the 2D Taylor–Green
+    vortex, still at 1.1 on 16 elements a side.
 - Steady states and their linear stability: [src/steady.jl](src/steady.jl).
   - **Steady states.** `steady_state` solves G(x) = x by Newton's method, G a step of implicit–
     explicit Euler, whose length only preconditions the equations, and each linear system by GMRES

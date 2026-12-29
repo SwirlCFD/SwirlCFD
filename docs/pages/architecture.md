@@ -95,7 +95,7 @@ Conventions a discretization must respect:
   more than the unit square says so with `supports_domain` (MAC2 and the DGSEM: any rectangle); for
   the others `simulate` refuses any other domain instead of solving on the unit square. A problem in
   3D subtypes `Problem3D`, its domain `(Lx, Ly, Lz)`, and takes the positions as `(x, y, z)`; only a
-  discretization with `supports_3d` (MAC2) solves it.
+  discretization with `supports_3d` (MAC2 and the DGSEM) solves it.
 - The problem owns its boundary conditions too: `boundary_conditions(pb)` gives one per side
   (`south`, `east`, `north`, `west`), by default the cavity's walls (`NoSlip`, at rest except the
   north wall sliding at `lid_speed(pb, t)`). A discretization that imposes other conditions says so

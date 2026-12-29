@@ -4,13 +4,13 @@
 # (boundary_conditions.jl), by default the walls of a cubic cavity whose lid at y = Ly slides along
 # x at lid_speed(pb, t), and takes the positions as (x, y, z): forcing(pb, x, y, z, t) and
 # initial_velocity(pb, x, y, z) give (u, v, w), exact_solution(pb, x, y, z, t) gives (u, v, w, p).
-# MAC2 is the discretization that runs them (mac/mac2_3d.jl).
+# MAC2 and the DGSEM run them (mac/mac2_3d.jl, dgsem/box.jl).
 """
     Problem3D <: Problem
 
 A problem in 3D, on the box [0, Lx] × [0, Ly] × [0, Lz] with `(Lx, Ly, Lz) = domain(pb)`, the unit
 cube by default. It has six sides, `back` (z = 0) and `front` (z = Lz) besides the four of 2D, and
-its functions take positions as `x, y, z` and give velocities as `(u, v, w)`. `MAC2` solves it.
+its functions take positions as `x, y, z` and give velocities as `(u, v, w)`. `MAC2` and the `DGSEM` solve it.
 """
 abstract type Problem3D <: Problem end
 is3d(::Problem) = false
@@ -245,7 +245,7 @@ end
 
 A problem in 2D extruded along z over the length Lz, periodic along it: its sides, its viscosity,
 its forcing, initial velocity and exact solution, with w = 0. A 2D flow solves the equations in 3D
-so, and `MAC2` in 3D then repeats `MAC2` in 2D (but for rounding), each z-plane a copy. A wall's
+so, and `MAC2` or the `DGSEM` in 3D then repeats itself in 2D (but for rounding), each z-plane a copy. A wall's
 velocity along its side becomes the first of its two directions in 3D (x on south and north, y on
 west and east). Sides with an inflow or an outflow are not offered in 3D.
 """

@@ -7,30 +7,40 @@
 """
     DGSEM(K, p; x = UniformSpacing(), y = UniformSpacing())
     DGSEM(Kx, Ky, p; x, y)
+    DGSEM(Kx, Ky, Kz, p; x, y, z)
 
-The nodal discontinuous Galerkin spectral element method on Kx × Ky elements (K × K), spaced
-along x and y as the `Spacing`s say, with the velocity of degree `p` and the pressure of degree
+The nodal discontinuous Galerkin spectral element method on Kx × Ky elements (K × K), or on
+Kx × Ky × Kz for a problem in 3D (K along every direction with `DGSEM(K, p)`), spaced along x, y
+and z as the `Spacing`s say, with the velocity of degree `p` and the pressure of degree
 p - 1. The velocity converges at order p + 1 on smooth flows.
 """
 struct DGSEM <: Discretization
     Kx::Int                     # elements along x
     Ky::Int                     # and along y
+    Kz::Int                     # and along z, in 3D (0 if not given)
     p::Int                      # polynomial degree of the velocity (the pressure's is p - 1)
     ξ::Vector{Float64}          # LGL nodes on [-1, 1]
     w::Vector{Float64}          # LGL quadrature weights
     D::Matrix{Float64}          # D[i, j] = l_j'(ξ_i) on the reference element
     x::Spacing                  # spacing of the elements along x
     y::Spacing                  # and along y
+    z::Spacing                  # and along z, in 3D
 end
 
-function DGSEM(Kx::Int, Ky::Int, p::Int; x::Spacing = UniformSpacing(), y::Spacing = UniformSpacing())
-    Kx >= 1 && Ky >= 1 || throw(ArgumentError("need at least one element along each side"))
+function DGSEM(Kx::Int, Ky::Int, p::Int; Kz::Int = 0, x::Spacing = UniformSpacing(), y::Spacing = UniformSpacing(),
+               z::Spacing = UniformSpacing())
+    Kx >= 1 && Ky >= 1 && Kz >= 0 || throw(ArgumentError("need at least one element along each side"))
     element_faces(x, Kx, 1.0, :west, :east)             # checks the spacings
     element_faces(y, Ky, 1.0, :south, :north)
+    Kz == 0 || element_faces(z, Kz, 1.0, :back, :front)
     ξ, w = lgl_nodes_weights(p)
-    return DGSEM(Kx, Ky, p, ξ, w, derivative_matrix(ξ), x, y)
+    return DGSEM(Kx, Ky, Kz, p, ξ, w, derivative_matrix(ξ), x, y, z)
 end
-DGSEM(K::Int, p::Int; kw...) = DGSEM(K, K, p; kw...)
+DGSEM(K::Int, p::Int; kw...) = DGSEM(K, K, p; Kz = K, kw...)
+function DGSEM(Kx::Int, Ky::Int, Kz::Int, p::Int; kw...)
+    Kz >= 1 || throw(ArgumentError("need at least one element along each side"))
+    return DGSEM(Kx, Ky, p; Kz, kw...)
+end
 
 # The faces of K elements across [0, L] spaced as s, along the direction from the side lo to hi:
 # nothing for equal sizes (DGLine's default), else those of MAC2's cells (mac/grid.jl).
@@ -40,6 +50,7 @@ function element_faces(s::Spacing, K, L, lo, hi)
     return a.f
 end
 supports_domain(::DGSEM, Lx, Ly) = true
+supports_3d(::DGSEM) = true                             # box.jl
 
 # The boundary conditions are imposed on every side (boundary_conditions.jl), weakly: in the
 # operators' fluxes and Nitsche's terms (operators.jl).
@@ -189,6 +200,7 @@ pressure_nodexy(m::DGMesh, I, J) = (m.x.xp[I], m.y.xp[J])
 # One line solver per line and kind, so the cavity's u and v share their solver as their lines do,
 # and a scalar shares theirs where its lines are theirs.
 function workspace(d::DGSEM, pb, ts)
+    is3d(pb) && return workspace3(d, pb, ts)
     check_boundary_conditions(d, pb)
     check_scalars(d, pb)
     check_turbulence(d, pb)
@@ -214,6 +226,7 @@ function workspace(d::DGSEM, pb, ts)
 end
 
 function initial_state(d::DGSEM, pb)
+    is3d(pb) && return initial_state3(d, pb)
     m = mesh(d, pb)
     st = DGState(m, scalar_lines(d, pb, m), has_turbulence(pb) ? turbulence_arrays(m, viscosity_model(pb)) : nothing)
     has_turbulence(pb) && initial_turbulence!(st, pb)
@@ -258,6 +271,7 @@ end
 # without its factor of 1.4: Hysing's second bubble, of density ratio 1000, diverges with it on 12 x 24
 # elements at p = 4 and runs without.
 function stable_dt(d::DGSEM, pb, ts)
+    is3d(pb) && return stable_dt3(d, pb, ts)
     m = mesh(d, pb)
     U, (νlo, νhi) = velocity_scale(pb), viscosity_bounds(pb)
     has_variable_viscosity(pb) && (νhi *= 2)

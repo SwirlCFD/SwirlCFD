@@ -71,6 +71,7 @@ include("dgsem/turbulence.jl")   # and the turbulence models: Spalart–Allmaras
 include("dgsem/komega.jl")       # k-ω
 include("dgsem/kepsilon.jl")     # and k-ε
 include("dgsem/phase_field.jl")  # phase fields and two fluids
+include("dgsem/box.jl")          # and 3D
 
 include("driver.jl")             # simulate, solve_cavity
 include("steady.jl")             # steady states by Newton–Krylov, and their least stable modes

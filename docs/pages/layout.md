@@ -68,6 +68,7 @@
 | [src/dgsem/komega.jl](../../src/dgsem/komega.jl) | DGSEM: the k-ω models (k and ln ω, their terms, ω held next to the walls, the buoyancy's production) |
 | [src/dgsem/kepsilon.jl](../../src/dgsem/kepsilon.jl) | DGSEM: the k-ε models without wall functions (their terms near a wall, k and ε̃ held on it) |
 | [src/dgsem/phase_field.jl](../../src/dgsem/phase_field.jl) | DGSEM: phase fields and two fluids (the chemical potential, the Cahn–Hilliard terms and their implicit solve, the capillary force, the viscosity from φ, the mass flux's term) |
+| [src/dgsem/box.jl](../../src/dgsem/box.jl) | DGSEM in 3D: the 1D operators along each direction of a box, its sides, solves, default steps, centrelines and errors |
 | [docs/](../../docs/) | the documentation site: [docs/make.jl](../../docs/make.jl) builds it with Documenter.jl from the docstrings, listed in `docs/src/api/`, and from `docs/pages/`, the README, the roadmap and the changelog |
 | [benchmark/](../../benchmark/) | the BenchmarkTools suite and the script that runs it and compares two runs |
 | [test/](../../test/) | the test suite |

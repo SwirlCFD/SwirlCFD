@@ -52,6 +52,7 @@ const FILES = [
     "test_solids.jl" => (72, 50),
     "test_bodies.jl" => (19, 52),
     "test_3d.jl" => (125, 153),
+    "test_dgsem_3d.jl" => (60, 80),
     "test_steady.jl" => (100, 200),
 ]
 # What runs: every file, or with TEST_SET=covering what CI measures the coverage with, all but
