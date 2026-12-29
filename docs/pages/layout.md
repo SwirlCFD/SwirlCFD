@@ -54,6 +54,7 @@
 | [src/mac/mac4.jl](../../src/mac/mac4.jl) | `MAC4`: fourth-order operators, wall closures, fast-diagonalization pressure and viscous solves |
 | [src/mac/stencils.jl](../../src/mac/stencils.jl) | Fornberg finite-difference weights, 1D operators with wall closures |
 | [src/mac/device.jl](../../src/mac/device.jl) | `OnDevice`: MAC2 on a GPU, its solves, the sides' data and the interface; `on_host` |
+| [src/mac/device3.jl](../../src/mac/device3.jl) | MAC2 in 3D on a GPU: its solves, the walls' velocities and the eddy viscosity's models there |
 | [src/mac/device_transforms.jl](../../src/mac/device_transforms.jl) | the solver layer's cosine and sine transforms through complex FFTs, for GPUs |
 | [ext/](../../ext/) | the package extension that launches the loops as kernels, loaded with KernelAbstractions.jl |
 | [src/dgsem/basis.jl](../../src/dgsem/basis.jl) | DGSEM: LGL and Gauss nodes and weights, differentiation and interpolation |

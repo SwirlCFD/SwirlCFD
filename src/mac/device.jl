@@ -1,8 +1,8 @@
 # MAC2 on a GPU, or any device that KernelAbstractions.jl drives. OnDevice(MAC2(...), backend) is a
 # discretization of its own behind the interface (interface.jl), so the time schemes and simulate
 # take it unchanged. Its state is MAC2's, Fields, with arrays of the device; the loops over the cells
-# are MAC2's own (convection.jl, diffusion.jl, pressure.jl, scalar_transport.jl), which each_cell (threads.jl) launches as
-# kernels for such arrays. What differs is here:
+# are MAC2's own (convection.jl, diffusion.jl, pressure.jl, scalar_transport.jl), which each_cell
+# (threads.jl) launches as kernels for such arrays. What differs is here, and for 3D in device3.jl:
 #   - the fast transforms go through complex FFTs (device_transforms.jl), and the dense lines through
 #     the device's matrix product (DeviceDiag);
 #   - the sides' velocities and the scalars' data there, functions of the problem's, run on the CPU, in
@@ -16,7 +16,7 @@
 """
     OnDevice(d, backend; precision = nothing)
 
-The discretization `d`, a [`MAC2`](@ref) in 2D, run on a GPU: `backend` is a KernelAbstractions.jl
+The discretization `d`, a [`MAC2`](@ref) in 2D or 3D, run on a GPU: `backend` is a KernelAbstractions.jl
 backend, such as `CUDABackend()` from CUDA.jl or `MetalBackend()` from Metal.jl. Use it as any other
 discretization once KernelAbstractions is loaded, which the GPU's package does.
 
@@ -25,8 +25,8 @@ discretization once KernelAbstractions is loaded, which the GPU's package does.
   near 10⁻⁷ U/dt, U being the velocity scale: give `simulate` a `tol` above that, or a `tend`.
 
 It takes every boundary condition, convection scheme, spacing and time scheme of `MAC2`, for a fluid of
-constant viscosity and density, with scalars and their buoyancy, but without solid blocks or immersed
-bodies. The state's arrays live on the device; [`on_host`](@ref) copies them back.
+constant density, in 2D also of constant viscosity, with scalars and their buoyancy, but without solid
+blocks or immersed bodies. In 3D it takes every [`LESModel`](@ref). The state's arrays live on the device; [`on_host`](@ref) copies them back.
 
 A problem's [`SwirlCFD.forcing`](@ref) is evaluated on the device if it can run there: the problem
 must be a plain value (`isbits(pb)`), and the function must neither allocate nor, on a device without
@@ -91,18 +91,18 @@ struct DeviceDiag{X, Y, M}
     null::Int                   # linear index of the null mode of L, 0 if L is regular
 end
 
-function device_lines(backend, ::Type{T}, l::FFTLine, D, nx, ny) where {T}
-    return (fwd = LineTransform(backend, T, l.fwd, D, nx, ny), bwd = LineTransform(backend, T, l.bwd, D, nx, ny))
+function device_lines(backend, ::Type{T}, l::FFTLine, D, nx, ny, buffers) where {T}
+    return (fwd = LineTransform(backend, T, l.fwd, D, nx, ny, buffers), bwd = LineTransform(backend, T, l.bwd, D, nx, ny, buffers))
 end
-device_lines(backend, ::Type{T}, l::DenseLine, D, nx, ny) where {T} =
+device_lines(backend, ::Type{T}, l::DenseLine, D, nx, ny, buffers) where {T} =
     D == 1 ? (fwd = on_device(backend, T.(l.Si)), bwd = on_device(backend, T.(l.S))) :
              (fwd = on_device(backend, T.(permutedims(l.Si))), bwd = on_device(backend, T.(permutedims(l.S))))
 
-function DeviceDiag(backend, ::Type{T}, x, y) where {T}
+function DeviceDiag(backend, ::Type{T}, x, y, buffers = Dict{Any, Any}()) where {T}
     nx, ny = length(x.λ), length(y.λ)
     Λ = [x.λ[i] + y.λ[j] for i in 1:nx, j in 1:ny]
     null = x.null > 0 && y.null > 0 ? LinearIndices(Λ)[x.null, y.null] : 0
-    return DeviceDiag(device_lines(backend, T, x, 1, nx, ny), device_lines(backend, T, y, 2, nx, ny),
+    return DeviceDiag(device_lines(backend, T, x, 1, nx, ny, buffers), device_lines(backend, T, y, 2, nx, ny, buffers),
                       on_device(backend, T.(Λ)), device_zeros(backend, T, (nx, ny)), device_zeros(backend, T, (nx, ny)),
                       1 / (scale(x) * scale(y)), null)
 end
@@ -121,24 +121,32 @@ function synthesize!(X, fd::DeviceDiag)
     return apply_line!(X, fd.y.bwd, fd.T, Val(2))
 end
 
-function solve_poisson!(X, R, fd::DeviceDiag)
-    analyze!(fd, R)
-    S, Λ, a, null = fd.S, fd.Λ, eltype(X)(fd.norm), fd.null
+# The coefficients of the solution of L X = R, without the null mode if L is singular, from R's.
+function divide_by_eigenvalues!(fd, ::Type{T}) where {T}
+    S, Λ, a, null = fd.S, fd.Λ, T(fd.norm), fd.null
     each_entry(S) do k
         @inbounds S[k] = k == null ? zero(a) : a * S[k] / Λ[k]
     end
-    return synthesize!(X, fd)
+    return nothing
 end
+# Those of X - R, X being the solution of (I - c L) X = R.
+function scale_to_change!(fd, ::Type{T}, c) where {T}
+    S, Λ, a, c = fd.S, fd.Λ, T(fd.norm), T(c)
+    each_entry(S) do k
+        @inbounds S[k] *= a * (c * Λ[k] / (1 - c * Λ[k]))
+    end
+    return nothing
+end
+
+solve_poisson!(X, R, fd::DeviceDiag) = (analyze!(fd, R); divide_by_eigenvalues!(fd, eltype(X)); synthesize!(X, fd))
 
 # The solution as R plus the change that the solve makes, with 1 / (1 - cλ) = 1 + cλ / (1 - cλ), so that
 # only the change goes through the transforms: in Float32 their rounding errors, which all but scale
 # what they transform, would otherwise add up in the velocity from step to step.
 function solve_helmholtz!(X, R, fd::DeviceDiag, c)
     analyze!(fd, R)
-    S, Λ, a, c = fd.S, fd.Λ, eltype(X)(fd.norm), eltype(X)(c)
-    each_entry(S) do k
-        @inbounds S[k] *= a * (c * Λ[k] / (1 - c * Λ[k]))
-    end
+    scale_to_change!(fd, eltype(X), c)
+    S = fd.S
     apply_line!(fd.T, fd.x.bwd, S, Val(1))
     apply_line!(S, fd.y.bwd, fd.T, Val(2))
     each_entry(X) do k
@@ -354,7 +362,7 @@ end
 # device if a first call there succeeds. It does not if the device cannot take the problem, which holds
 # an array, say, or compile the function: the launch throws then. An error of the function's own shows
 # on the CPU, where its message is of use.
-function forcing_evaluator(backend, ::Type{T}, g::Grid, pb, sizes) where {T}
+function forcing_evaluator(backend, ::Type{T}, g, pb, sizes) where {T}
     device = map(n -> device_zeros(backend, T, n), sizes)
     f = DeviceForcing(to_device(backend, to_precision(default_precision(backend), g)))
     try
@@ -412,6 +420,9 @@ end
 grid(d::OnDevice, pb::Problem) = grid(d.d, pb)
 supports_domain(::OnDevice, Lx, Ly) = true
 supports_boundary_conditions(d::OnDevice, pb) = supports_boundary_conditions(d.d, pb)
+supports_3d(d::OnDevice) = supports_3d(d.d)
+# In 2D the viscosity is constant; in 3D it may be large-eddy simulation's (check3).
+supports_variable_viscosity(d::OnDevice, pb) = is3d(pb) || !has_variable_viscosity(pb)
 supports_scalars(d::OnDevice, pb) = supports_scalars(d.d, pb)
 supports_buoyancy(d::OnDevice, pb) = supports_buoyancy(d.d, pb)
 
@@ -430,6 +441,7 @@ to_device(backend, g::Grid) =
 function workspace(d::OnDevice, pb::Problem, ts::TimeScheme)
     foreach(check -> check(d, pb), (check_domain, check_boundary_conditions, check_scalars, check_turbulence, check_viscosity,
                                     check_density, check_solids, check_bodies))
+    is3d(pb) && return workspace3(d, pb, ts)
     T, b, g, bcs = precision_of(d), d.backend, grid(d, pb), boundary_conditions(pb)
     matrix(n, m) = device_zeros(b, T, (n, m))
     on_backend(fd::FastDiag) = DeviceDiag(b, T, fd.x, fd.y)
@@ -448,6 +460,7 @@ function workspace(d::OnDevice, pb::Problem, ts::TimeScheme)
 end
 
 function initial_state(d::OnDevice, pb::Problem)
+    is3d(pb) && return initial_state3(d, pb)
     st, T = initial_state(d.d, pb), precision_of(d)
     copy_over(A) = on_device(d.backend, T.(A))
     return Fields(copy_over(st.U), copy_over(st.V), copy_over(st.P), map(copy_over, st.C), st.grid, st.T, st.B)
@@ -502,7 +515,7 @@ add_buoyancy!(F::Tuple, d::OnDevice, ws::DeviceWorkspace, st::Fields, pb::Proble
 scalar_error(d::OnDevice, st::Fields, pb::Problem, t) = scalar_error(d.d, on_host(st), pb, t)
 
 stable_dt(d::OnDevice, pb::Problem, ts::TimeScheme) = stable_dt(d.d, pb, ts)
-centerlines(d::OnDevice, st::Fields) = centerlines(d.d, on_host(st))
-max_divergence(d::OnDevice, ws, st::Fields) = max_divergence(d.d, ws, on_host(st))
-velocity_error(d::OnDevice, st::Fields, pb::Problem, t) = velocity_error(d.d, on_host(st), pb, t)
-pressure_error(d::OnDevice, st::Fields, pb::Problem, t) = pressure_error(d.d, on_host(st), pb, t)
+centerlines(d::OnDevice, st::Union{Fields, Fields3}) = centerlines(d.d, on_host(st))
+max_divergence(d::OnDevice, ws, st::Union{Fields, Fields3}) = max_divergence(d.d, ws, on_host(st))
+velocity_error(d::OnDevice, st::Union{Fields, Fields3}, pb::Problem, t) = velocity_error(d.d, on_host(st), pb, t)
+pressure_error(d::OnDevice, st::Union{Fields, Fields3}, pb::Problem, t) = pressure_error(d.d, on_host(st), pb, t)

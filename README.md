@@ -77,7 +77,7 @@ The [user guide](docs/pages/user_guide.md) goes on from here, model by model.
 
 Not every discretization takes every model. MAC2 has them all; the DGSEM has scalars, buoyancy, variable
 viscosity and density and stretched elements; MAC4 solves the cavity's walls on the unit square.
-GPUs run MAC2 in 2D with constant viscosity and density. A combination that is not supported stops with an
+GPUs run MAC2 with constant density, in 2D with constant viscosity too. A combination that is not supported stops with an
 error that names what is missing. The [methods page](docs/pages/methods.md) says how each model is
 discretized.
 
