@@ -14,6 +14,16 @@ the release notes.
 
 ## [Unreleased]
 
+### Added
+
+- `OnDevice` takes 3D problems, with every model of large-eddy simulation: Smagorinsky, WALE, Vreman
+  and the dynamic model.
+
+### Changed
+
+- MAC2's loops in 3D, and those of large-eddy simulation, spread over several threads, as they did in
+  2D. The results do not change.
+
 ## [0.10.0-alpha] - 2026-12-29
 
 The first release under the name SwirlCFD, ahead of 0.10.0 so that the changes can be tried before

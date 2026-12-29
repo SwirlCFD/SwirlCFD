@@ -9,6 +9,10 @@ using Adapt: Adapt, adapt
     i, j = @index(Global, NTuple)
     f(i, j)
 end
+@kernel inbounds = true function cell_kernel3!(f)
+    i, j, k = @index(Global, NTuple)
+    f(i, j, k)
+end
 @kernel inbounds = true function entry_kernel!(f)
     k = @index(Global, Linear)
     f(k)
@@ -18,6 +22,10 @@ end
 # back does.
 function SwirlCFD.each_cell(f::F, A::AbstractArray, is, js) where {F}
     isempty(is) || isempty(js) || cell_kernel!(get_backend(A))(f; ndrange = (is, js))
+    return nothing
+end
+function SwirlCFD.each_cell(f::F, A::AbstractArray, is, js, ks) where {F}
+    any(isempty, (is, js, ks)) || cell_kernel3!(get_backend(A))(f; ndrange = (is, js, ks))
     return nothing
 end
 function SwirlCFD.each_entry(f::F, A::AbstractArray) where {F}
@@ -34,10 +42,16 @@ function SwirlCFD.on_device(b::Backend, A::Array)
     return B
 end
 
-# A kernel's closure holds the grid, whose axes may hold arrays, and the scalars' conditions, whose
-# data are arrays (SideValues).
+# A kernel's closure holds the grid, whose axes may hold arrays, and the conditions
+# and models whose data are arrays (SideValues, WallValues, CellValues).
 Adapt.adapt_structure(to, bc::SwirlCFD.Dirichlet) = SwirlCFD.Dirichlet(adapt(to, bc.value))
 Adapt.adapt_structure(to, bc::SwirlCFD.Neumann) = SwirlCFD.Neumann(adapt(to, bc.derivative))
+Adapt.adapt_structure(to, bc::SwirlCFD.NoSlip) = SwirlCFD.NoSlip(adapt(to, bc.wall_velocity))
+Adapt.adapt_structure(to, v::SwirlCFD.WallValues) = SwirlCFD.WallValues(map(A -> adapt(to, A), v.values))
+Adapt.adapt_structure(to, v::SwirlCFD.CellValues) = SwirlCFD.CellValues(adapt(to, v.values))
+Adapt.adapt_structure(to, m::SwirlCFD.Smagorinsky) = SwirlCFD.Smagorinsky(m.constant, adapt(to, m.damping))
+Adapt.adapt_structure(to, g::SwirlCFD.Grid3) =
+    SwirlCFD.Grid3(g.Nx, g.Ny, g.Nz, g.Lx, g.Ly, g.Lz, g.dx, g.dy, g.dz, g.ends, adapt(to, g.xaxis), adapt(to, g.yaxis), adapt(to, g.zaxis))
 Adapt.adapt_structure(to, v::SwirlCFD.SideValues) = SwirlCFD.SideValues(adapt(to, v.values))
 Adapt.adapt_structure(to, a::SwirlCFD.StretchedAxis) =
     SwirlCFD.StretchedAxis(adapt(to, a.f), adapt(to, a.c), adapt(to, a.w), adapt(to, a.d))

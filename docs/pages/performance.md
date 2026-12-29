@@ -38,8 +38,8 @@ The timings and stability margins come from the studies in SwirlCFD-Verification
 
 ## Multithreading
 
-With several threads, `julia -t 4` or `JULIA_NUM_THREADS=4`, MAC2 spreads the
-loops of its kernels over them, a block of columns or of entries to each thread, and so do the fast
+With several threads, `julia -t 4` or `JULIA_NUM_THREADS=4`, MAC2 spreads the loops of its kernels
+over them, a block of columns, of planes in 3D or of entries to each thread, and so do the fast
 transforms of its pressure and viscous solves, a block of lines to each
 ([src/threads.jl](../../src/threads.jl)). Each entry is computed as on one thread, and the sums and
 largest values are taken on one, so a run gives the same bits on any number of threads. Loops over
@@ -51,10 +51,10 @@ several, each loop that spreads allocates its tasks, a few hundred bytes. Thread
 they have cores to themselves: when other programs keep the cores busy, each loop waits for its
 threads, and a run can take longer than on one thread.
 
-The rest still runs on one thread: the scalars' transport, the turbulence models, a variable
-viscosity, the volume fraction's and the level set's advection, the bodies' and the solid blocks'
-corrections, MAC2 in 3D but for its time schemes' updates, MAC4 (whose matrix products use BLAS's
-own threads) and the DGSEM.
+The rest still runs on one thread: the scalars' transport, the turbulence models and a variable
+viscosity in 2D, the volume fraction's and the level set's advection, the bodies' and the solid
+blocks' corrections, in 3D the fast transforms and a Smagorinsky model's damping by a function, MAC4
+(whose matrix products use BLAS's own threads) and the DGSEM.
 
 On long channels the DGSEM's linear operators and direct solves cost O(N) for each line of N nodes
 along the channel, not O(N²): on lines of more than 16 elements the operators are applied by their
@@ -90,7 +90,7 @@ gh workflow run Timings.yml --ref <branch> -f benchmarks=DGSEM   # them on a Git
 
 ## On a GPU
 
-`OnDevice(MAC2(...), backend)` runs MAC2 in 2D on a GPU, through
+`OnDevice(MAC2(...), backend)` runs MAC2 on a GPU, in 2D and in 3D, through
 [KernelAbstractions.jl](https://github.com/JuliaGPU/KernelAbstractions.jl): load the GPU's own package
 and give its backend, `CUDABackend()` for CUDA.jl, `MetalBackend()` for Metal.jl:
 
@@ -101,9 +101,10 @@ on_host(s.state).U                                 # the state's arrays live on 
 ```
 
 It runs the CPU's own loops, launched as kernels, and takes every boundary condition, convection
-scheme, spacing and time scheme, for a fluid of constant viscosity and density, with scalars and
-their buoyancy, but without solid blocks or immersed bodies. The sides' data, functions of the
-problem's, still run on the CPU, and their values are copied when they change. A forcing or a
+scheme, spacing and time scheme, for a fluid of constant density, in 2D also of constant viscosity,
+with scalars and their buoyancy, but without solid blocks or immersed bodies, and in 3D with every
+model of large-eddy simulation. The sides' data, functions of the problem's, still run on the CPU,
+and their values are copied when they change. A forcing or a
 scalar's source runs on the GPU if the problem is a plain value (`isbits(pb)`) and the function does
 not allocate; if not, it runs on the CPU and its values are copied over the whole grid at every
 substep, which slows the run down. A GPU without Float64, such as Apple's, runs it only if it
@@ -112,4 +113,5 @@ field of the problem is enough to send it to the CPU. The numbers are Float64 wh
 and Float32 otherwise, as on Apple's, or as `precision` says. In Float32 a steady run's residual
 stops falling near 10⁻⁷ U/Δt, so give it a `tol` above that, or a `tend`. KernelAbstractions.jl is
 an optional dependency: without it nothing of this loads
-([src/mac/device.jl](../../src/mac/device.jl), [ext/](../../ext/)).
+([src/mac/device.jl](../../src/mac/device.jl), [src/mac/device3.jl](../../src/mac/device3.jl),
+[ext/](../../ext/)).

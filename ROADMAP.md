@@ -976,6 +976,10 @@ merge, and each phase is released as a new minor version once all its steps have
   - **Verification.** Every transform is FFTW's to rounding, and runs through every kind of side,
     spacing and scheme repeat the CPU's, on emulated GPU arrays in the tests and, by hand, on an Apple
     M3 through Metal.jl.
+  - **3D.** Three transforms one after another, the middle one through a copy with two dimensions
+    swapped, and every model of large-eddy simulation ([src/mac/device3.jl](src/mac/device3.jl)). In
+    Float32 on the M3, six steps of the cavity, the Beltrami flow and the channel with each model give
+    the CPU's velocities to 1.3 × 10⁻⁶ of the largest.
 - Steady states and their linear stability: [src/steady.jl](src/steady.jl).
   - **Steady states.** `steady_state` solves G(x) = x by Newton's method, G a step of implicit–
     explicit Euler, whose length only preconditions the equations, and each linear system by GMRES
@@ -1026,7 +1030,7 @@ suite, and 3D and large-eddy simulation, are [done](#done). The phase is release
 
 ## Any time
 
-- More on GPUs: 3D.
+- More on GPUs: a variable viscosity and density in 2D, and timings of 3D runs on a GPU.
 
 ## Notes for implementers
 
