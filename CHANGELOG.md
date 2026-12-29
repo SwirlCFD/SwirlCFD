@@ -4,7 +4,8 @@ All notable changes to SwirlCFD are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Before 1.0, each phase of the
 [roadmap](ROADMAP.md) is released as a new minor version once all its steps have merged, since any
-step may change the API, and fixes between releases as patch versions.
+step may change the API, and fixes between releases as patch versions. A version such as 0.10.0-alpha
+is released ahead of the one it names, to be tried before it is final.
 
 Each pull request adds its changes under Unreleased. A release is a pull request that sets the new
 version in Project.toml and moves those entries under a heading for it, with the date. Once it is
