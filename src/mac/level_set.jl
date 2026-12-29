@@ -243,11 +243,11 @@ function interface_segments(C::AbstractMatrix, g::Grid, bcs, m::LevelSet)
         end
         if length(pts) == 2
             push!(segs, (pts[1], pts[2]))
-        elseif length(pts) == 4                     # a saddle: the pairs that keep the centre's side apart
+        elseif length(pts) == 4                     # a saddle: cut off the two corners not on the centre's side
             if (sum(v) > 0) == (v[1] > 0)
-                push!(segs, (pts[1], pts[4]), (pts[2], pts[3]))
-            else
                 push!(segs, (pts[1], pts[2]), (pts[3], pts[4]))
+            else
+                push!(segs, (pts[1], pts[4]), (pts[2], pts[3]))
             end
         end
     end
