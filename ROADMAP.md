@@ -1026,7 +1026,6 @@ suite, and 3D and large-eddy simulation, are [done](#done). The phase is release
 
 ## Any time
 
-- Registration in Julia's General registry.
 - More on GPUs: scalars and their buoyancy, 3D, and a forcing evaluated on the device.
 
 ## Notes for implementers
