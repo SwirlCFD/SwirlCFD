@@ -1,6 +1,6 @@
 struct Unfinished <: Discretization end           # implements none of the interface
 
-# A second discretization written the way the README describes (only `d` typed), delegating to MAC2:
+# A second discretization written the way docs/pages/adding_a_discretization.md describes (only `d` typed), delegating to MAC2:
 # it must work through simulate and the verification helpers without method ambiguities.
 struct Wrapped <: Discretization
     m::MAC2
@@ -94,7 +94,7 @@ end
     @test s.iters == 1 && s.residual == 0 && iszero(s.state.U)
 end
 
-@testset "a second discretization written as the README describes" begin
+@testset "a second discretization written as the documentation describes" begin
     @test isempty(Test.detect_ambiguities(SwirlCFD, Main))
     a = simulate(LidDrivenCavity(Re = 100.0), MAC2(16), RK3CN(); tol = 1e-6)
     b = simulate(LidDrivenCavity(Re = 100.0), Wrapped(MAC2(16)), RK3CN(); tol = 1e-6)

@@ -21,7 +21,7 @@ const RECTANGLES = ((12, 8, 1.0, 1.0), (10, 6, 2.0, 0.7), (6, 14, 0.5, 1.5))   #
     @test g.dx ≈ 0.2 && g.dy ≈ 0.1
     @test size(st.U) == (11, 8) && size(st.V) == (12, 7) && size(st.P) == (10, 6)
     @test MAC2(8).Nx == MAC2(8).Ny == 8
-    k = MAC2(16; scheme = VanLeer(), psolver = :cg)                 # the README's form
+    k = MAC2(16; scheme = VanLeer(), psolver = :cg)                 # the user guide's form
     @test (k.Nx, k.Ny, k.scheme, k.psolver) == (16, 16, VanLeer(), :cg)
     for (Nx, Ny) in ((10, 7), (7, 10), (0, 4), (4, -2))              # even counts (centrelines), positive
         @test_throws ArgumentError MAC2(Nx, Ny)
