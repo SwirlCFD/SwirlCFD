@@ -3,7 +3,7 @@
 ## Installing and a first run
 
 The releases are listed in [CHANGELOG.md](../../CHANGELOG.md); install one by its tag, for example
-`Pkg.add(url = "https://github.com/Yuvraj2710/SwirlCFD", rev = "v0.9.0")`. Up to v0.9.0 the package
+`Pkg.add(url = "https://github.com/SwirlCFD/SwirlCFD", rev = "v0.9.0")`. Up to v0.9.0 the package
 was called IncompressibleCFD, so those releases load with `using IncompressibleCFD`. In a clone of
 the repository:
 
@@ -59,13 +59,13 @@ On 64 cells `ClusteredSpacing(1.5)` makes the cells at the ends 0.31 times as wi
 cells and those in the middle 1.66 times, and `ClusteredSpacing(2.0; toward = :south)` makes them
 0.15 times as wide at the south and 2.07 times at the north. Second order needs a smooth map.
 Across periodic sides the cells at the two ends should match, as they do with `toward = :both`:
-where the widths jump, the TVD limiters clip ([SwirlCFD-Verification](https://github.com/Yuvraj2710/SwirlCFD-Verification)). `cell_centres(grid)`
+where the widths jump, the TVD limiters clip ([SwirlCFD-Verification](https://github.com/SwirlCFD/SwirlCFD-Verification)). `cell_centres(grid)`
 and `cell_faces(grid)` give the positions along each direction, and the centreline profiles that
 `simulate` returns interpolate linearly where the middle of the domain is not a face. The default
 step follows the narrowest cells, and the solves along a stretched direction are dense, so
 clustering costs time as well as buying accuracy: in the cavity above, it makes the centreline
 errors against Botella & Peyret 2.8 and 3.7 times smaller (u and v), in 3.4 times as many steps
-([SwirlCFD-Verification](https://github.com/Yuvraj2710/SwirlCFD-Verification)). With `psolver = :cg` the cells must be uniform, and MAC4's cells
+([SwirlCFD-Verification](https://github.com/SwirlCFD/SwirlCFD-Verification)). With `psolver = :cg` the cells must be uniform, and MAC4's cells
 are uniform only. The DGSEM takes the same spacings for its elements, `DGSEM(Kx, Ky, p; x, y)`,
 the faces between elements lying where MAC2's cell faces would; its default step follows the
 smallest elements too.
@@ -392,7 +392,7 @@ the wall, and Spalart–Allmaras at second, as Chien's model does.
 `TurbulentBackwardStep` is Driver & Seegmiller's (1985) backward-facing step, a validation case of
 NASA's Turbulence Modeling Resource, for the standard model with wall functions; `model` takes the
 k-ω models or Spalart–Allmaras instead, though the cells they need at the walls would make a run on
-MAC2 take millions of steps ([turbulent_backward_step](https://github.com/Yuvraj2710/SwirlCFD-Verification/tree/main/validation/turbulent_backward_step)).
+MAC2 take millions of steps ([turbulent_backward_step](https://github.com/SwirlCFD/SwirlCFD-Verification/tree/main/validation/turbulent_backward_step)).
 Lengths are in the step's height H: the channel is 8 high over the step and 9 behind it, and the
 fluid enters it 100 ahead of the step at the uniform velocity 1, with turbulence of intensity
 `Tu = 0.01` and viscosity ratio `ratio = 10`. The step is a solid block, and the channel's boundary
@@ -421,7 +421,7 @@ no-slip wall, so the wall's flux is molecular; the k-ε model's wall functions h
 counterpart, and with them the wall cell's eddy diffusivity reaches the wall.
 `DifferentiallyHeatedCavity(; ends = :conducting)` holds the floor and the ceiling at θ = 1/2 − x,
 falling linearly from the hot wall to the cold one, as the partially conducting ends of Betts &
-Bokhari's (2000) tall cavity nearly do ([turbulent_tall_cavity](https://github.com/Yuvraj2710/SwirlCFD-Verification/tree/main/validation/turbulent_tall_cavity));
+Bokhari's (2000) tall cavity nearly do ([turbulent_tall_cavity](https://github.com/SwirlCFD/SwirlCFD-Verification/tree/main/validation/turbulent_tall_cavity));
 the default, `ends = :insulated`, lets no heat through them:
 
 ```julia
@@ -447,7 +447,7 @@ cells' μ times the difference of their φ: at rest μ is uniform, and the force
 gradient of μφ, which the pressure takes up exactly, so a drop at rest stays at rest to rounding.
 The default step keeps within the capillary waves' limit, for RK3-CN √3/ω with ω = √(σk³/2) at
 the grid's shortest wave, k = π/h, and for the explicit schemes within the Cahn–Hilliard term's
-too ([static_drop](https://github.com/Yuvraj2710/SwirlCFD-Verification/tree/main/validation/static_drop), [capillary_wave](https://github.com/Yuvraj2710/SwirlCFD-Verification/tree/main/validation/capillary_wave)):
+too ([static_drop](https://github.com/SwirlCFD/SwirlCFD-Verification/tree/main/validation/static_drop), [capillary_wave](https://github.com/SwirlCFD/SwirlCFD-Verification/tree/main/validation/capillary_wave)):
 
 ```julia
 pb = StaticDrop(width = 2 / 64, mobility = 0.01)     # R = 0.25 in the unit box, σ = 1, ν = 0.1
@@ -477,7 +477,7 @@ density ratio 1000 a mobility of 1e-4 blows up on 256 × 512 cells, with the ste
 1e-5 runs. `RisingBubble(; case, width, mobility)` sets up the two cases of Hysing et al.'s (2009)
 benchmark and `RayleighTaylor(; atwood, reynolds, amplitude, tension, width, mobility)` a
 single-mode Rayleigh–Taylor instability
-([rising_bubble](https://github.com/Yuvraj2710/SwirlCFD-Verification/tree/main/validation/rising_bubble), [rayleigh_taylor](https://github.com/Yuvraj2710/SwirlCFD-Verification/tree/main/validation/rayleigh_taylor)):
+([rising_bubble](https://github.com/SwirlCFD/SwirlCFD-Verification/tree/main/validation/rising_bubble), [rayleigh_taylor](https://github.com/SwirlCFD/SwirlCFD-Verification/tree/main/validation/rayleigh_taylor)):
 
 ```julia
 pb = RisingBubble(case = 2, width = 2 / 128, mobility = 1e-5)   # densities 1000 and 1, viscosities 10 and 0.1
@@ -513,9 +513,9 @@ blocks; MAC4 and the DGSEM refuse it. `interface_segments(state, pb)` gives the 
 tend, steps)` advects a volume fraction alone in the velocity of a stream function ψ. `StaticDrop`
 and `RisingBubble` take `vof = true`, and `DamBreak()` sets up Martin & Moyce's (1952) collapsing
 water column, in units of the column's width a and of √(a/g)
-([interface_advection](https://github.com/Yuvraj2710/SwirlCFD-Verification/tree/main/validation/interface_advection),
-[static_drop](https://github.com/Yuvraj2710/SwirlCFD-Verification/tree/main/validation/static_drop), [rising_bubble](https://github.com/Yuvraj2710/SwirlCFD-Verification/tree/main/validation/rising_bubble),
-[dam_break](https://github.com/Yuvraj2710/SwirlCFD-Verification/tree/main/validation/dam_break)):
+([interface_advection](https://github.com/SwirlCFD/SwirlCFD-Verification/tree/main/validation/interface_advection),
+[static_drop](https://github.com/SwirlCFD/SwirlCFD-Verification/tree/main/validation/static_drop), [rising_bubble](https://github.com/SwirlCFD/SwirlCFD-Verification/tree/main/validation/rising_bubble),
+[dam_break](https://github.com/SwirlCFD/SwirlCFD-Verification/tree/main/validation/dam_break)):
 
 ```julia
 pb = RisingBubble(case = 2, vof = true)                       # the same bubble, a volume fraction
@@ -589,7 +589,7 @@ edges, each with the mean viscosity of the four cells around it, and RK3-CN keep
 solves by the variable viscosity's predictor–corrector. `TurbulentChannel3D` sets up the channel in
 wall units, starting from the 1/7 power law with eddies that set off the turbulence
 ([src/les.jl](../../src/les.jl), [src/mac/stress3.jl](../../src/mac/stress3.jl),
-[les_channel](https://github.com/Yuvraj2710/SwirlCFD-Verification/tree/main/validation/les_channel), [cubic_cavity](https://github.com/Yuvraj2710/SwirlCFD-Verification/tree/main/validation/cubic_cavity)):
+[les_channel](https://github.com/SwirlCFD/SwirlCFD-Verification/tree/main/validation/les_channel), [cubic_cavity](https://github.com/SwirlCFD/SwirlCFD-Verification/tree/main/validation/cubic_cavity)):
 
 ```julia
 s = simulate(LidDrivenCavity3D(Re = 400.0), MAC2(32), RK3CN(); tend = 10.0)   # 4 s

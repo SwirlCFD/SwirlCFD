@@ -34,7 +34,7 @@ with a centreline error 7.5 times smaller, before its loops ran on vector instru
 halved the time of its step.
 
 The timings and stability margins come from the studies in SwirlCFD-Verification's
-[convergence/](https://github.com/Yuvraj2710/SwirlCFD-Verification/tree/main/convergence).
+[convergence/](https://github.com/SwirlCFD/SwirlCFD-Verification/tree/main/convergence).
 
 ## Multithreading
 
