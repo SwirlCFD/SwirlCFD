@@ -14,6 +14,11 @@ the release notes.
 
 ## [Unreleased]
 
+### Changed
+
+- CI runs SwirlCFD-Verification's quick checks on pushes to master, weekly and on demand, no longer on
+  pull requests.
+
 ## [0.10.0-alpha] - 2026-12-29
 
 The first release under the name SwirlCFD, ahead of 0.10.0 so that the changes can be tried before
