@@ -3,9 +3,9 @@
 ## Installing and a first run
 
 The releases are listed in [CHANGELOG.md](../../CHANGELOG.md); install one by its tag, for example
-`Pkg.add(url = "https://github.com/SwirlCFD/SwirlCFD-Core", rev = "v0.10.0-alpha")`. Up to v0.9.0
-the package was called IncompressibleCFD, so those releases load with `using IncompressibleCFD`. In
-a clone of the repository:
+`Pkg.add(url = "https://github.com/SwirlCFD/SwirlCFD-Core", rev = "v0.10.0")`. Up to v0.9.0 the
+package was called IncompressibleCFD, so those releases load with `using IncompressibleCFD`. In a
+clone of the repository:
 
 ```julia
 using Pkg; Pkg.activate(".")

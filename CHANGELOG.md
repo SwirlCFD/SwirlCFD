@@ -14,6 +14,21 @@ the release notes.
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-31
+
+The DGSEM takes the turbulence models, phase fields and two fluids of density ratios up to 1000, and
+solves problems in 3D; MAC2 in 3D and large-eddy simulation run on GPUs and on several threads. This
+is on top of what
+[0.10.0-alpha](https://github.com/SwirlCFD/SwirlCFD-Core/releases/tag/v0.10.0-alpha) brought: MAC2 on
+GPUs in 2D, a variable viscosity and density and unequal elements on the DGSEM, steady states by a
+Newton–Krylov method, and the documentation site. Its notes also tell how to switch from 0.9.0, the
+last release under the name IncompressibleCFD.
+
+```julia
+using Pkg
+Pkg.add(url = "https://github.com/SwirlCFD/SwirlCFD-Core", rev = "v0.10.0")
+```
+
 ### Added
 
 - `OnDevice` takes 3D problems, with every model of large-eddy simulation: Smagorinsky, WALE, Vreman
@@ -937,7 +952,8 @@ later.
   Botella & Peyret (1998) at Re = 1000, with its reference data and a CI check; numerical studies
   in `studies/`.
 
-[Unreleased]: https://github.com/SwirlCFD/SwirlCFD-Core/compare/v0.10.0-alpha...HEAD
+[Unreleased]: https://github.com/SwirlCFD/SwirlCFD-Core/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/SwirlCFD/SwirlCFD-Core/compare/v0.10.0-alpha...v0.10.0
 [0.10.0-alpha]: https://github.com/SwirlCFD/SwirlCFD-Core/compare/v0.9.0...v0.10.0-alpha
 [0.9.0]: https://github.com/SwirlCFD/SwirlCFD-Core/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/SwirlCFD/SwirlCFD-Core/compare/v0.7.0...v0.8.0
